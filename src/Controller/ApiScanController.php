@@ -35,8 +35,8 @@ final class ApiScanController extends AbstractController
             $extension = $image->getClientOriginalExtension();
             $movedImage = $image->move(__DIR__ . '/../../public/uploads', str_replace('.'.$extension, '', $image->getClientOriginalName()).'_'.(new \DateTimeImmutable())->getTimestamp().'.'.$extension);
 
-            //$cardRecognitionDto = $this->cardAnalyzerService->analyzeImage(Image::fromFile($movedImage->getPathname()));
-            $cardRecognitionDto = $this->cardAnalyzerService->analyzeImage(Image::fromFile(__DIR__.'/../../public/uploads/Medien (2).jpg'));
+            $cardRecognitionDto = $this->cardAnalyzerService->analyzeImage(Image::fromFile($movedImage->getPathname()));
+            //$cardRecognitionDto = $this->cardAnalyzerService->analyzeImage(Image::fromFile(__DIR__.'/../../public/uploads/Medien (2).jpg'));
 
             if ($cardRecognitionDto->metadata->confidenceCardNumber < 0.8) {
                 unlink($movedImage->getPathname());

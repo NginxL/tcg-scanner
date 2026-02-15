@@ -15,6 +15,23 @@
         }
         #captureBtn.active { background: #4CAF50; border-color: white; opacity: 1; }
 
+        /* Camera control buttons */
+        .camera-controls {
+            position: absolute; bottom: 30px; left: 20px;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .control-btn {
+            width: 50px; height: 50px; border-radius: 50%;
+            background: rgba(255, 255, 255, 0.8); border: 2px solid white;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: all 0.2s;
+            font-size: 24px; color: #333;
+        }
+        .control-btn:hover { background: white; transform: scale(1.1); }
+        .control-btn:active { transform: scale(0.95); }
+        .control-btn.active { background: #4CAF50; color: white; }
+        .control-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
         #scannedList {
             position: absolute; top: 10px; right: 10px; width: 60px; display: flex; flex-direction: column; gap: 5px;
         }
@@ -42,12 +59,26 @@
     <div id="scannedList"></div>
     <button id="captureBtn" disabled></button>
 
+    <!-- Camera control buttons -->
+    <div class="camera-controls">
+        <button id="switchCameraBtn" class="control-btn" title="Switch Camera">🔄</button>
+        <button id="flashBtn" class="control-btn" title="Toggle Flash">💡</button>
+        <button id="rotateBtn" class="control-btn" title="Rotate Camera">↻</button>
+    </div>
+
     <script>
         let video = document.getElementById('videoElement');
         let captureBtn = document.getElementById('captureBtn');
         let overlayCanvas = document.getElementById('overlayCanvas');
         let hintText = document.getElementById('hintText');
         let streaming = false;
+
+        // Camera state
+        let currentStream = null;
+        let currentFacingMode = 'environment'; // 'environment' = back, 'user' = front
+        let currentRotation = 0; // 0, 90, 180, 270
+        let flashEnabled = false;
+        let flashSupported = false;
 
         // Helper canvas for reading pixels
         let procCanvas = document.createElement('canvas');
@@ -65,26 +96,92 @@
         const PRESENCE_THRESHOLD = 30;  // Min avg difference from pure background to detect "something is there"
 
         // Start Camera
-        navigator.mediaDevices.getUserMedia({
-                video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+        function startCamera() {
+            const constraints = {
+                video: {
+                    facingMode: currentFacingMode,
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 }
+                },
                 audio: false
-            })
-            .then(function(stream) {
-                video.srcObject = stream;
-                video.onloadedmetadata = function() {
-                    video.play();
-                    streaming = true;
-                    requestAnimationFrame(processFrame);
-                };
-            })
-            .catch(function(err) {
-                console.error("Camera error: " + err);
-            });
+            };
+
+            navigator.mediaDevices.getUserMedia(constraints)
+                .then(function(stream) {
+                    // Stop previous stream if exists
+                    if (currentStream) {
+                        currentStream.getTracks().forEach(track => track.stop());
+                    }
+
+                    currentStream = stream;
+                    video.srcObject = stream;
+
+                    // Check flash support
+                    const videoTrack = stream.getVideoTracks()[0];
+                    const capabilities = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
+                    flashSupported = capabilities.torch || false;
+
+                    document.getElementById('flashBtn').disabled = !flashSupported;
+
+                    video.onloadedmetadata = function() {
+                        video.play();
+                        streaming = true;
+                        applyRotation();
+                        requestAnimationFrame(processFrame);
+                    };
+                })
+                .catch(function(err) {
+                    console.error("Camera error: " + err);
+                    alert("Could not access camera: " + err.message);
+                });
+        }
+
+        startCamera();
+
+        // Apply rotation to video
+        function applyRotation() {
+            video.style.transform = `rotate(${currentRotation}deg)`;
+        }
+
+        // === CAMERA CONTROLS ===
+
+        // Switch between front and back camera
+        document.getElementById('switchCameraBtn').addEventListener('click', function() {
+            currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+            streaming = false;
+            startCamera();
+        });
+
+        // Toggle flash
+        document.getElementById('flashBtn').addEventListener('click', function() {
+            if (!flashSupported || !currentStream) return;
+
+            const videoTrack = currentStream.getVideoTracks()[0];
+            flashEnabled = !flashEnabled;
+
+            videoTrack.applyConstraints({
+                    advanced: [{ torch: flashEnabled }]
+                })
+                .then(() => {
+                    this.classList.toggle('active', flashEnabled);
+                })
+                .catch(err => {
+                    console.error("Flash error:", err);
+                    flashEnabled = false;
+                    this.classList.remove('active');
+                });
+        });
+
+        // Rotate camera view
+        document.getElementById('rotateBtn').addEventListener('click', function() {
+            currentRotation = (currentRotation + 90) % 360;
+            applyRotation();
+        });
 
         // Returns the guide rectangle in video coordinates
         function getGuideRect(vw, vh) {
             // Card takes up ~60% of the smaller screen dimension
-            var cardHeight = Math.round(vh * 0.55);
+            var cardHeight = Math.round(vh * 0.7);
             var cardWidth = Math.round(cardHeight * CARD_RATIO);
 
             // If card is too wide for the screen, scale down
@@ -256,6 +353,7 @@
             cropCanvas.width = guide.w;
             cropCanvas.height = guide.h;
             var cropCtx = cropCanvas.getContext('2d');
+            // TODO: Respect orientation
             cropCtx.drawImage(video,
                 guide.x, guide.y, guide.w, guide.h,  // source: just the card area
                 0, 0, guide.w, guide.h                // dest: fill canvas

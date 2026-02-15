@@ -132,8 +132,6 @@ final class CardAnalyzerService
             ]
         );
 
-        dd($result);
-
         $cardRecognitionDto = $result->asObject();
 
         if (!$cardRecognitionDto instanceof CardRecognitionDto) {
