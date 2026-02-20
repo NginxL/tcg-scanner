@@ -74,6 +74,7 @@
         let streaming = false;
 
         // Camera state
+        let videoTrackGlobal = null;
         let currentStream = null;
         let currentFacingMode = 'environment'; // 'environment' = back, 'user' = front
         let currentRotation = 0; // 0, 90, 180, 270
@@ -99,9 +100,10 @@
         function startCamera() {
             const constraints = {
                 video: {
-                    facingMode: currentFacingMode,
-                    width: { ideal: 1920 },
-                    height: { ideal: 1080 }
+                    focusMode: 'continuous',
+                    width: { ideal: 4096 },
+                    height: { ideal: 2160 },
+                    resizeMode: 'none' // Verhindert, dass der Browser das Bild selbst skaliert
                 },
                 audio: false
             };
@@ -245,7 +247,7 @@
             // Draw just the guide region, scaled down
             procCtx.drawImage(video,
                 guide.x, guide.y, guide.w, guide.h,  // source rect
-                0, 0, sampleW, sampleH                // dest rect
+                0, 0, guide.w, guide.h                // dest rect
             );
 
             var imgData = procCtx.getImageData(0, 0, sampleW, sampleH);
@@ -384,7 +386,7 @@
                 // Flash feedback
                 hintText.textContent = '✓ Captured!';
                 setTimeout(function() { stableFrames = 0; }, 500);
-            }, 'image/jpeg', 0.90);
+            }, 'image/jpeg', 0.95);
         });
 
         function addThumbnailToUI(url) {

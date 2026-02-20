@@ -19,5 +19,8 @@ services:
     App\:
         resource: '../src/'
 
+    App\Store\DoctrineODMStore:
+        arguments:
+            $documentClass: 'App\Document\TcgCard'
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones

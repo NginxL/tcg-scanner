@@ -1,5 +1,5 @@
 ai:
-    platform:
+    #platform:
         # Inference Platform configuration
         # see https://github.com/symfony/ai/tree/main/src/platform#platform-bridges
 
@@ -27,3 +27,13 @@ ai:
         #    default:
         #        client: 'client.service.id'
         #        collection: 'my_collection'
+
+    vectorizer:
+        voyage:
+            platform: 'ai.platform.voyage'
+            model: 'voyage-multimodal-3.5'
+    indexer:
+        tcgCards:
+            loader: 'App\Service\TcgCardLoader'
+            vectorizer: 'ai.vectorizer.voyage'
+            store: 'App\Store\DoctrineODMStore'

@@ -1,0 +1,220 @@
+
+{% extends 'base.html.twig' %}
+
+{% block title %}TCG Scanner - Match{% endblock %}
+
+{% block styles %}
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3"></script>
+    <script src="https://unpkg.com/xstate@5/dist/xstate.browser.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #00ff88;
+            --accent: #ffeb3b;
+            --danger: #ff4444;
+            --bg: #121212;
+        }
+        body { margin: 0; background: var(--bg); font-family: 'Segoe UI', sans-serif; color: white; overflow: hidden; }
+
+        #scanner-container { position: relative; width: 100vw; height: 100vh; display: flex; flex-direction: column; }
+        #reader { width: 100%; height: 100%; background: #000; }
+        canvas { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 10; }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+            width: 90%; max-width: 400px; z-index: 20;
+            background: rgba(20, 20, 20, 0.9); border-radius: 20px;
+            padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            opacity: 0; transform: translate(-50%, 20px);
+        }
+        #ui-layer.visible { opacity: 1; transform: translate(-50%, 0); }
+
+        /* Progress Bar */
+        .progress-container { width: 100%; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 15px; overflow: hidden; }
+        #progress-bar { width: 0%; height: 100%; background: var(--primary); transition: width 0.1s linear; }
+
+        .card-title { font-size: 1.2rem; font-weight: bold; margin-bottom: 5px; color: var(--primary); }
+        .card-meta { font-size: 0.85rem; opacity: 0.8; }
+
+        #status-indicator {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            padding: 8px 16px; border-radius: 20px; background: rgba(0,0,0,0.6);
+            font-size: 0.8rem; font-weight: bold; letter-spacing: 1px; z-index: 30;
+        }
+    </style>
+{% endblock %}
+
+{% block body %}
+
+    <div id="scanner-container">
+        <div id="status-indicator">INITIALISIERE...</div>
+        <div id="reader"></div>
+        <canvas id="overlay"></canvas>
+
+        <div id="ui-layer">
+            <div class="card-title" id="display-name">Karte erkannt!</div>
+            <div class="card-meta" id="display-info">Suche Details...</div>
+            <div class="progress-container">
+                <div id="progress-bar"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        const { ObjectDetector, FilesetResolver } = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3");
+
+        // --- CONFIGURATION ---
+        const API_ENDPOINT = "/api/scan"; // Dein Symfony/Voyage Endpunkt
+        const CONFIRM_TIME = 2000; // Zeit in ms für die Progress Bar bis zum "Auto-Confirm"
+
+        let objectDetector;
+        let html5QrCode;
+        const videoElement = document.createElement('video');
+        const canvas = document.getElementById("overlay");
+        const ctx = canvas.getContext("2d");
+
+        // --- XSTATE MACHINE ---
+        const scanMachine = XState.createMachine({
+            id: 'scanner',
+            initial: 'initializing',
+            states: {
+                initializing: { on: { LOADED: 'idle' } },
+                idle: {
+                    entry: 'resetUI',
+                    on: { TARGET_DETECTED: 'detecting' }
+                },
+                detecting: {
+                    on: {
+                        TARGET_LOST: 'idle',
+                        STABILIZED: 'scanning'
+                    }
+                },
+                scanning: {
+                    invoke: {
+                        src: 'performSimilaritySearch',
+                        onDone: { target: 'success', actions: 'assignData' },
+                        onError: 'idle'
+                    }
+                },
+                success: {
+                    entry: 'startProgress',
+                    on: {
+                        TARGET_LOST: 'idle',
+                        TIMER_COMPLETE: 'confirmed'
+                    }
+                },
+                confirmed: {
+                    on: { TARGET_LOST: 'idle' }
+                }
+            }
+        });
+
+        const actor = XState.createActor(scanMachine, {
+            actions: {
+                resetUI: () => {
+                    document.getElementById('ui-layer').classList.remove('visible');
+                    document.getElementById('progress-bar').style.width = '0%';
+                    document.getElementById('status-indicator').innerText = "SUCHE KARTE...";
+                },
+                startProgress: ({ event }) => {
+                    document.getElementById('ui-layer').classList.add('visible');
+                    document.getElementById('display-name').innerText = event.output.name;
+                    document.getElementById('display-info').innerText = `ID: ${event.output.id} | Score: ${Math.round(event.output.score * 100)}%`;
+
+                    let start = null;
+                    const animate = (timestamp) => {
+                        if (!start) start = timestamp;
+                        const progress = Math.min(((timestamp - start) / CONFIRM_TIME) * 100, 100);
+                        document.getElementById('progress-bar').style.width = progress + '%';
+                        if (progress < 100 && actor.getSnapshot().matches('success')) {
+                            requestAnimationFrame(animate);
+                        } else if (progress >= 100) {
+                            actor.send({ type: 'TIMER_COMPLETE' });
+                            document.getElementById('status-indicator').innerText = "GESPEICHERT!";
+                        }
+                    };
+                    requestAnimationFrame(animate);
+                }
+            },
+            services: {
+                performSimilaritySearch: async () => {
+                    // Hier den Frame capturen und an Voyage senden
+                    const blob = await captureFrame();
+                    // Simulation API Call:
+                    await new Promise(r => setTimeout(r, 600));
+                    return { name: "Blue-Eyes White Dragon", id: "W13-052", score: 0.98 };
+                }
+            }
+        }).start();
+
+        // --- INITIALISIERUNG ---
+        async function init() {
+            const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm");
+            objectDetector = await ObjectDetector.createFromOptions(vision, {
+                baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite` },
+                scoreThreshold: 0.5,
+                runningMode: "VIDEO"
+            });
+
+            html5QrCode = new Html5Qrcode("reader");
+            await html5QrCode.start(
+                { facingMode: "environment" },
+                { fps: 20 },
+                () => {} // QR Code success ignorieren
+            );
+
+            const video = document.querySelector("#reader video");
+            actor.send({ type: 'LOADED' });
+            detectFrame(video);
+        }
+
+        function detectFrame(video) {
+            if (!video) return;
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            const detections = objectDetector.detectForVideo(video, performance.now()).detections;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Suche nach dem größten Objekt (wahrscheinlich die Karte)
+            const mainDetection = detections.sort((a,b) => b.boundingBox.width - a.boundingBox.width)[0];
+
+            if (mainDetection && mainDetection.boundingBox.width > 150) {
+                drawBox(mainDetection.boundingBox);
+                if (actor.getSnapshot().matches('idle')) actor.send({ type: 'TARGET_DETECTED' });
+                if (actor.getSnapshot().matches('detecting')) actor.send({ type: 'STABILIZED' });
+            } else {
+                if (!actor.getSnapshot().matches('idle')) actor.send({ type: 'TARGET_LOST' });
+            }
+
+            requestAnimationFrame(() => detectFrame(video));
+        }
+
+        function drawBox(box) {
+            const state = actor.getSnapshot();
+            let color = "#ffffff";
+            if (state.matches('scanning')) color = "#ffeb3b";
+            if (state.matches('success') || state.matches('confirmed')) color = "#00ff88";
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 6;
+            ctx.strokeRect(box.originX, box.originY, box.width, box.height);
+        }
+
+        async function captureFrame() {
+            const video = document.querySelector("#reader video");
+            const offscreen = document.createElement('canvas');
+            offscreen.width = 640;
+            offscreen.height = (video.videoHeight / video.videoWidth) * 640;
+            offscreen.getContext('2d').drawImage(video, 0, 0, offscreen.width, offscreen.height);
+            return new Promise(res => offscreen.toBlob(res, 'image/jpeg', 0.8));
+        }
+
+        init();
+    </script>
+{% endblock %}

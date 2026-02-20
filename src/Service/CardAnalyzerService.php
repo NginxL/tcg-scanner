@@ -23,58 +23,58 @@ final class CardAnalyzerService
     public function analyzeImage(Image $image): CardRecognitionDto
     {
         // Scale image down to 600 px width, retain aspect ratio
-        $imageResource = \imagecreatefromstring(file_get_contents($image->asPath()));
-        if ($imageResource === false) {
-            throw new \RuntimeException('Failed to create image resource');
-        }
-
-        $originalWidth = \imagesx($imageResource);
-        $originalHeight = \imagesy($imageResource);
-
-        if ($originalWidth > 1200) {
-            $newWidth = 1200;
-            $newHeight = (int)($originalHeight * ($newWidth / $originalWidth));
-
-            $scaledImage = \imagecreatetruecolor($newWidth, $newHeight);
-            \imagesetinterpolation($scaledImage, IMG_SINC);
-            \imagecopyresampled($scaledImage, $imageResource, 0, 0, 0, 0, $newWidth, $newHeight, $originalWidth, $originalHeight);
-
-            //\imagefilter($scaledImage, IMG_FILTER_GRAYSCALE);
-            \imagefilter($scaledImage, IMG_FILTER_CONTRAST, -25);
-            \imagefilter($scaledImage, IMG_FILTER_BRIGHTNESS, 15);
-            \imagefilter($scaledImage, IMG_FILTER_SMOOTH, -50);
-
-            ob_start();
-            \imagejpeg($scaledImage, null, 100);
-            $scaledImageData = ob_get_clean();
-
-            \imagedestroy($imageResource);
-            \imagedestroy($scaledImage);
-
-            $tempFile = tempnam(sys_get_temp_dir(), 'scaled_image_').'.jpg';
-            file_put_contents($tempFile, $scaledImageData);
-            $image = Image::fromFile($tempFile);
-        } else {
-            $enhancedImage = \imagecreatetruecolor($originalWidth, $originalHeight);
-            \imagesetinterpolation($enhancedImage, IMG_SINC);
-            \imagecopy($enhancedImage, $imageResource, 0, 0, 0, 0, $originalWidth, $originalHeight);
-
-            //\imagefilter($enhancedImage, IMG_FILTER_GRAYSCALE);
-            \imagefilter($enhancedImage, IMG_FILTER_CONTRAST, -25);
-            \imagefilter($enhancedImage, IMG_FILTER_BRIGHTNESS, 15);
-            \imagefilter($enhancedImage, IMG_FILTER_SMOOTH, -50);
-
-            ob_start();
-            \imagejpeg($enhancedImage, null, 100);
-            $enhancedImageData = ob_get_clean();
-
-            \imagedestroy($imageResource);
-            \imagedestroy($enhancedImage);
-
-            $tempFile = tempnam(sys_get_temp_dir(), 'enhanced_image_').'.jpg';
-            file_put_contents($tempFile, $enhancedImageData);
-            $image = Image::fromFile($tempFile);
-        }
+        //$imageResource = \imagecreatefromstring(file_get_contents($image->asPath()));
+        //if ($imageResource === false) {
+        //    throw new \RuntimeException('Failed to create image resource');
+        //}
+        //
+        //$originalWidth = \imagesx($imageResource);
+        //$originalHeight = \imagesy($imageResource);
+        //
+        //if ($originalWidth > 1200) {
+        //    $newWidth = 1200;
+        //    $newHeight = (int)($originalHeight * ($newWidth / $originalWidth));
+        //
+        //    $scaledImage = \imagecreatetruecolor($newWidth, $newHeight);
+        //    \imagesetinterpolation($scaledImage, IMG_SINC);
+        //    \imagecopyresampled($scaledImage, $imageResource, 0, 0, 0, 0, $newWidth, $newHeight, $originalWidth, $originalHeight);
+        //
+        //    //\imagefilter($scaledImage, IMG_FILTER_GRAYSCALE);
+        //    //\imagefilter($scaledImage, IMG_FILTER_CONTRAST, -25);
+        //    //\imagefilter($scaledImage, IMG_FILTER_BRIGHTNESS, 15);
+        //    //\imagefilter($scaledImage, IMG_FILTER_SMOOTH, -50);
+        //
+        //    ob_start();
+        //    \imagejpeg($scaledImage, null, 100);
+        //    $scaledImageData = ob_get_clean();
+        //
+        //    \imagedestroy($imageResource);
+        //    \imagedestroy($scaledImage);
+        //
+        //    $tempFile = tempnam(sys_get_temp_dir(), 'scaled_image_').'.jpg';
+        //    file_put_contents($tempFile, $scaledImageData);
+        //    $image = Image::fromFile($tempFile);
+        //} else {
+        //    $enhancedImage = \imagecreatetruecolor($originalWidth, $originalHeight);
+        //    \imagesetinterpolation($enhancedImage, IMG_SINC);
+        //    \imagecopy($enhancedImage, $imageResource, 0, 0, 0, 0, $originalWidth, $originalHeight);
+        //
+        //    //\imagefilter($enhancedImage, IMG_FILTER_GRAYSCALE);
+        //    //\imagefilter($enhancedImage, IMG_FILTER_CONTRAST, -25);
+        //    //\imagefilter($enhancedImage, IMG_FILTER_BRIGHTNESS, 15);
+        //    //\imagefilter($enhancedImage, IMG_FILTER_SMOOTH, -50);
+        //
+        //    ob_start();
+        //    \imagejpeg($enhancedImage, null, 100);
+        //    $enhancedImageData = ob_get_clean();
+        //
+        //    \imagedestroy($imageResource);
+        //    \imagedestroy($enhancedImage);
+        //
+        //    $tempFile = tempnam(sys_get_temp_dir(), 'enhanced_image_').'.jpg';
+        //    file_put_contents($tempFile, $enhancedImageData);
+        //    $image = Image::fromFile($tempFile);
+        //}
 
 
         $messageBag = new MessageBag(

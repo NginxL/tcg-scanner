@@ -32,6 +32,7 @@ RUN set -eux; \
 		zip \
         gd \
         imagick \
+        mongodb \
 	;
 
 # https://getcomposer.org/doc/03-cli.md#composer-allow-superuser
@@ -40,6 +41,9 @@ ENV COMPOSER_ALLOW_SUPERUSER=1
 ENV PHP_INI_SCAN_DIR=":$PHP_INI_DIR/app.conf.d"
 
 ###> recipes ###
+###> doctrine/mongodb-odm-bundle ###
+RUN install-php-extensions mongodb
+###< doctrine/mongodb-odm-bundle ###
 ###> doctrine/doctrine-bundle ###
 RUN install-php-extensions pdo_pgsql
 ###< doctrine/doctrine-bundle ###

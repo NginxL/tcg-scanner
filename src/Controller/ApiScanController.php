@@ -38,7 +38,7 @@ final class ApiScanController extends AbstractController
             $cardRecognitionDto = $this->cardAnalyzerService->analyzeImage(Image::fromFile($movedImage->getPathname()));
             //$cardRecognitionDto = $this->cardAnalyzerService->analyzeImage(Image::fromFile(__DIR__.'/../../public/uploads/Medien (2).jpg'));
 
-            if ($cardRecognitionDto->metadata->confidenceCardNumber < 0.8) {
+            if ($cardRecognitionDto->metadata->confidenceCardNumber < 0.9) {
                 unlink($movedImage->getPathname());
                 return $this->json([], Response::HTTP_BAD_REQUEST);
             }

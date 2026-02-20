@@ -35,6 +35,19 @@
             "migrations/.gitignore"
         ]
     },
+    "doctrine/mongodb-odm-bundle": {
+        "version": "5.6",
+        "recipe": {
+            "repo": "github.com/symfony/recipes",
+            "branch": "main",
+            "version": "5.0",
+            "ref": "2bbccc6ecb92903494e4c6291255014a32c59fad"
+        },
+        "files": [
+            "config/packages/doctrine_mongodb.yaml",
+            "src/Document/.gitignore"
+        ]
+    },
     "phpunit/phpunit": {
         "version": "12.5",
         "recipe": {
@@ -108,6 +121,18 @@
         },
         "files": [
             "config/packages/ai_vertex_ai_platform.yaml"
+        ]
+    },
+    "symfony/ai-voyage-platform": {
+        "version": "0.3",
+        "recipe": {
+            "repo": "github.com/symfony/recipes",
+            "branch": "main",
+            "version": "0.1",
+            "ref": "72b062541e3c7c1c1cee5b8fef9f9264ffa0aeeb"
+        },
+        "files": [
+            "config/packages/ai_voyage_platform.yaml"
         ]
     },
     "symfony/asset-mapper": {
