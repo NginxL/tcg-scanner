@@ -275,24 +275,37 @@
         }
 
         // --- FRAME UTILITIES ---
+        // --- FRAME UTILITIES ---
+        // Ein einziges OffscreenCanvas für alle Frame-Vergleiche wiederverwenden
+        // → kein createElement('canvas') mehr bei jedem Aufruf, kein GC-Druck
+        const COMPARE_SIZE = 64;
+        const offscreenCompare = ('OffscreenCanvas' in window)
+            ? new OffscreenCanvas(COMPARE_SIZE, COMPARE_SIZE)
+            : (() => { const c = document.createElement('canvas'); c.width = c.height = COMPARE_SIZE; return c; })();
+        const offscreenCompareCtx = offscreenCompare.getContext('2d', { willReadFrequently: true });
+
+        // Separates Canvas für captureFrame (höhere Auflösung, nur beim echten Scan)
+        const offscreenCapture = ('OffscreenCanvas' in window)
+            ? new OffscreenCanvas(800, 800)
+            : (() => { const c = document.createElement('canvas'); c.width = 800; c.height = 800; return c; })();
+        const offscreenCaptureCtx = offscreenCapture.getContext('2d');
+
         function getFramePixels() {
             if (video.videoWidth === 0 || video.readyState < 2) return null;
             const videoRect = video.getBoundingClientRect();
             const frameRect = scanFrame.getBoundingClientRect();
             const scaleX    = video.videoWidth  / videoRect.width;
             const scaleY    = video.videoHeight / videoRect.height;
-            const size      = 64;
-            const offscreen = document.createElement('canvas');
-            offscreen.width = offscreen.height = size;
-            offscreen.getContext('2d').drawImage(
+
+            offscreenCompareCtx.drawImage(
                 video,
                 (frameRect.left - videoRect.left) * scaleX,
                 (frameRect.top  - videoRect.top)  * scaleY,
                 frameRect.width  * scaleX,
                 frameRect.height * scaleY,
-                0, 0, size, size
+                0, 0, COMPARE_SIZE, COMPARE_SIZE
             );
-            return offscreen.getContext('2d').getImageData(0, 0, size, size).data;
+            return offscreenCompareCtx.getImageData(0, 0, COMPARE_SIZE, COMPARE_SIZE).data;
         }
 
         async function captureFrame() {
@@ -304,11 +317,21 @@
             const cropY      = (frameRect.top  - videoRect.top)  * scaleY;
             const cropW      = frameRect.width  * scaleX;
             const cropH      = frameRect.height * scaleY;
-            const offscreen  = document.createElement('canvas');
-            offscreen.width  = 800;
-            offscreen.height = Math.round(800 * (cropH / cropW));
-            offscreen.getContext('2d').drawImage(video, cropX, cropY, cropW, cropH, 0, 0, offscreen.width, offscreen.height);
-            return new Promise(res => offscreen.toBlob(res, 'image/jpeg', 0.92));
+            const targetH    = Math.round(800 * (cropH / cropW));
+
+            // Canvas-Größe nur anpassen wenn nötig
+            if (offscreenCapture.width !== 800 || offscreenCapture.height !== targetH) {
+                offscreenCapture.width  = 800;
+                offscreenCapture.height = targetH;
+            }
+
+            offscreenCaptureCtx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, 800, targetH);
+
+            if (offscreenCapture instanceof OffscreenCanvas) {
+                return offscreenCapture.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
+            }
+            // Fallback für Browser ohne OffscreenCanvas
+            return new Promise(res => offscreenCapture.toBlob(res, 'image/jpeg', 0.92));
         }
 
         function compareToBackground(frame) {
@@ -392,15 +415,15 @@
                 doScan: fromPromise(async () => {
                     const blob = await captureFrame();
                     // TODO: Echten API-Call aktivieren:
-                    // const formData = new FormData();
-                    // formData.append('image', blob, 'frame.jpg');
-                    // const res = await fetch('/api/scan', { method: 'POST', body: formData });
-                    // if (!res.ok) throw new Error('API error');
-                    // const data = await res.json();
-                    // if (data.score < MIN_SCORE) throw new Error('Score too low');
-                    // return data;
-                    await new Promise(r => setTimeout(r, 600));
-                    return { name: "Eisen's Apprentice, Stark", id: "VGE-001", score: 0.94 };
+                    const formData = new FormData();
+                    formData.append('image', blob, 'image.jpg');
+                    const res = await fetch('/api/match', { method: 'POST', body: formData });
+                    if (!res.ok) throw new Error('API error');
+                    const data = await res.json();
+                    if (data.score < MIN_SCORE) throw new Error('Score too low');
+                    return data;
+                    //await new Promise(r => setTimeout(r, 600));
+                    //return { name: "Eisen's Apprentice, Stark", id: "VGE-001", score: 0.94 };
                 })
             }
         }).createMachine({

@@ -44,8 +44,7 @@ final readonly class MatchQueryHandler
         }
 
         /** @var VectorizerInterface $vectorizer */
-        $vectorized = $this->vectorizer->vectorize(RequestedObject::new($description, $image),
-            ['dimensions' => 512]);
+        $vectorized = $this->vectorizer->vectorize(RequestedObject::new($description, $image));
 
         $builder = $this->dm->getRepository(TcgCard::class)
             ->createAggregationBuilder()
@@ -67,7 +66,7 @@ final readonly class MatchQueryHandler
             ->execute();
 dump($matches);
         $result = new MatchQueryResult($description, ...$matches->toArray());
-        dump($result);
+
         $this->dm->persist($result);
         $this->dm->flush();
 

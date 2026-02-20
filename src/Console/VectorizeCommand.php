@@ -75,7 +75,7 @@ final class VectorizeCommand extends Command
     {
         $vectorDocuments = $this->vectorizer->vectorize(
             $chunk,
-            ['dimensions' => 512]
+            //['dimensions' => 512]
         );
 
         foreach ($vectorDocuments as $document) {

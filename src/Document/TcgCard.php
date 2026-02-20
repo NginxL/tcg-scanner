@@ -17,7 +17,7 @@ use Symfony\Component\Uid\UuidV7;
         [
             'type' => 'vector',
             'path' => 'embeddingVector',
-            'numDimensions' => 512,
+            'numDimensions' => 1024,
             'similarity' => ClassMetadata::VECTOR_SIMILARITY_DOT_PRODUCT,
         ],
         [
