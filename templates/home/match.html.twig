@@ -86,12 +86,35 @@
             font-size: 0.8rem; font-weight: bold; letter-spacing: 1px; z-index: 30;
             white-space: nowrap;
         }
+
+        /* Zoom Indikator — immer sichtbar, pulsiert beim Ändern */
+        #zoom-indicator {
+            position: absolute;
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 130px);
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            color: white;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            z-index: 50;
+            pointer-events: none;
+            transition: opacity 0.3s, transform 0.15s;
+            opacity: 0.5; /* Immer leicht sichtbar */
+        }
+        #zoom-indicator.active {
+            opacity: 1;
+            transform: translateX(-50%) scale(1.1); /* Kurz größer beim Ändern */
+        }
     </style>
 {% endblock %}
 
 {% block body %}
     <div id="scanner-container">
         <div id="status-indicator">INITIALISIERE...</div>
+        <div id="zoom-indicator">🔍 1.0×</div>
 
         <video id="video" autoplay playsinline muted></video>
 
@@ -116,61 +139,131 @@
     <script type="module">
         import { setup, createActor, fromPromise } from "https://esm.sh/xstate@5.18.2";
 
+        // --- ON-SCREEN LOGGER ---
+        /*const debugLog = document.getElementById('debug-log');
+        const MAX_LOG_LINES = 20;
+        function log(msg, level = 'default') {
+            const line = document.createElement('div');
+            line.className = `debug-line ${level}`;
+            line.innerText = `${new Date().toLocaleTimeString('de')} ${msg}`;
+            debugLog.appendChild(line);
+            // Älteste Zeile entfernen wenn zu viele
+            if (debugLog.children.length > MAX_LOG_LINES) {
+                debugLog.removeChild(debugLog.firstChild);
+            }
+            debugLog.scrollTop = debugLog.scrollHeight;
+            // Auch native console für Desktop-Debugging
+            if (level === 'error') console.error(msg);
+            else if (level === 'warn') console.warn(msg);
+            else console.log(msg);
+        }*/
+
         // --- CONFIGURATION ---
-        const CONFIRM_TIME       = 2500;  // ms Fortschrittsbalken
-        const SCAN_INTERVAL      = 1800;  // ms zwischen Scan-Versuchen
-        const STABILIZE_DELAY    = 1200;  // ms Stillhalten vor dem Scan
-        const CONFIRMED_RESET    = 3000;  // ms Auto-Reset nach Bestätigung
-        const MOTION_THRESHOLD   = 0.12;  // Anteil bewegter Pixel = Karte weg
-        const CARD_PRESENT_THRESHOLD = 0.18; // Anteil Pixel die sich vom Bg unterscheiden = Karte da
-        const MIN_SCORE          = 0.85;
-        const BG_LEARN_DURATION  = 3000;  // ms lang wird der Hintergrund eingesammelt nach reset
-        const BG_LEARN_ALPHA     = 0.1;   // Gewichtung neuer Frames beim gleitenden Durchschnitt
+        const CONFIRM_TIME           = 2500;
+        const SCAN_INTERVAL          = 1800;
+        const STABILIZE_DELAY        = 1200;
+        const CONFIRMED_RESET        = 3000;
+        const MOTION_THRESHOLD       = 0.12;
+        const CARD_PRESENT_THRESHOLD = 0.18;
+        const MIN_SCORE              = 0.85;
+        const BG_LEARN_DURATION      = 3000;
+        const BG_LEARN_ALPHA         = 0.1;
 
-        const video     = document.getElementById('video');
-        const statusEl  = document.getElementById('status-indicator');
-        const scanFrame = document.getElementById('scan-frame');
+        const video          = document.getElementById('video');
+        const statusEl       = document.getElementById('status-indicator');
+        const scanFrame      = document.getElementById('scan-frame');
+        const zoomIndicator  = document.getElementById('zoom-indicator');
 
-        let isScanning      = false;
-        let lastFrameData   = null;
-        // Gleitender Durchschnitt als Float32 für bessere Hintergrund-Modellierung
-        let backgroundModel = null;
-        let isLearningBg    = false;
+        let isScanning       = false;
+        let lastFrameData    = null;
+        let backgroundModel  = null;
+        let isLearningBg     = false;
+
+        // --- PINCH-TO-ZOOM ---
+        let currentZoom          = 1;
+        let minZoom              = 1;
+        let maxZoom              = 5;
+        let hardwareZoom         = false;
+        let videoTrack           = null;
+        let initialPinchDistance = null;
+        let zoomAtPinchStart     = 1;
+        let zoomPulseTimeout     = null;
+        let lastTap              = 0;
+
+        function getPinchDistance(touches) {
+            const dx = touches[0].clientX - touches[1].clientX;
+            const dy = touches[0].clientY - touches[1].clientY;
+            return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        async function applyZoom(zoom) {
+            currentZoom = Math.min(Math.max(zoom, minZoom), maxZoom);
+            zoomIndicator.innerText = `🔍 ${currentZoom.toFixed(1)}×`;
+
+            // Kurz "aufleuchten" beim Ändern
+            zoomIndicator.classList.add('active');
+            clearTimeout(zoomPulseTimeout);
+            zoomPulseTimeout = setTimeout(() => zoomIndicator.classList.remove('active'), 400);
+
+            if (hardwareZoom && videoTrack) {
+                try {
+                    await videoTrack.applyConstraints({ advanced: [{ zoom: currentZoom }] });
+                    return;
+                } catch (e) {
+                    console.warn('Hardware zoom failed:', e.message);
+                }
+            }
+            // CSS Fallback
+            video.style.transform       = `scale(${currentZoom})`;
+            video.style.transformOrigin = 'center center';
+        }
+
+        document.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2) {
+                initialPinchDistance = getPinchDistance(e.touches);
+                zoomAtPinchStart     = currentZoom;
+                e.preventDefault();
+            }
+        }, { passive: false });
+
+        document.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 2 && initialPinchDistance !== null) {
+                const scale = getPinchDistance(e.touches) / initialPinchDistance;
+                applyZoom(zoomAtPinchStart * scale);
+                e.preventDefault();
+            }
+        }, { passive: false });
+
+        document.addEventListener('touchend', (e) => {
+            if (e.touches.length < 2) initialPinchDistance = null;
+            // Double-Tap → Zoom reset
+            if (e.touches.length === 0) {
+                const now = Date.now();
+                if (now - lastTap < 300) applyZoom(1);
+                lastTap = now;
+            }
+        });
 
         // --- HINTERGRUND LERNEN ---
-        // Anstatt eines einzelnen Snapshots sammeln wir über BG_LEARN_DURATION ms
-        // einen gleitenden Durchschnitt. Das ist robuster gegen Lichtveränderungen.
         function startLearningBackground() {
-            if (video.videoWidth === 0) {
-                setTimeout(startLearningBackground, 200);
-                return;
-            }
-
-            isLearningBg = true;
-            backgroundModel = null; // Altes Modell verwerfen
+            if (video.videoWidth === 0) { setTimeout(startLearningBackground, 200); return; }
+            isLearningBg    = true;
+            backgroundModel = null;
             statusEl.innerText = "KALIBRIERE...";
-
             const startTime = Date.now();
-
             const learn = () => {
                 if (!isLearningBg) return;
-
                 const pixels = getFramePixels();
                 if (pixels) {
                     if (!backgroundModel) {
-                        // Erster Frame → direkt übernehmen als Float32
                         backgroundModel = new Float32Array(pixels.length);
-                        for (let i = 0; i < pixels.length; i++) {
-                            backgroundModel[i] = pixels[i];
-                        }
+                        for (let i = 0; i < pixels.length; i++) backgroundModel[i] = pixels[i];
                     } else {
-                        // Gleitender Durchschnitt: bg = bg * (1 - alpha) + current * alpha
                         for (let i = 0; i < pixels.length; i++) {
                             backgroundModel[i] = backgroundModel[i] * (1 - BG_LEARN_ALPHA) + pixels[i] * BG_LEARN_ALPHA;
                         }
                     }
                 }
-
                 if (Date.now() - startTime < BG_LEARN_DURATION) {
                     setTimeout(learn, 100);
                 } else {
@@ -178,44 +271,40 @@
                     statusEl.innerText = "KARTE IN DEN RAHMEN LEGEN...";
                 }
             };
-
             learn();
         }
 
         // --- FRAME UTILITIES ---
         function getFramePixels() {
             if (video.videoWidth === 0 || video.readyState < 2) return null;
-
             const videoRect = video.getBoundingClientRect();
             const frameRect = scanFrame.getBoundingClientRect();
             const scaleX    = video.videoWidth  / videoRect.width;
             const scaleY    = video.videoHeight / videoRect.height;
-
-            const cropX = (frameRect.left - videoRect.left) * scaleX;
-            const cropY = (frameRect.top  - videoRect.top)  * scaleY;
-            const cropW = frameRect.width  * scaleX;
-            const cropH = frameRect.height * scaleY;
-
-            const size = 64; // Klein und schnell
+            const size      = 64;
             const offscreen = document.createElement('canvas');
-            offscreen.width  = size;
-            offscreen.height = size;
-            offscreen.getContext('2d').drawImage(video, cropX, cropY, cropW, cropH, 0, 0, size, size);
+            offscreen.width = offscreen.height = size;
+            offscreen.getContext('2d').drawImage(
+                video,
+                (frameRect.left - videoRect.left) * scaleX,
+                (frameRect.top  - videoRect.top)  * scaleY,
+                frameRect.width  * scaleX,
+                frameRect.height * scaleY,
+                0, 0, size, size
+            );
             return offscreen.getContext('2d').getImageData(0, 0, size, size).data;
         }
 
         async function captureFrame() {
-            const videoRect = video.getBoundingClientRect();
-            const frameRect = scanFrame.getBoundingClientRect();
-            const scaleX    = video.videoWidth  / videoRect.width;
-            const scaleY    = video.videoHeight / videoRect.height;
-
-            const cropX = (frameRect.left - videoRect.left) * scaleX;
-            const cropY = (frameRect.top  - videoRect.top)  * scaleY;
-            const cropW = frameRect.width  * scaleX;
-            const cropH = frameRect.height * scaleY;
-
-            const offscreen = document.createElement('canvas');
+            const videoRect  = video.getBoundingClientRect();
+            const frameRect  = scanFrame.getBoundingClientRect();
+            const scaleX     = video.videoWidth  / videoRect.width;
+            const scaleY     = video.videoHeight / videoRect.height;
+            const cropX      = (frameRect.left - videoRect.left) * scaleX;
+            const cropY      = (frameRect.top  - videoRect.top)  * scaleY;
+            const cropW      = frameRect.width  * scaleX;
+            const cropH      = frameRect.height * scaleY;
+            const offscreen  = document.createElement('canvas');
             offscreen.width  = 800;
             offscreen.height = Math.round(800 * (cropH / cropW));
             offscreen.getContext('2d').drawImage(video, cropX, cropY, cropW, cropH, 0, 0, offscreen.width, offscreen.height);
@@ -224,50 +313,41 @@
 
         function compareToBackground(frame) {
             if (!backgroundModel || !frame || isLearningBg) return 0;
-            let different = 0;
-            const total   = frame.length / 4;
+            let diff = 0;
+            const total = frame.length / 4;
             for (let i = 0; i < frame.length; i += 4) {
-                if (
-                    Math.abs(frame[i]     - backgroundModel[i])     > 25 ||
+                if (Math.abs(frame[i]     - backgroundModel[i])     > 25 ||
                     Math.abs(frame[i + 1] - backgroundModel[i + 1]) > 25 ||
-                    Math.abs(frame[i + 2] - backgroundModel[i + 2]) > 25
-                ) different++;
+                    Math.abs(frame[i + 2] - backgroundModel[i + 2]) > 25) diff++;
             }
-            return different / total;
+            return diff / total;
         }
 
-        function compareFrames(frameA, frameB) {
-            if (!frameA || !frameB) return 0;
-            let different = 0;
-            const total   = frameA.length / 4;
-            for (let i = 0; i < frameA.length; i += 4) {
-                if (
-                    Math.abs(frameA[i]     - frameB[i])     > 30 ||
-                    Math.abs(frameA[i + 1] - frameB[i + 1]) > 30 ||
-                    Math.abs(frameA[i + 2] - frameB[i + 2]) > 30
-                ) different++;
+        function compareFrames(a, b) {
+            if (!a || !b) return 0;
+            let diff = 0;
+            const total = a.length / 4;
+            for (let i = 0; i < a.length; i += 4) {
+                if (Math.abs(a[i]     - b[i])     > 30 ||
+                    Math.abs(a[i + 1] - b[i + 1]) > 30 ||
+                    Math.abs(a[i + 2] - b[i + 2]) > 30) diff++;
             }
-            return different / total;
+            return diff / total;
         }
 
         function isCardPresent() {
             if (!backgroundModel || isLearningBg) return false;
-            const current = getFramePixels();
-            const diff    = compareToBackground(current);
-            return diff > CARD_PRESENT_THRESHOLD;
+            return compareToBackground(getFramePixels()) > CARD_PRESENT_THRESHOLD;
         }
 
-        // --- MOTION CHECK ---
         function checkMotion() {
             if (video.videoWidth === 0) return;
-
             const state = actor.getSnapshot();
             if (!state.matches('stabilizing') && !state.matches('scanning') &&
                 !state.matches('success')     && !state.matches('confirmed')) {
                 lastFrameData = null;
                 return;
             }
-
             const current = getFramePixels();
             if (lastFrameData && compareFrames(current, lastFrameData) > MOTION_THRESHOLD) {
                 actor.send({ type: 'CARD_REMOVED' });
@@ -285,17 +365,14 @@
                     document.getElementById('progress-bar').style.width = '0%';
                     isScanning    = false;
                     lastFrameData = null;
-                    // Hintergrund neu lernen nach Reset — damit der leere Zustand
-                    // korrekt als "Hintergrund" eingesammelt wird
                     startLearningBackground();
                 },
                 showResult: ({ event }) => {
                     const data = event.output;
                     document.getElementById('ui-layer').classList.add('visible');
-                    document.getElementById('display-name').innerText  = data.name;
-                    document.getElementById('display-info').innerText  = `ID: ${data.id} | Match: ${Math.round(data.score * 100)}%`;
+                    document.getElementById('display-name').innerText = data.name;
+                    document.getElementById('display-info').innerText = `ID: ${data.id} | Match: ${Math.round(data.score * 100)}%`;
                     statusEl.innerText = "KARTE GEFUNDEN - HALTEN...";
-
                     let start = null;
                     const animate = (ts) => {
                         if (!start) start = ts;
@@ -309,14 +386,11 @@
                     };
                     requestAnimationFrame(animate);
                 },
-                showConfirmed: () => {
-                    statusEl.innerText = "✅ GESPEICHERT!";
-                }
+                showConfirmed: () => { statusEl.innerText = "✅ GESPEICHERT!"; }
             },
             actors: {
                 doScan: fromPromise(async () => {
                     const blob = await captureFrame();
-
                     // TODO: Echten API-Call aktivieren:
                     // const formData = new FormData();
                     // formData.append('image', blob, 'frame.jpg');
@@ -325,7 +399,6 @@
                     // const data = await res.json();
                     // if (data.score < MIN_SCORE) throw new Error('Score too low');
                     // return data;
-
                     await new Promise(r => setTimeout(r, 600));
                     return { name: "Eisen's Apprentice, Stark", id: "VGE-001", score: 0.94 };
                 })
@@ -334,10 +407,7 @@
             id: 'scanner',
             initial: 'idle',
             states: {
-                idle: {
-                    entry: 'resetUI',
-                    on: { SCAN_TICK: 'stabilizing' }
-                },
+                idle:        { entry: 'resetUI', on: { SCAN_TICK: 'stabilizing' } },
                 stabilizing: {
                     entry: () => { statusEl.innerText = "STILLHALTEN..."; },
                     on:    { CARD_REMOVED: 'idle' },
@@ -346,18 +416,13 @@
                 scanning: {
                     entry: () => { statusEl.innerText = "ABGLEICH..."; isScanning = true; },
                     invoke: {
-                        src:    'doScan',
-                        onDone: { target: 'success', actions: 'showResult' },
+                        src:     'doScan',
+                        onDone:  { target: 'success', actions: 'showResult' },
                         onError: { target: 'idle' }
                     },
                     on: { CARD_REMOVED: 'idle' }
                 },
-                success: {
-                    on: {
-                        CONFIRMED:    'confirmed',
-                        CARD_REMOVED: 'idle'
-                    }
-                },
+                success:   { on: { CONFIRMED: 'confirmed', CARD_REMOVED: 'idle' } },
                 confirmed: {
                     entry: 'showConfirmed',
                     after: { [CONFIRMED_RESET]: 'idle' },
@@ -374,28 +439,29 @@
             await new Promise(r => { video.onloadedmetadata = r; });
             video.play();
 
-            const track       = stream.getVideoTracks()[0];
-            const settings    = track.getSettings();
-            console.log(`Camera: ${settings.width}x${settings.height}`);
+            videoTrack         = stream.getVideoTracks()[0];
+            const capabilities = videoTrack.getCapabilities?.() ?? {};
 
-            const capabilities = track.getCapabilities?.() ?? {};
             if (capabilities.focusMode?.includes('continuous')) {
-                await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+                await videoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
             }
 
-            // Hintergrund initial einlernen
+            if (capabilities.zoom) {
+                hardwareZoom = true;
+                minZoom      = capabilities.zoom.min ?? 1;
+                maxZoom      = capabilities.zoom.max ?? 5;
+                currentZoom  = videoTrack.getSettings().zoom ?? 1;
+                zoomIndicator.innerText = `🔍 ${currentZoom.toFixed(1)}×`;
+            }
+
             startLearningBackground();
 
-            // Scan-Loop
             setInterval(() => {
                 if (!isScanning && !isLearningBg && actor.getSnapshot().matches('idle')) {
-                    if (isCardPresent()) {
-                        actor.send({ type: 'SCAN_TICK' });
-                    }
+                    if (isCardPresent()) actor.send({ type: 'SCAN_TICK' });
                 }
             }, SCAN_INTERVAL);
 
-            // Bewegungs-Check
             setInterval(checkMotion, 300);
         }
 
@@ -406,17 +472,16 @@
                     audio: false
                 });
                 await startCamera(stream);
-            } catch (err) {
-                console.warn("Exact environment failed:", err.message);
+            } catch {
                 try {
                     const stream = await navigator.mediaDevices.getUserMedia({
                         video: { facingMode: "environment", width: { ideal: 9999 }, height: { ideal: 9999 } },
                         audio: false
                     });
                     await startCamera(stream);
-                } catch (fallbackErr) {
+                } catch (err) {
                     statusEl.innerText = "❌ KAMERA FEHLER";
-                    console.error(fallbackErr);
+                    console.error(err);
                 }
             }
         }
