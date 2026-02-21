@@ -21,6 +21,11 @@ class MatchQueryResult
     #[ODM\Field(type: 'date')]
     public readonly \DateTimeInterface $createdAt;
 
+    /**
+     * @var ArrayCollection<MatchCandidate>
+     */
+    public readonly ArrayCollection $rawMatches;
+
     public function __construct(
         #[ODM\Field(type: Type::STRING)]
         public string $objectDescription,
@@ -28,5 +33,6 @@ class MatchQueryResult
     ) {
         $this->matches = new ArrayCollection(array_map(fn (MatchCandidate $candidate) => $candidate->tcgCard, $matches));
         $this->createdAt = new \DateTimeImmutable();
+        $this->rawMatches = new ArrayCollection($matches);
     }
 }

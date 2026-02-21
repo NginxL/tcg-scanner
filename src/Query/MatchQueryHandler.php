@@ -64,7 +64,7 @@ final readonly class MatchQueryHandler
         $matches = $builder
             ->getAggregation()
             ->execute();
-dump($matches);
+
         $result = new MatchQueryResult($description, ...$matches->toArray());
 
         $this->dm->persist($result);

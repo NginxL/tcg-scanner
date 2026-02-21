@@ -10,8 +10,10 @@ final readonly class MatchQuery
      * @var Image[]
      */
     public array $images;
-    public function __construct(public ?string $prompt, ?string $imageData)
+    public int $size;
+    public function __construct(public ?string $prompt, ?string $imageData, int $size = 20)
     {
         $this->images = $imageData ? [Image::fromDataUrl($imageData)] : [];
+        $this->size = $size;
     }
 }

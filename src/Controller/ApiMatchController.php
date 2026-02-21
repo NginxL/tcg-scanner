@@ -33,9 +33,9 @@ final class ApiMatchController extends AbstractController
 
         $scannedImage = Image::fromFile($image->getPathname())->asDataUrl();
 
-        $command = new MatchQuery(null, $scannedImage);
+        $command = new MatchQuery(null, $scannedImage, 1);
         $matchQueryResult = $this->matchQueryHandler->__invoke($command);
 
-        dd();
+        return new JsonResponse($matchQueryResult->rawMatches->first());
     }
 }

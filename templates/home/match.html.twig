@@ -108,12 +108,38 @@
             opacity: 1;
             transform: translateX(-50%) scale(1.1); /* Kurz größer beim Ändern */
         }
+        /* On-Screen Debug Log */
+        #debug-log {
+            position: absolute;
+            top: 60px; left: 0; right: 0;
+            z-index: 100;
+            padding: 6px 10px;
+            max-height: 35vh;
+            overflow-y: auto;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .debug-line {
+            background: rgba(0,0,0,0.75);
+            font-size: 0.65rem;
+            font-family: monospace;
+            padding: 2px 8px;
+            border-radius: 4px;
+            color: #ccc;
+            border-left: 3px solid #555;
+        }
+        .debug-line.warn  { color: #ffeb3b; border-left-color: #ffeb3b; }
+        .debug-line.error { color: #ff4444; border-left-color: #ff4444; }
+        .debug-line.info  { color: #00ff88; border-left-color: #00ff88; }
     </style>
 {% endblock %}
 
 {% block body %}
     <div id="scanner-container">
         <div id="status-indicator">INITIALISIERE...</div>
+        <div id="debug-log"></div>
         <div id="zoom-indicator">🔍 1.0×</div>
 
         <video id="video" autoplay playsinline muted></video>
@@ -140,9 +166,14 @@
         import { setup, createActor, fromPromise } from "https://esm.sh/xstate@5.18.2";
 
         // --- ON-SCREEN LOGGER ---
-        /*const debugLog = document.getElementById('debug-log');
+        const DEBUG_LOG_ACTIVE = false;
+        const debugLog = document.getElementById('debug-log');
         const MAX_LOG_LINES = 20;
         function log(msg, level = 'default') {
+            if (!DEBUG_LOG_ACTIVE) {
+                console.log(msg);
+                return;
+            }
             const line = document.createElement('div');
             line.className = `debug-line ${level}`;
             line.innerText = `${new Date().toLocaleTimeString('de')} ${msg}`;
@@ -156,7 +187,7 @@
             if (level === 'error') console.error(msg);
             else if (level === 'warn') console.warn(msg);
             else console.log(msg);
-        }*/
+        }
 
         // --- CONFIGURATION ---
         const CONFIRM_TIME           = 2500;
@@ -392,10 +423,14 @@
                 },
                 showResult: ({ event }) => {
                     const data = event.output;
+                    const tcgCard = event.output.tcgCard;
                     document.getElementById('ui-layer').classList.add('visible');
-                    document.getElementById('display-name').innerText = data.name;
-                    document.getElementById('display-info').innerText = `ID: ${data.id} | Match: ${Math.round(data.score * 100)}%`;
+                    document.getElementById('display-name').innerText = tcgCard.name;
+                    document.getElementById('display-info').innerText = `ID: ${tcgCard.findId} | Match: ${Math.round(data.score * 100)}%`;
                     statusEl.innerText = "KARTE GEFUNDEN - HALTEN...";
+                    if ("vibrate" in navigator) {
+                        navigator.vibrate(500); // Vibriere wenn Match gefunden
+                    }
                     let start = null;
                     const animate = (ts) => {
                         if (!start) start = ts;
@@ -418,12 +453,14 @@
                     const formData = new FormData();
                     formData.append('image', blob, 'image.jpg');
                     const res = await fetch('/api/match', { method: 'POST', body: formData });
+                    console.log('response match', res)
                     if (!res.ok) throw new Error('API error');
                     const data = await res.json();
-                    if (data.score < MIN_SCORE) throw new Error('Score too low');
+                    console.log('response match data', data)
+                    if (data.score < MIN_SCORE) {
+                        throw new Error('Score too low');
+                    }
                     return data;
-                    //await new Promise(r => setTimeout(r, 600));
-                    //return { name: "Eisen's Apprentice, Stark", id: "VGE-001", score: 0.94 };
                 })
             }
         }).createMachine({
