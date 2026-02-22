@@ -1,0 +1,88 @@
+<turbo-frame id="browse-panel">
+    <section class="space-y-6">
+        {# Title #}
+        <div class="flex items-center gap-3">
+            <div>
+                <h2 class="text-2xl font-bold">{{ set.name }}</h2>
+                <p class="text-base-content/60 text-sm">
+                    <span class="font-mono">{{ set.code }}</span> ·
+                    {{ cards|length }} {{ cards|length == 1 ? 'Karte' : 'Karten' }}
+                </p>
+            </div>
+        </div>
+
+        <div class="divider my-0"></div>
+
+        {# Cards Grid #}
+        <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3">
+            {% for card in cards %}
+                <div class="group relative">
+                    <div class="card bg-base-100 shadow border border-base-300 hover:shadow-xl hover:-translate-y-1
+                                hover:border-primary transition-all duration-200 overflow-hidden cursor-pointer"
+                         onclick="document.getElementById('card-modal-{{ card.id }}').showModal()"
+                    >
+                        <figure class="aspect-[2/3] overflow-hidden">
+                            <img
+                                src="{{ asset('uploads/' ~ card.image) }}"
+                                alt="{{ card.name }}"
+                                class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                loading="lazy"
+                            >
+                        </figure>
+                        <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                            <p class="text-white text-xs font-semibold truncate">{{ card.name }}</p>
+                            <p class="text-white/70 text-xs">#{{ card.cardNumber }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                {# Card Detail Modal #}
+                <dialog id="card-modal-{{ card.id }}" class="modal modal-bottom sm:modal-middle">
+                    <div class="modal-box max-w-sm p-0 overflow-hidden">
+                        <img
+                            src="{{ asset('uploads/' ~ card.image) }}"
+                            alt="{{ card.name }}"
+                            class="w-full"
+                        >
+                        <div class="p-5 space-y-3">
+                            <div class="flex items-start justify-between gap-2">
+                                <h3 class="text-lg font-bold">{{ card.name }}</h3>
+                                <span class="badge badge-primary shrink-0">#{{ card.cardNumber }}</span>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <span class="badge badge-ghost badge-sm font-mono">{{ card.setCode }}</span>
+                                <span class="badge badge-ghost badge-sm">{{ card.rarity }}</span>
+                                <span class="badge badge-ghost badge-sm">{{ card.language|upper }}</span>
+                            </div>
+                            {% if card.confidenceOverall %}
+                                <div class="space-y-1">
+                                    <div class="flex justify-between text-xs text-base-content/60">
+                                        <span>Scan-Konfidenz</span>
+                                        <span>{{ (card.confidenceOverall * 100)|round }}%</span>
+                                    </div>
+                                    <progress
+                                        class="progress progress-primary w-full"
+                                        value="{{ (card.confidenceOverall * 100)|round }}"
+                                        max="100"
+                                    ></progress>
+                                </div>
+                            {% endif %}
+                        </div>
+                        <div class="modal-action px-5 pb-5 pt-0">
+                            <form method="dialog">
+                                <button class="btn btn-ghost btn-sm">Schließen</button>
+                            </form>
+                        </div>
+                    </div>
+                    <form method="dialog" class="modal-backdrop">
+                        <button>close</button>
+                    </form>
+                </dialog>
+            {% else %}
+                <div class="col-span-full alert">
+                    <span>Dieses Set hat noch keine Karten.</span>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+</turbo-frame>

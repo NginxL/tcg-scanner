@@ -10,6 +10,7 @@
             <ul tabindex="0" class="menu menu-sm dropdown-content bg-base-100 rounded-box z-10 mt-3 w-52 p-2 shadow">
                 {% block nav_mobile %}
                     <li><a href="{{ path('app_home') }}">Dashboard</a></li>
+                    <li><a href="{{ path('app_browse_index') }}">Datenbank</a></li>
                     <li><a href="{{ path('app_match') }}">Karten scannen</a></li>
                     <li><a href="{{ path('app_collection') }}">Meine Sammlung</a></li>
                 {% endblock %}
@@ -28,6 +29,7 @@
         <ul class="menu menu-horizontal px-1 gap-1">
             {% block nav_desktop %}
                 <li><a href="{{ path('app_home') }}" class="rounded-btn">Dashboard</a></li>
+                <li><a href="{{ path('app_browse_index') }}">Datenbank</a></li>
                 <li><a href="{{ path('app_match') }}" class="rounded-btn">Karten scannen</a></li>
                 <li><a href="{{ path('app_collection') }}" class="rounded-btn">Meine Sammlung</a></li>
             {% endblock %}

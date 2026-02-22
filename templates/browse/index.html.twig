@@ -1,0 +1,78 @@
+{# templates/browse/index.html.twig #}
+{% extends 'base.html.twig' %}
+
+{% block title %}Spiele · TCG-Hub{% endblock %}
+
+{% block content %}
+    <div
+        data-controller="browse"
+        class="space-y-8"
+    >
+        {# Header #}
+        <div class="flex items-center gap-4">
+            <div class="flex-1">
+                <h1 class="text-3xl font-bold">Spiele-Bibliothek</h1>
+                <p class="text-base-content/60 mt-1">Wähle ein Spiel, um seine Sets zu erkunden</p>
+            </div>
+            <span data-browse-spinner class="hidden loading loading-spinner loading-md text-primary"></span>
+        </div>
+
+        {# Breadcrumb — updated by Stimulus #}
+        <div class="breadcrumbs text-sm" data-browse-target="breadcrumb">
+            <ul>
+                <li><a href="{{ path('app_browse_index') }}">Alle Spiele</a></li>
+            </ul>
+        </div>
+
+        {# Games Grid #}
+        <section>
+            <h2 class="text-lg font-semibold mb-4 text-base-content/70">Spiele</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                {% for game in games %}
+                    {% set hassets = game.sets|length > 0 %}
+                    <button
+                        type="button"
+                        class="card bg-base-100 shadow border border-base-300 text-left transition-all duration-200
+                           {{ hassets
+                        ? 'hover:shadow-xl hover:-translate-y-1 hover:border-primary cursor-pointer'
+                        : 'opacity-40 cursor-not-allowed grayscale' }}"
+                        {% if hassets %}
+                            data-action="click->browse#loadSets"
+                            data-browse-url-param="{{ path('app_browse_game_sets', { id: game.id }) }}"
+                            data-browse-label-param="{{ game.name }}"
+                        {% else %}
+                            disabled
+                            title="Keine Sets vorhanden"
+                        {% endif %}
+                    >
+                        <figure class="px-4 pt-5">
+                            <img
+                                src="{{ asset('uploads/' ~ game.logo) }}"
+                                alt="{{ game.name }}"
+                                class="h-16 w-full object-contain"
+                            >
+                        </figure>
+                        <div class="card-body p-3 items-center text-center">
+                            <span class="font-semibold text-sm leading-tight">{{ game.name }}</span>
+                            <div class="flex gap-1 flex-wrap justify-center mt-1">
+                                <span class="badge badge-ghost badge-xs">{{ game.language|upper }}</span>
+                                <span class="badge badge-primary badge-xs">{{ game.sets|length }} Sets</span>
+                            </div>
+                        </div>
+                    </button>
+                {% else %}
+                    <div class="col-span-full alert">
+                        <span>Noch keine Spiele vorhanden.</span>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        {# Dynamic Panel #}
+        <turbo-frame
+            id="browse-panel"
+            data-browse-target="panel"
+            class="block transition-all duration-300 ease-out opacity-0 translate-y-3"
+        ></turbo-frame>
+    </div>
+{% endblock %}

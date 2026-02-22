@@ -45,10 +45,6 @@ class TcgCard
     #[ORM\Column(type: Types::JSON)]
     private array $llmData = [];
 
-    #[ORM\ManyToOne(inversedBy: 'cards')]
-    #[ORM\JoinColumn(nullable: false)]
-    private ?TcgGame $tcgGame = null;
-
     #[ORM\Column(length: 255)]
     private ?string $image = null;
 
@@ -173,18 +169,6 @@ class TcgCard
     public function setFindId(?string $findId): TcgCard
     {
         $this->findId = $findId;
-
-        return $this;
-    }
-
-    public function getTcgGame(): ?TcgGame
-    {
-        return $this->tcgGame;
-    }
-
-    public function setTcgGame(?TcgGame $tcgGame): static
-    {
-        $this->tcgGame = $tcgGame;
 
         return $this;
     }

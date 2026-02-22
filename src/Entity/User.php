@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Repository\UserRepository;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -36,6 +37,40 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column]
     private bool $isVerified = false;
+
+    /**
+     * @var Collection<int, TcgCard>
+     */
+    #[ORM\ManyToMany(targetEntity: TcgCard::class)]
+    #[ORM\JoinTable(name: 'user_tcg_card')]
+    private Collection $cards;
+
+    public function __construct()
+    {
+        $this->cards = new ArrayCollection();
+    }
+
+    /**
+     * @return Collection<int, TcgCard>
+     */
+    public function getCards(): Collection
+    {
+        return $this->cards;
+    }
+
+    public function addCard(TcgCard $card): static
+    {
+        if (!$this->cards->contains($card)) {
+            $this->cards->add($card);
+        }
+        return $this;
+    }
+
+    public function removeCard(TcgCard $card): static
+    {
+        $this->cards->removeElement($card);
+        return $this;
+    }
 
     public function getId(): ?int
     {
