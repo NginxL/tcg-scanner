@@ -1,6 +1,7 @@
 .env*
 project*.json
 public/uploads
+files
 
 ###> symfony/framework-bundle ###
 /.env.local

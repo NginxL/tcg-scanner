@@ -1,0 +1,92 @@
+
+{% extends 'base.html.twig' %}
+
+{% block title %}Anmelden · TCG-Hub{% endblock %}
+
+{% block content %}
+    <div class="min-h-[80vh] flex items-center justify-center py-8">
+        <div class="card bg-base-100 shadow-xl w-full max-w-md">
+            <div class="card-body gap-6">
+
+                {# Header #}
+                <div class="text-center">
+                    <div class="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-full mb-3 overflow-hidden shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-primary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                  d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                    </div>
+                    <h1 class="text-2xl font-bold">Willkommen zurück</h1>
+                    <p class="text-base-content/60 text-sm mt-1">Melde dich bei TCG-Hub an</p>
+                </div>
+
+                {# Error #}
+                {% if error %}
+                    <div class="alert alert-error">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <span>{{ error.messageKey|trans(error.messageData, 'security') }}</span>
+                    </div>
+                {% endif %}
+
+                {# Form #}
+                <form method="post" class="flex flex-col gap-4">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+
+                    <div class="form-control gap-1">
+                        <label class="label pb-0" for="username">
+                            <span class="label-text font-medium">E-Mail</span>
+                        </label>
+                        <input
+                            type="email"
+                            name="_username"
+                            id="username"
+                            value="{{ last_username }}"
+                            class="input input-bordered w-full"
+                            placeholder="deine@email.de"
+                            autocomplete="email"
+                            required
+                            autofocus
+                        >
+                    </div>
+
+                    <div class="form-control gap-1">
+                        <label class="label pb-0" for="password">
+                            <span class="label-text font-medium">Passwort</span>
+                            <a href="{{ path('app_forgot_password') }}" class="label-text-alt link link-hover text-primary">
+                                Passwort vergessen?
+                            </a>
+                        </label>
+                        <input
+                            type="password"
+                            name="_password"
+                            id="password"
+                            class="input input-bordered w-full"
+                            placeholder="••••••••"
+                            autocomplete="current-password"
+                            required
+                        >
+                    </div>
+
+                    <label class="label cursor-pointer justify-start gap-3">
+                        <input type="checkbox" name="_remember_me" class="checkbox checkbox-primary checkbox-sm">
+                        <span class="label-text">Angemeldet bleiben</span>
+                    </label>
+
+                    <button type="submit" class="btn btn-primary w-full mt-2">
+                        Anmelden
+                    </button>
+                </form>
+
+                <div class="divider text-xs text-base-content/40">oder</div>
+
+                <p class="text-center text-sm text-base-content/60">
+                    Noch kein Konto?
+                    <a href="{{ path('app_register') }}" class="link link-primary font-medium">Jetzt registrieren</a>
+                </p>
+
+            </div>
+        </div>
+    </div>
+{% endblock %}

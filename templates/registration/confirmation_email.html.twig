@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Mail bestätigen · TCG-Hub</title>
+    <style>
+        /* Inline styles for email clients */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a2e;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            color: #e2e8f0;
+        }
+        .wrapper {
+            width: 100%;
+            background-color: #1a1a2e;
+            padding: 40px 20px;
+        }
+        .card {
+            max-width: 520px;
+            margin: 0 auto;
+            background-color: #1e2035;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+        }
+        .header {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            padding: 40px 32px;
+            text-align: center;
+        }
+        .header-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 64px;
+            height: 64px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+            margin-bottom: 16px;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 700;
+            color: #ffffff;
+            letter-spacing: -0.5px;
+        }
+        .header p {
+            margin: 8px 0 0;
+            font-size: 14px;
+            color: rgba(255,255,255,0.75);
+        }
+        .body {
+            padding: 40px 32px;
+        }
+        .greeting {
+            font-size: 18px;
+            font-weight: 600;
+            color: #f1f5f9;
+            margin: 0 0 12px;
+        }
+        .text {
+            font-size: 14px;
+            line-height: 1.7;
+            color: #94a3b8;
+            margin: 0 0 28px;
+        }
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: #ffffff !important;
+            text-align: center;
+            text-decoration: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            margin-bottom: 24px;
+            box-sizing: border-box;
+        }
+        .divider {
+            border: none;
+            border-top: 1px solid #2d3148;
+            margin: 28px 0;
+        }
+        .fallback {
+            font-size: 12px;
+            color: #64748b;
+            line-height: 1.6;
+        }
+        .fallback a {
+            color: #818cf8;
+            word-break: break-all;
+        }
+        .badge {
+            display: inline-block;
+            background: rgba(99,102,241,0.15);
+            color: #818cf8;
+            border: 1px solid rgba(99,102,241,0.3);
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 12px;
+            font-weight: 500;
+            margin-bottom: 20px;
+        }
+        .footer {
+            padding: 20px 32px;
+            text-align: center;
+            background-color: #181928;
+            font-size: 11px;
+            color: #475569;
+            line-height: 1.6;
+        }
+        .footer a {
+            color: #64748b;
+            text-decoration: none;
+        }
+        .expiry-notice {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(245,158,11,0.1);
+            border: 1px solid rgba(245,158,11,0.25);
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 24px;
+            font-size: 13px;
+            color: #fbbf24;
+        }
+    </style>
+</head>
+<body>
+<div class="wrapper">
+    <div class="card">
+
+        {# Header #}
+        <div class="header">
+            <div class="header-icon">
+                <svg width="28" height="28" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                          d="M3 10h4l3-7 4 14 3-7h4" />
+                </svg>
+            </div>
+            <h1>TCG-Hub</h1>
+            <p>Deine Karten-Sammlung in der Cloud</p>
+        </div>
+
+        {# Body #}
+        <div class="body">
+            <span class="badge">✉ E-Mail-Bestätigung</span>
+
+            <p class="greeting">Hey {{ username }} 👋</p>
+
+            <p class="text">
+                Willkommen bei <strong style="color: #e2e8f0;">TCG-Hub</strong>!<br>
+                Du bist nur einen Klick davon entfernt, deine Trading Card Game Sammlung zu verwalten,
+                Karten zu scannen und mit anderen Sammlern in Kontakt zu treten.
+            </p>
+
+            <div class="expiry-notice">
+                <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Dieser Link ist <strong>24 Stunden</strong> gültig.
+            </div>
+
+            <a href="{{ confirmation_url }}" class="btn">
+                ✓ &nbsp;E-Mail-Adresse bestätigen
+            </a>
+
+            <hr class="divider">
+
+            <div class="fallback">
+                <p style="margin: 0 0 8px;">Falls der Button nicht funktioniert, kopiere diesen Link in deinen Browser:</p>
+                <a href="{{ confirmation_url }}">{{ confirmation_url }}</a>
+            </div>
+        </div>
+
+        {# Footer #}
+        <div class="footer">
+            <p>
+                Du erhältst diese E-Mail, weil sich jemand mit dieser Adresse bei TCG-Hub registriert hat.<br>
+                Falls du das nicht warst, kannst du diese E-Mail ignorieren.
+            </p>
+            <p style="margin-top: 8px;">
+                <a href="#">Datenschutz</a> &nbsp;·&nbsp;
+                <a href="#">Nutzungsbedingungen</a> &nbsp;·&nbsp;
+                <a href="#">Kontakt</a>
+            </p>
+            <p style="margin-top: 8px;">© {{ "now"|date("Y") }} TCG-Hub</p>
+        </div>
+
+    </div>
+</div>
+</body>
+</html>

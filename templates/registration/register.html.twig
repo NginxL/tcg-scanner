@@ -1,0 +1,108 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Registrieren · TCG-Hub{% endblock %}
+
+{% block content %}
+    <div class="min-h-[80vh] flex items-center justify-center py-8">
+        <div class="card bg-base-100 shadow-xl w-full max-w-md">
+            <div class="card-body gap-6">
+
+                {# Header #}
+                <div class="text-center">
+                    <div class="inline-flex items-center justify-center w-16 h-16 bg-secondary/10 rounded-full mb-3">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-secondary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                  d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                        </svg>
+                    </div>
+                    <h1 class="text-2xl font-bold">Konto erstellen</h1>
+                    <p class="text-base-content/60 text-sm mt-1">Werde Teil der TCG-Hub Community</p>
+                </div>
+
+                {# Form errors #}
+                {% if registrationForm.vars.errors|length %}
+                    <div class="alert alert-error">
+                        <ul class="list-disc list-inside text-sm">
+                            {% for error in registrationForm.vars.errors %}
+                                <li>{{ error.message }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+
+                {# Form #}
+                {{ form_start(registrationForm, { attr: { class: 'flex flex-col gap-4', novalidate: 'novalidate' } }) }}
+
+                <fieldset class="fieldset">
+                    <legend class="fieldset-legend">Benutzername</legend>
+                    {{ form_widget(registrationForm.email, {
+                        attr: { class: 'input input-bordered w-full', placeholder: 'john.doe@example.com' }
+                    }) }}
+                    {% if registrationForm.email.vars.errors|length %}
+                        <p class="fieldset-label text-error text-xs">
+                            {{ form_errors(registrationForm.email) }}
+                        </p>
+                    {% endif %}
+                </fieldset>
+
+{#                <fieldset class="fieldset">#}
+{#                    <legend class="fieldset-legend">E-Mail</legend>#}
+{#                    {{ form_widget(registrationForm.email, {#}
+{#                        attr: { class: 'input input-bordered w-full', placeholder: 'deine@email.de' }#}
+{#                    }) }}#}
+{#                    {% if registrationForm.email.vars.errors|length %}#}
+{#                        <p class="fieldset-label text-error text-xs">#}
+{#                            {{ form_errors(registrationForm.email) }}#}
+{#                        </p>#}
+{#                    {% endif %}#}
+{#                </fieldset>#}
+
+                <fieldset class="fieldset">
+                    <legend class="fieldset-legend">Passwort</legend>
+                    {{ form_widget(registrationForm.plainPassword, {
+                        attr: { class: 'input input-bordered w-full', placeholder: '••••••••' }
+                    }) }}
+                    {% if registrationForm.plainPassword.vars.errors|length %}
+                        <p class="fieldset-label text-error text-xs">
+                            {{ form_errors(registrationForm.plainPassword) }}
+                        </p>
+                    {% endif %}
+                </fieldset>
+
+{#                <fieldset class="fieldset">#}
+{#                    <legend class="fieldset-legend">Passwort bestätigen</legend>#}
+{#                    {{ form_widget(registrationForm.plainPassword.second, {#}
+{#                        attr: { class: 'input input-bordered w-full', placeholder: '••••••••' }#}
+{#                    }) }}#}
+{#                    {% if registrationForm.plainPassword.second.vars.errors|length %}#}
+{#                        <p class="fieldset-label text-error text-xs">#}
+{#                            {{ form_errors(registrationForm.plainPassword.second) }}#}
+{#                        </p>#}
+{#                    {% endif %}#}
+{#                </fieldset>#}
+
+{#                <label class="label cursor-pointer justify-start gap-3">#}
+{#                    {{ form_widget(registrationForm.agreeTerms, { attr: { class: 'checkbox checkbox-primary checkbox-sm' } }) }}#}
+{#                    <span class="label-text text-sm">#}
+{#                        Ich akzeptiere die#}
+{#                        <a href="{{ path('app_terms') }}" class="link link-primary">Nutzungsbedingungen</a>#}
+{#                    </span>#}
+{#                </label>#}
+
+                <button type="submit" class="btn btn-primary w-full mt-2">
+                    Konto erstellen
+                </button>
+
+                {{ form_end(registrationForm) }}
+
+                <div class="divider text-xs text-base-content/40">oder</div>
+
+                <p class="text-center text-sm text-base-content/60">
+                    Bereits ein Konto?
+                    <a href="{{ path('app_login') }}" class="link link-primary font-medium">Jetzt anmelden</a>
+                </p>
+
+            </div>
+        </div>
+    </div>
+{% endblock %}
