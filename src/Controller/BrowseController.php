@@ -2,10 +2,9 @@
 
 namespace App\Controller;
 
-use App\Entity\TcgGame;
-use App\Entity\TcgSet;
-use App\Repository\TcgGameRepository;
-use App\Repository\TcgSetRepository;
+use App\Shared\TcgCard\Entity\TcgGame;
+use App\Shared\TcgCard\Entity\TcgSet;
+use App\Shared\TcgCard\Repository\TcgGameRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;

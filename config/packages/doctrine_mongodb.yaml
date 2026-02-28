@@ -10,9 +10,14 @@ doctrine_mongodb:
         default:
             auto_mapping: true
             mappings:
-                App:
-                    dir: '%kernel.project_dir%/src/Document'
-                    prefix: 'App\Document'
+                TcgCardMatching:
+                    is_bundle: false
+                    dir: '%kernel.project_dir%/src/TcgCardMatching/Document'
+                    prefix: 'App\TcgCardMatching\Document'
+                Shared:
+                    is_bundle: false
+                    dir: '%kernel.project_dir%/src/Shared/TcgCard/Document'
+                    prefix: 'App\Shared\TcgCard\Document'
 
 when@prod:
     doctrine_mongodb:

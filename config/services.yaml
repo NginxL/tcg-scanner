@@ -19,7 +19,7 @@ services:
     App\:
         resource: '../src/'
 
-    App\Store\DoctrineODMStore:
+    App\TcgCardMatching\Store\DoctrineODMStore:
         arguments:
             $documentClass: 'App\Document\TcgCard'
     # add more service definitions when explicit configuration is needed

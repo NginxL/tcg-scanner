@@ -2,29 +2,36 @@
 
 namespace App\Controller;
 
-use App\Factory\TcgCardFactory;
-use App\Query\MatchQuery;
-use App\Query\MatchQueryHandler;
-use App\Repository\TcgCardRepository;
-use App\Service\CardAnalyzerService;
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use App\Shared\TcgCard\Repository\TcgCardRepository;
+use App\TcgCardMatching\Document\MatchCandidate;
+use App\TcgCardMatching\Query\MatchQuery;
+use App\TcgCardMatching\Query\MatchQueryHandler;
+use App\User\Entity\User;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\AI\Platform\Message\Content\Image;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 final class ApiMatchController extends AbstractController
 {
     public function __construct(
-        private readonly MatchQueryHandler $matchQueryHandler
+        private readonly MatchQueryHandler $matchQueryHandler,
+        private readonly TcgCardRepository $tcgCardRepository,
+        private readonly EntityManagerInterface $entityManager
     ) {}
     #[Route('/api/match', name: 'app_api_match')]
+    #[IsGranted('ROLE_USER')]
     public function index(Request $request): JsonResponse
     {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
         $image = $request->files->get('image');
 
         if (!$image instanceof UploadedFile) {
@@ -36,6 +43,13 @@ final class ApiMatchController extends AbstractController
         $command = new MatchQuery(null, $scannedImage, 1);
         $matchQueryResult = $this->matchQueryHandler->__invoke($command);
 
-        return new JsonResponse($matchQueryResult->rawMatches->first());
+        $firstResult = $matchQueryResult->rawMatches->first();
+        $tcgCard = null;
+        if ($firstResult instanceof MatchCandidate && $firstResult->score > 0.85) {
+            $tcgCard = $this->tcgCardRepository->findOneBy(['findId' => $firstResult->tcgCard->findId]);
+            $user->addCard($tcgCard);
+            $this->entityManager->flush();
+        }
+        return new JsonResponse(['match' => $firstResult, 'tcgCard' => $tcgCard]);
     }
 }

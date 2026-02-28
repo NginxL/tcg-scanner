@@ -44,7 +44,7 @@
                 >
                     <figure class="aspect-[3/4] overflow-hidden rounded-t-2xl">
                         <img
-                            src="{{ asset('uploads/' ~ set.previewImage) }}"
+                            src="{{ asset(set.previewImage ?? '') }}"
                             alt="{{ set.name }}"
                             class="w-full h-full object-cover transition-transform duration-300
                                    {{ hascards ? 'group-hover:scale-105' : '' }}"

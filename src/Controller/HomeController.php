@@ -2,20 +2,9 @@
 
 namespace App\Controller;
 
-use App\Document\TcgCard;
-use App\Dto\CardRecognitionDto;
-use App\Factory\TcgCardFactory;
-use App\Query\MatchQuery;
-use App\Query\MatchQueryHandler;
-use App\Repository\TcgCardRepository;
-use App\Service\CardAnalyzerService;
+use App\Shared\TcgCard\Document\TcgCard;
 use Doctrine\ODM\MongoDB\DocumentManager;
-use Symfony\AI\Platform\Message\Content\Image;
-use Symfony\AI\Platform\Message\Message;
-use Symfony\AI\Platform\Message\MessageBag;
-use Symfony\AI\Platform\PlatformInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -29,7 +18,7 @@ final class HomeController extends AbstractController
         $cards = $documentManager->getRepository(TcgCard::class)->findAll();
         return $this->render('home/index.html.twig', [
             'controller_name' => 'HomeController',
-            'cards' => $cards
+            'cards' => []
         ]);
     }
 }

@@ -1,0 +1,86 @@
+{# templates/collection/index.html.twig #}
+{% extends 'base.html.twig' %}
+
+{% block title %}Meine Sammlung{% endblock %}
+
+{% block content %}
+    <div class="space-y-8" data-controller="card-filter">
+        <div class="flex flex-col md:flex-row justify-between items-center gap-4 bg-base-100 p-6 rounded-2xl shadow-sm border border-base-300">
+            <div>
+                <h1 class="text-3xl font-extrabold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+                    Meine Sammlung
+                </h1>
+                <p class="text-sm opacity-60">{{ cards|length }} Karten insgesamt</p>
+            </div>
+
+            {# Suchformular mit Stimulus-Anbindung #}
+            <form
+                action="{{ path('app_collection') }}"
+                data-card-filter-target="form"
+                data-turbo-frame="collection_frame"
+                class="form-control w-full max-w-xs"
+            >
+                <div class="relative">
+                    <input
+                        type="text"
+                        name="q"
+                        placeholder="Suche in deiner Sammlung..."
+                        class="input input-bordered w-full pr-10"
+                        data-card-filter-target="input"
+                        data-action="input->card-filter#search"
+                        autocomplete="off"
+                    />
+                    <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none opacity-50">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        {# Turbo Frame für die Kartenliste #}
+        <turbo-frame id="collection_frame">
+            {% if cards is empty %}
+                <div class="hero bg-base-100 rounded-3xl border border-dashed border-base-300 py-12">
+                    <div class="hero-content text-center">
+                        <div class="max-w-md">
+                            <div class="text-5xl mb-4">📭</div>
+                            <h2 class="text-xl font-bold">Keine Karten gefunden</h2>
+                            <p class="py-2 opacity-60">Versuche es mit einem anderen Suchbegriff oder füge neue Karten hinzu.</p>
+                        </div>
+                    </div>
+                </div>
+            {% else %}
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+                    {% for card in cards %}
+                        <div class="group relative bg-base-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 border border-base-300">
+                            <div class="aspect-[2/3] overflow-hidden bg-base-200">
+                                {% set img = card.image is defined ? card.image : 'https://via.placeholder.com/300x420?text=No+Image' %}
+                                <img
+                                    src="{{ img }}"
+                                    alt="{{ card.name }}"
+                                    class="w-full h-full object-contain group-hover:scale-110 transition-transform duration-500"
+                                    loading="lazy"
+                                />
+                            </div>
+
+                            <div class="p-4 space-y-2">
+                                <h3 class="font-bold text-sm truncate group-hover:text-primary transition-colors">
+                                    {{ card.name }}
+                                </h3>
+                                <div class="flex flex-wrap gap-1">
+                                    <span class="badge badge-ghost badge-xs opacity-70">{{ card.cardNumber }}</span>
+                                    <span class="badge badge-secondary badge-xs badge-outline">{{ card.rarity }}</span>
+                                </div>
+                            </div>
+
+                            {# Overlay-Action (nur Sichtbar bei Hover) #}
+                            <div class="absolute inset-0 bg-primary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
+                                <a href="#" class="btn btn-primary btn-sm shadow-lg">Details</a>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </turbo-frame>
+    </div>
+{% endblock %}

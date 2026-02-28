@@ -166,7 +166,7 @@
         import { setup, createActor, fromPromise } from "https://esm.sh/xstate@5.18.2";
 
         // --- ON-SCREEN LOGGER ---
-        const DEBUG_LOG_ACTIVE = false;
+        const DEBUG_LOG_ACTIVE = true;
         const debugLog = document.getElementById('debug-log');
         const MAX_LOG_LINES = 20;
         function log(msg, level = 'default') {
@@ -422,8 +422,11 @@
                     startLearningBackground();
                 },
                 showResult: ({ event }) => {
-                    const data = event.output;
+                    const data = event.output.match;
                     const tcgCard = event.output.tcgCard;
+                    log(JSON.stringify(event));
+                    log(JSON.stringify(data));
+                    log(JSON.stringify(tcgCard));
                     document.getElementById('ui-layer').classList.add('visible');
                     document.getElementById('display-name').innerText = tcgCard.name;
                     document.getElementById('display-info').innerText = `ID: ${tcgCard.findId} | Match: ${Math.round(data.score * 100)}%`;
@@ -457,7 +460,8 @@
                     if (!res.ok) throw new Error('API error');
                     const data = await res.json();
                     console.log('response match data', data)
-                    if (data.score < MIN_SCORE) {
+                    log(data);
+                    if (data.match.score < MIN_SCORE) {
                         throw new Error('Score too low');
                     }
                     return data;

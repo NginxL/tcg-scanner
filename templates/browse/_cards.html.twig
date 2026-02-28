@@ -23,7 +23,7 @@
                     >
                         <figure class="aspect-[2/3] overflow-hidden">
                             <img
-                                src="{{ asset('uploads/' ~ card.image) }}"
+                                src="{{ asset(card.image) }}"
                                 alt="{{ card.name }}"
                                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                 loading="lazy"
@@ -40,9 +40,10 @@
                 <dialog id="card-modal-{{ card.id }}" class="modal modal-bottom sm:modal-middle">
                     <div class="modal-box max-w-sm p-0 overflow-hidden">
                         <img
-                            src="{{ asset('uploads/' ~ card.image) }}"
+                            src="{{ asset(card.image) }}"
                             alt="{{ card.name }}"
                             class="w-full"
+                            fetchpriority="low"
                         >
                         <div class="p-5 space-y-3">
                             <div class="flex items-start justify-between gap-2">
@@ -50,9 +51,9 @@
                                 <span class="badge badge-primary shrink-0">#{{ card.cardNumber }}</span>
                             </div>
                             <div class="flex flex-wrap gap-2">
-                                <span class="badge badge-ghost badge-sm font-mono">{{ card.setCode }}</span>
+{#                                <span class="badge badge-ghost badge-sm font-mono">{{ card.setCode }}</span>#}
                                 <span class="badge badge-ghost badge-sm">{{ card.rarity }}</span>
-                                <span class="badge badge-ghost badge-sm">{{ card.language|upper }}</span>
+{#                                <span class="badge badge-ghost badge-sm">{{ card.language|upper }}</span>#}
                             </div>
                             {% if card.confidenceOverall %}
                                 <div class="space-y-1">

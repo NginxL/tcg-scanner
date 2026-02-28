@@ -2,9 +2,9 @@
 
 namespace App\Controller;
 
-use App\Factory\TcgCardFactory;
-use App\Repository\TcgCardRepository;
-use App\Service\CardAnalyzerService;
+use App\Shared\TcgCard\Factory\TcgCardFactory;
+use App\Shared\TcgCard\Repository\TcgCardRepository;
+use App\TcgCardMatching\CardAnalyzerService;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\AI\Platform\Message\Content\Image;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
