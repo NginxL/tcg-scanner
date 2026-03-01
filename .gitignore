@@ -1,4 +1,5 @@
 .env*
+!.env.dist
 project*.json
 public/uploads
 files
