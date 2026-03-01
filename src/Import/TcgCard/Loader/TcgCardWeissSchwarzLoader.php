@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Import\Loader;
+namespace App\Import\TcgCard\Loader;
 
 use App\Document\Artefact;
 use App\Document\YearRange;

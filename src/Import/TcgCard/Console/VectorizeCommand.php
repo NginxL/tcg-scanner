@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Import\Console;
+namespace App\Import\TcgCard\Console;
 
 use App\Shared\TcgCard\Document\TcgCard;
 use Doctrine\ODM\MongoDB\DocumentManager;

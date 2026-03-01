@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=../../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+tbbc_money:
+    currencies: ["USD", "EUR", "JPY"]
+    reference_currency: "EUR"
+    decimals: 2

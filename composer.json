@@ -8,6 +8,7 @@
         "ext-ctype": "*",
         "ext-gd": "*",
         "ext-iconv": "*",
+        "ext-mongodb": "*",
         "doctrine/doctrine-bundle": "^3.2.2",
         "doctrine/doctrine-migrations-bundle": "^3.7",
         "doctrine/mongodb-odm-bundle": "^5.6",
@@ -51,9 +52,9 @@
         "symfony/yaml": "8.0.*",
         "symfonycasts/verify-email-bundle": "^1.18",
         "tales-from-a-dev/twig-tailwind-extra": "^1.0.0",
+        "tbbc/money-bundle": "^7.1",
         "twig/extra-bundle": "^2.12|^3.23",
-        "twig/twig": "^2.12|^3.23",
-        "ext-mongodb": "*"
+        "twig/twig": "^2.12|^3.23"
     },
     "config": {
         "allow-plugins": {

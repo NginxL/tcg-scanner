@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Import\Console;
+namespace App\Import\TcgCard\Console;
 
-use App\Import\Loader\TcgCardWeissSchwarzLoader;
+use App\Import\TcgCard\Loader\TcgCardWeissSchwarzLoader;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;

@@ -2025,6 +2025,14 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  * @psalm-type SymfonycastsVerifyEmailConfig = array{
  *     lifetime?: int|Param, // The length of time in seconds that a signed URI is valid for after it is created. // Default: 3600
  * }
+ * @psalm-type TbbcMoneyConfig = array{
+ *     currencies?: list<scalar|Param|null>,
+ *     reference_currency?: scalar|Param|null, // Default: "EUR"
+ *     enable_pair_history?: bool|Param, // Default: false
+ *     decimals?: int|Param, // Default: 2
+ *     storage?: scalar|Param|null, // Default: "csv"
+ *     ratio_provider?: scalar|Param|null, // Default: "Tbbc\\MoneyBundle\\Pair\\RatioProvider\\ECBRatioProvider"
+ * }
  * @psalm-type ConfigType = array{
  *     imports?: ImportsConfig,
  *     parameters?: ParametersConfig,
@@ -2042,6 +2050,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     tales_from_a_dev_twig_extra_tailwind?: TalesFromADevTwigExtraTailwindConfig,
  *     stimulus?: StimulusConfig,
  *     symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
+ *     tbbc_money?: TbbcMoneyConfig,
  *     "when@dev"?: array{
  *         imports?: ImportsConfig,
  *         parameters?: ParametersConfig,
@@ -2062,6 +2071,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         tales_from_a_dev_twig_extra_tailwind?: TalesFromADevTwigExtraTailwindConfig,
  *         stimulus?: StimulusConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
+ *         tbbc_money?: TbbcMoneyConfig,
  *     },
  *     "when@prod"?: array{
  *         imports?: ImportsConfig,
@@ -2080,6 +2090,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         tales_from_a_dev_twig_extra_tailwind?: TalesFromADevTwigExtraTailwindConfig,
  *         stimulus?: StimulusConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
+ *         tbbc_money?: TbbcMoneyConfig,
  *     },
  *     "when@test"?: array{
  *         imports?: ImportsConfig,
@@ -2099,6 +2110,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         tales_from_a_dev_twig_extra_tailwind?: TalesFromADevTwigExtraTailwindConfig,
  *         stimulus?: StimulusConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
+ *         tbbc_money?: TbbcMoneyConfig,
  *     },
  *     ...<string, ExtensionType|array{ // extra keys must follow the when@%env% pattern or match an extension alias
  *         imports?: ImportsConfig,
