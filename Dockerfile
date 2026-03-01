@@ -22,7 +22,14 @@ RUN set -eux; \
 	apt-get install -y --no-install-recommends \
 		file \
 		git \
+		postgresql-client \
+		curl \
+		ca-certificates \
 	; \
+	curl -fsSL https://fastdl.mongodb.org/tools/db/mongodb-database-tools-debian12-x86_64-100.9.4.tgz -o mongodb-tools.tgz; \
+	tar -zxf mongodb-tools.tgz; \
+	cp mongodb-database-tools-debian12-x86_64-100.9.4/bin/* /usr/local/bin/; \
+	rm -rf mongodb-tools.tgz mongodb-database-tools-debian12-x86_64-100.9.4; \
 	rm -rf /var/lib/apt/lists/*; \
 	install-php-extensions \
 		@composer \

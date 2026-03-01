@@ -1,3 +1,10 @@
+# Configuration for backup destinations
+PG_BACKUP_FILE ?= backup/postgres_backup.sql
+MONGO_BACKUP_DIR ?= backup/mongo_backup
+
+DATABASE_URL=postgresql://app:!ChangeMe!@database:5432/app
+MONGODB_URI=mongodb://root:root@mongodb:27017/?directConnection=true
+
 # Executables (local)
 DOCKER_COMP = docker compose
 
@@ -59,3 +66,49 @@ sf: ## List all Symfony commands or pass the parameter "c=" to run a given comma
 
 cc: c=c:c ## Clear the cache
 cc: sf
+
+sf-migrate:
+	@$(SYMFONY) doctrine:migrations:migrate
+sf-money-update:
+	@$(SYMFONY) tbbc:money:ratio-fetch
+sf-setup-database:
+	@$(SYMFONY) doctrine:schema:drop --force
+	@$(SYMFONY) doctrine:schema:create
+	@$(SYMFONY) doctrine:mongodb:schema:drop
+	@$(SYMFONY) doctrine:mongodb:schema:create
+sf-price-import:
+	@$(SYMFONY) app:import:yuyutei-prices "https://yuyu-tei.jp/sell/ws/s/uma3.0#newest"
+sf-import-ws-jp:
+	@$(DOCKER_COMP) exec php php -d memory_limit=-1 bin/console app:load-tcg-cards --root files/WeissSchwarz-JP-DB --language=jp
+sf-import-ws-en:
+	@$(DOCKER_COMP) exec php php -d memory_limit=-1 bin/console app:load-tcg-cards --root files/WeissSchwarz-ENG-DB --language=en
+
+# --- PostgreSQL Commands ---
+
+.PHONY: export-postgres
+export-postgres: ## Export the PostgreSQL database to a file inside the container
+	@echo "Exporting PostgreSQL database..."
+	$(DOCKER_COMP) exec php mkdir -p backup
+	$(DOCKER_COMP) exec -e DATABASE_URL="$(DATABASE_URL)" php sh -c 'pg_dump "$$DATABASE_URL" --clean --if-exists --no-owner --no-privileges -f $(PG_BACKUP_FILE)'
+	@echo "✅ PostgreSQL export complete: $(PG_BACKUP_FILE)"
+
+.PHONY: import-postgres
+import-postgres: ## Import the PostgreSQL database from a file inside the container
+	@echo "Importing PostgreSQL database from $(PG_BACKUP_FILE)..."
+	@$(DOCKER_COMP) exec -e DATABASE_URL="$(DATABASE_URL)" php sh -c 'psql "$$DATABASE_URL" -f $(PG_BACKUP_FILE)'
+	@echo "✅ PostgreSQL import complete."
+
+# --- MongoDB Atlas Commands ---
+
+.PHONY: export-mongo
+export-mongo: ## Export the MongoDB database to a directory inside the container
+	@echo "Exporting MongoDB database..."
+	@$(DOCKER_COMP) exec php mkdir -p backup
+	@$(DOCKER_COMP) exec -e MONGODB_URI="$(MONGODB_URI)" php sh -c 'mongodump --uri="$$MONGODB_URI" --out=$(MONGO_BACKUP_DIR)'
+	@echo "✅ MongoDB export complete. Data saved to: $(MONGO_BACKUP_DIR)/"
+
+.PHONY: import-mongo
+import-mongo: ## Import the MongoDB database from a directory inside the container
+	@echo "Importing MongoDB database from $(MONGO_BACKUP_DIR)..."
+	@$(DOCKER_COMP) exec -e MONGODB_URI="$(MONGODB_URI)" php sh -c 'mongorestore --uri="$$MONGODB_URI" --drop $(MONGO_BACKUP_DIR)'
+	@echo "✅ MongoDB import complete."
