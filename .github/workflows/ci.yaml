@@ -62,28 +62,55 @@ jobs:
         run: docker compose exec -T php bin/console doctrine:migrations:migrate --env=test --no-interaction
 
       - name: Validate composer.json
+        id: composer_validate
+        continue-on-error: true
         run: docker compose exec -T php composer validate --strict
 
       - name: Security audit
+        id: composer_audit
+        continue-on-error: true
         run: docker compose exec -T php composer audit
 
       - name: PHPStan
+        id: phpstan
+        continue-on-error: true
         run: docker compose exec -T php vendor/bin/phpstan analyse --no-progress --memory-limit=512M
 
       - name: Lint Twig templates
-        run: docker compose exec -T php bin/console lint:twig
+        id: lint_twig
+        continue-on-error: true
+        run: docker compose exec -T php bin/console lint:twig templates/
 
       - name: Lint YAML config
+        id: lint_yaml
+        continue-on-error: true
         run: docker compose exec -T php bin/console lint:yaml config/ --parse-tags
 
       - name: Lint Symfony container
+        id: lint_container
+        continue-on-error: true
         run: docker compose exec -T php bin/console lint:container
 
       - name: Validate database schema
+        id: schema_validate
+        continue-on-error: true
         run: docker compose exec -T php bin/console doctrine:schema:validate
 
       - name: Run tests (unit, integration, functional)
+        id: tests
+        continue-on-error: true
         run: docker compose exec -T php vendor/bin/phpunit --configuration phpunit.dist.xml --testsuite="Project Test Suite"
 
       - name: Run E2E browser tests
+        id: e2e
+        continue-on-error: true
         run: docker compose exec -T php vendor/bin/phpunit --configuration phpunit.dist.xml --testsuite=E2E
+
+      - name: Fail if any check failed
+        if: always()
+        run: |
+          outcomes="${{ steps.composer_validate.outcome }} ${{ steps.composer_audit.outcome }} ${{ steps.phpstan.outcome }} ${{ steps.lint_twig.outcome }} ${{ steps.lint_yaml.outcome }} ${{ steps.lint_container.outcome }} ${{ steps.schema_validate.outcome }} ${{ steps.tests.outcome }} ${{ steps.e2e.outcome }}"
+          if echo "$outcomes" | grep -qw failure; then
+            echo "One or more checks failed."
+            exit 1
+          fi
