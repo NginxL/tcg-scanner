@@ -51,6 +51,14 @@ jobs:
           # test kernel and the browser accesses the same running server.
           echo "APP_ENV=test" >> .env
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Build frontend assets
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
       - name: Start services
         run: docker compose up --wait --no-build
 
