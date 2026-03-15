@@ -109,12 +109,20 @@ final class MatchPageTest extends PantherTestCase
         // Wait for the stabilisation delay (1.2 s) + API round trip (up to 5 s)
         $this->waitForMatchResult($client);
 
-        // The card name must be populated from the API response
-        $displayName = $client->getCrawler()->filter('#display-name')->text();
+        // Read via JavaScript textContent — not via WebDriver getText() — because #display-name
+        // lives inside #ui-layer which uses an opacity:0→1 CSS transition (0.3 s).  Chrome's
+        // WebDriver getText() consults the accessibility tree and returns "" for elements whose
+        // computed ancestor opacity is still close to 0, even after showResult() has run.
+        // textContent is a raw DOM property and is always correct regardless of CSS visibility.
+        $displayName = trim((string) $client->executeScript(
+            "return document.getElementById('display-name').textContent"
+        ));
         $this->assertNotEmpty($displayName, '#display-name must be populated after a successful scan');
 
         // Confirm text must appear in the info line (score is shown at confirm time, not scan time)
-        $displayInfo = $client->getCrawler()->filter('#display-info')->text();
+        $displayInfo = trim((string) $client->executeScript(
+            "return document.getElementById('display-info').textContent"
+        ));
         $this->assertStringContainsString('Bestätigt', $displayInfo);
     }
 
@@ -284,10 +292,14 @@ final class MatchPageTest extends PantherTestCase
         $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
         $this->waitForMatchResult($client);
 
-        $displayName = $client->getCrawler()->filter('#display-name')->text();
+        $displayName = trim((string) $client->executeScript(
+            "return document.getElementById('display-name').textContent"
+        ));
         $this->assertNotEmpty($displayName, '#display-name must be populated on second scan');
 
-        $displayInfo = $client->getCrawler()->filter('#display-info')->text();
+        $displayInfo = trim((string) $client->executeScript(
+            "return document.getElementById('display-info').textContent"
+        ));
         $this->assertStringContainsString('Bestätigt', $displayInfo);
 
         // Assert the card was added to the user's collection exactly once (no duplicates).
@@ -390,20 +402,28 @@ final class MatchPageTest extends PantherTestCase
     }
 
     /**
-     * Wait for #ui-layer.visible to appear after a SCAN_TICK has been sent.
-     * Fails the test with diagnostic context if it does not appear within 8 s.
+     * Wait for the match result to be fully displayed after a SCAN_TICK has been sent.
+     *
+     * Waits for the status indicator to read "KARTE GEFUNDEN - HALTEN..." which is set
+     * synchronously at the end of the showResult XState action — after display-name and
+     * display-info are populated.  This is more reliable than waiting for #ui-layer.visible
+     * alone because #ui-layer starts at opacity:0 and uses a 0.3 s CSS transition; Chrome's
+     * WebDriver getText() returns an empty string for opacity:0 elements, which would cause
+     * a false-negative assertNotEmpty on #display-name.
+     *
+     * Fails the test with diagnostic context if the status is not reached within 8 s.
      */
     private function waitForMatchResult(\Symfony\Component\Panther\Client $client): void
     {
         try {
-            $client->waitFor('#ui-layer.visible', 8);
+            $client->waitForElementToContain('#status-indicator', 'KARTE GEFUNDEN', 8);
         } catch (\Facebook\WebDriver\Exception\TimeoutException $e) {
             $postScan = $client->executeScript(
                 'return { actorState: window.tcgActor ? window.tcgActor.getSnapshot().value : "NO_ACTOR",' .
                 '         status: document.getElementById("status-indicator").innerText,' .
                 '         uiVisible: document.querySelector("#ui-layer.visible") !== null };'
             );
-            $this->fail(sprintf('ui-layer.visible not found within 8s. Post-scan: %s', json_encode($postScan)));
+            $this->fail(sprintf('Status "KARTE GEFUNDEN" not found within 8s. Post-scan: %s', json_encode($postScan)));
         }
     }
 
