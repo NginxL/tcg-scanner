@@ -52,17 +52,7 @@ jobs:
           echo "APP_ENV=test" >> .env
 
       - name: Start services
-        run: |
-          # Start the database first and wait for it to be healthy so we can
-          # pre-create the test database. With APP_ENV=test, Doctrine connects to
-          # app_test; if it does not exist the PHP entrypoint exhausts its 60
-          # connection retries and the container crash-loops, blocking --wait.
-          docker compose up database --detach --no-build
-          docker compose wait database
-          docker compose exec -T database psql -U app \
-            -c "CREATE DATABASE app_test WITH OWNER app;" 2>/dev/null || true
-          # Now start all remaining services and wait for healthy.
-          docker compose up --wait --no-build
+        run: docker compose up --wait --no-build
 
       - name: Dump container logs on failure
         if: failure()
