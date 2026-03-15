@@ -42,6 +42,12 @@ class TcgCard
     #[ORM\Column(length: 255)]
     private ?string $image = null;
 
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $setCode = null;
+
+    #[ORM\Column(length: 10, nullable: true)]
+    private ?string $language = null;
+
     #[ORM\Column(type: Types::JSON)]
     private array $sourceData = [];
 
@@ -158,6 +164,30 @@ class TcgCard
     public function setImage(string $image): static
     {
         $this->image = $image;
+
+        return $this;
+    }
+
+    public function getSetCode(): ?string
+    {
+        return $this->setCode;
+    }
+
+    public function setSetCode(string $setCode): static
+    {
+        $this->setCode = $setCode;
+
+        return $this;
+    }
+
+    public function getLanguage(): ?string
+    {
+        return $this->language;
+    }
+
+    public function setLanguage(string $language): static
+    {
+        $this->language = $language;
 
         return $this;
     }

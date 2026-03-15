@@ -1,9 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\TcgCardMatching\Query;
 
-use App\Document\Artefact;
 use App\Shared\TcgCard\Document\TcgCard;
+use Psr\Log\LoggerInterface;
 use App\TcgCardMatching\Document\MatchCandidate;
 use App\TcgCardMatching\Document\MatchQueryResult;
 use App\TcgCardMatching\ValueObject\RequestedObject;
@@ -20,6 +22,7 @@ final readonly class MatchQueryHandler
         #[Autowire(service: 'ai.vectorizer.voyage')]
         private VectorizerInterface $vectorizer,
         private DocumentManager     $dm,
+        private LoggerInterface     $logger,
     ) {}
 
     public function __invoke(MatchQuery $command): MatchQueryResult
@@ -42,32 +45,42 @@ final readonly class MatchQueryHandler
         }
 
         /** @var VectorizerInterface $vectorizer */
-        $vectorized = $this->vectorizer->vectorize(RequestedObject::new($description, $image));
+        try {
+            $vectorized = $this->vectorizer->vectorize(RequestedObject::new($description, $image));
+        } catch (\Throwable $e) {
+            $this->logger->error('Failed to vectorize match query', ['exception' => $e->getMessage()]);
+            throw new \RuntimeException('Vectorization failed: ' . $e->getMessage(), 0, $e);
+        }
 
-        $builder = $this->dm->getRepository(TcgCard::class)
-            ->createAggregationBuilder()
-            ->hydrate(MatchCandidate::class);
+        try {
+            $builder = $this->dm->getRepository(TcgCard::class)
+                ->createAggregationBuilder()
+                ->hydrate(MatchCandidate::class);
 
-        $builder
-            ->vectorSearch()
-            ->limit(10)
-            ->numCandidates(200)
-            ->index('default')
-            ->path('embeddingVector')
-            ->queryVector($vectorized->vector->getData())
-            ->project()
-            ->field('_id')->expression(0)
-            ->field('tcgCard')->expression('$$ROOT')
-            ->field('score')->meta('vectorSearchScore');
-        $matches = $builder
-            ->getAggregation()
-            ->execute();
+            $builder
+                ->vectorSearch()
+                ->limit(10)
+                ->numCandidates(200)
+                ->index('default')
+                ->path('embeddingVector')
+                ->queryVector($vectorized->vector->getData())
+                ->project()
+                ->field('_id')->expression(0)
+                ->field('tcgCard')->expression('$$ROOT')
+                ->field('score')->meta('vectorSearchScore');
+            $matches = $builder
+                ->getAggregation()
+                ->execute();
 
-        $result = new MatchQueryResult($description, ...$matches->toArray());
+            $result = new MatchQueryResult($description, ...$matches->toArray());
 
-        $this->dm->persist($result);
-        $this->dm->flush();
+            $this->dm->persist($result);
+            $this->dm->flush();
 
-        return $result;
+            return $result;
+        } catch (\Throwable $e) {
+            $this->logger->error('Vector search failed', ['exception' => $e->getMessage()]);
+            throw new \RuntimeException('Vector search failed: ' . $e->getMessage(), 0, $e);
+        }
     }
 }

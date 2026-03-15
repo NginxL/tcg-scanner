@@ -8,6 +8,7 @@ use App\Shared\TcgCard\Dto\CardRecognitionDto;
 use Symfony\AI\Platform\Message\Content\Image;
 use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\Message\MessageBag;
+use Psr\Log\LoggerInterface;
 use Symfony\AI\Platform\PlatformInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -15,11 +16,9 @@ final class CardAnalyzerService
 {
     public function __construct(
         #[Autowire(service: 'ai.traceable_platform.vertexai')]
-        private readonly PlatformInterface $platform
-    )
-    {
-
-    }
+        private readonly PlatformInterface $platform,
+        private readonly LoggerInterface $logger,
+    ) {}
     public function analyzeImage(Image $image): CardRecognitionDto
     {
         // Scale image down to 600 px width, retain aspect ratio
@@ -122,15 +121,20 @@ final class CardAnalyzerService
             Message::ofUser($image)
         );
 
-        $result = $this->platform->invoke(
-            'gemini-2.5-flash-lite',
-            $messageBag,
-            [
-                //'temperature' => 0.2,
-                //'max_output_tokens' => 2000,
-                'response_format' => CardRecognitionDto::class,
-            ]
-        );
+        try {
+            $result = $this->platform->invoke(
+                'gemini-2.5-flash-lite',
+                $messageBag,
+                [
+                    //'temperature' => 0.2,
+                    //'max_output_tokens' => 2000,
+                    'response_format' => CardRecognitionDto::class,
+                ]
+            );
+        } catch (\Throwable $e) {
+            $this->logger->error('Vertex AI card analysis failed', ['exception' => $e->getMessage()]);
+            throw new \RuntimeException('Card analysis failed: ' . $e->getMessage(), 0, $e);
+        }
 
         $cardRecognitionDto = $result->asObject();
 

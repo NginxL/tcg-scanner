@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Import\MarketPrice\Console;
 
 use App\Import\MarketPrice\Entity\TcgCardPriceLog;
@@ -14,6 +16,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DomCrawler\Crawler;
+use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 #[AsCommand(
@@ -25,6 +28,7 @@ class UpdateYuyuTeiPricesCommand extends Command
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly EntityManagerInterface $entityManager,
+        private readonly LoggerInterface $logger,
     ) {
         parent::__construct();
     }
@@ -109,11 +113,11 @@ class UpdateYuyuTeiPricesCommand extends Command
                             }
                         }
                     } catch (\Exception $e) {
-                        // Skip individual faulty card mapping
+                        $this->logger->warning('Skipping card with mapping error', ['exception' => $e->getMessage()]);
                     }
                 });
             } catch (\Exception $e) {
-                // Skip faulty section map
+                $this->logger->warning('Skipping section with parsing error', ['exception' => $e->getMessage()]);
             }
         });
 
@@ -151,7 +155,13 @@ class UpdateYuyuTeiPricesCommand extends Command
                 ->getQuery()
                 ->getResult();
         } catch (\Throwable $throwable) {
-            dd($throwable->getMessage());
+            $this->logger->error('Database query failed for card lookup', [
+                'cardNumber' => $cardNumber,
+                'rarity' => $rarity,
+                'exception' => $throwable->getMessage(),
+            ]);
+
+            return [];
         }
 
         return $exactMatches;

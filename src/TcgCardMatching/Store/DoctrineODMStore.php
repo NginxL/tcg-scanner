@@ -1,8 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\TcgCardMatching\Store;
 
-use App\Document\Artefact;
 use App\Shared\TcgCard\Document\TcgCard;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ODM\MongoDB\MongoDBException;
@@ -38,6 +39,6 @@ class DoctrineODMStore implements StoreInterface
 
     public function query(Vector $vector, array $options = []): array
     {
-        return [];
+        throw new \RuntimeException('Not implemented');
     }
 }
