@@ -1,9 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Import\TcgCard\Loader;
 
-use App\Document\Artefact;
-use App\Document\YearRange;
 use App\Shared\TcgCard\Document\TcgCard;
 use App\Shared\TcgCard\Repository\TcgCardRepository;
 use App\Shared\TcgCard\Repository\TcgGameRepository;
@@ -11,7 +11,6 @@ use App\Shared\TcgCard\Repository\TcgSetRepository;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\AI\Store\Document\LoaderInterface;
-use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -19,17 +18,14 @@ final class TcgCardWeissSchwarzLoader implements LoaderInterface
 {
     private const DATA_SET_URL = __DIR__ . '/../../files/SFN_S108.json';
 
-    private readonly HttpClientInterface $httpClient;
     public function __construct(
         private readonly DocumentManager $dm,
         private readonly EntityManagerInterface $entityManager,
         private readonly TcgGameRepository $tcgGameRepository,
         private readonly TcgSetRepository $tcgSetRepository,
         private readonly TcgCardRepository $tcgCardRepository,
-    )
-    {
-        $this->httpClient = HttpClient::create();
-    }
+        private readonly HttpClientInterface $httpClient,
+    ) {}
 
     /**
      * @throws TransportExceptionInterface

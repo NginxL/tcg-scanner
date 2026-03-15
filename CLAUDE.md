@@ -54,7 +54,7 @@ Card data flows through three stages:
 | **LLM analysis** | `CardAnalyzerService::analyzeImage()` | Sends image to Vertex AI (`gemini-2.5-flash-lite`), returns structured `CardRecognitionDto` (name, set\_code, card\_number, rarity, confidence scores). No DB lookup — caller must resolve the DTO to a card. |
 | **Vector search** | `MatchQueryHandler` | Vectorizes the query (text + optional image) via Voyage, runs MongoDB Atlas Vector Search (top-10, 200 candidates, dot-product), persists a `MatchQueryResult` document, returns `MatchCandidate[]` with scores. `ApiMatchController` auto-adds a card to the user's collection when score > 0.85. |
 
-`CardAnalyzerService` uses `#[Autowire(service: 'ai.traceable_platform.vertexai')]`.
+`CardAnalyzerService` uses `#[Autowire(service: 'ai.platform.vertexai')]`.
 `MatchQueryHandler` uses the same platform alias for LLM calls but `#[Autowire(service: 'ai.vectorizer.voyage')]` for embeddings.
 
 ### AI bundle configuration

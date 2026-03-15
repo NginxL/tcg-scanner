@@ -134,7 +134,6 @@ src/
 ├── TcgCardMatching/     # Card recognition domain
 │   ├── CardAnalyzerService.php   # Vertex AI image → CardRecognitionDto
 │   ├── Query/                    # MatchQuery + MatchQueryHandler (vector search)
-│   ├── Store/                    # DoctrineODMStore (StoreInterface adapter)
 │   ├── Document/                 # MongoDB result documents
 │   └── ValueObject/              # RequestedObject (embeddable query)
 ├── Import/

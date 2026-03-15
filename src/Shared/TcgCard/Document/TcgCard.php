@@ -45,9 +45,9 @@ class TcgCard implements EmbeddableDocumentInterface
     ) {
     }
 
-    public function getId(): Uuid
+    public function getId(): string
     {
-        return Uuid::fromString($this->id);
+        return Uuid::fromString($this->id)->toString();
     }
 
     public function getContent(): string|object

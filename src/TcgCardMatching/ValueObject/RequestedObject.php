@@ -30,9 +30,9 @@ final class RequestedObject implements EmbeddableDocumentInterface
         );
     }
 
-    public function getId(): UuidV7
+    public function getId(): string
     {
-        return $this->uuid;
+        return $this->uuid->toString();
     }
 
     public function getContent(): Collection

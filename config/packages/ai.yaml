@@ -32,8 +32,3 @@ ai:
         voyage:
             platform: 'ai.platform.voyage'
             model: 'voyage-multimodal-3.5'
-#    indexer:
-#        tcgCards:
-#            loader: 'App\Service\TcgCardWeissSchwarzLoader'
-#            vectorizer: 'ai.vectorizer.voyage'
-#            store: 'App\Store\DoctrineODMStore'

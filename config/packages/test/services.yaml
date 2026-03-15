@@ -1,0 +1,11 @@
+services:
+    App\Tests\Stub\FixedVectorizer: ~
+
+    # Override Voyage AI vectorizer with a deterministic stub — no API calls in tests
+    ai.vectorizer.voyage:
+        alias: App\Tests\Stub\FixedVectorizer
+        public: true
+
+    # Expose for KernelTestCase container access
+    App\TcgCardMatching\Query\MatchQueryHandler:
+        public: true

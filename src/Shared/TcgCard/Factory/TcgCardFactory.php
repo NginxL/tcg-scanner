@@ -11,9 +11,13 @@ final class TcgCardFactory
 {
     public function createTcgCardFromCardRecognitionDto(CardRecognitionDto $cardRecognitionDto): TcgCard
     {
+        $cardNumber = $cardRecognitionDto->cardInfo->cardNumber;
+        $rarity = $cardRecognitionDto->cardInfo->rarity;
+
         return (new TcgCard())
-            ->setCardNumber($cardRecognitionDto->cardInfo->cardNumber)
-            ->setRarity($cardRecognitionDto->cardInfo->rarity)
+            ->setCardNumber($cardNumber)
+            ->setRarity($rarity)
+            ->setFindId($cardNumber . ' ' . $rarity)
             ->setSetCode($cardRecognitionDto->cardInfo->setCode)
             ->setName($cardRecognitionDto->cardInfo->name)
             ->setLanguage($cardRecognitionDto->cardInfo->language)
