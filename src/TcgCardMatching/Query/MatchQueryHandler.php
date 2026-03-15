@@ -44,7 +44,6 @@ final readonly class MatchQueryHandler
                 //$description = $result->asText();
         }
 
-        /** @var VectorizerInterface $vectorizer */
         try {
             $vectorized = $this->vectorizer->vectorize(RequestedObject::new($description, $image));
         } catch (\Throwable $e) {

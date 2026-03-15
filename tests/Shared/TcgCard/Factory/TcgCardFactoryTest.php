@@ -95,7 +95,6 @@ final class TcgCardFactoryTest extends TestCase
         $card = $this->factory->createTcgCardFromCardRecognitionDto($dto);
 
         $llmData = $card->getLlmData();
-        $this->assertIsArray($llmData);
         $this->assertArrayHasKey('cardInfo', $llmData);
         $this->assertSame('Mewtwo', $llmData['cardInfo']['name']);
     }

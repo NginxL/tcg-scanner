@@ -60,7 +60,8 @@
         "allow-plugins": {
             "php-http/discovery": true,
             "symfony/flex": true,
-            "symfony/runtime": true
+            "symfony/runtime": true,
+            "phpstan/extension-installer": true
         },
         "bump-after-update": true,
         "sort-packages": true
@@ -108,6 +109,9 @@
         }
     },
     "require-dev": {
+        "phpstan/extension-installer": "*",
+        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-symfony": "^2.0",
         "phpunit/phpunit": "^12.5.14|^13.0.5",
         "rector/jack": "^0.5.1",
         "symfony/browser-kit": "8.0.*",

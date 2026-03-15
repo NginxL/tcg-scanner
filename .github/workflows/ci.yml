@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Tests & Static Analysis
+    runs-on: ubuntu-latest
+
+    env:
+      APP_ENV: test
+      APP_SECRET: ci-secret-for-testing-only
+      DATABASE_URL: postgresql://app:app@localhost:5432/app?serverVersion=16&charset=utf8
+      MONGODB_URI: mongodb://localhost:27017
+      MONGODB_DB: symfony_test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mongodb, pdo_pgsql, gd, intl, bcmath, zip, apcu
+          ini-values: memory_limit=512M
+          coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Security audit
+        run: composer audit
+
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=512M
+
+      - name: Lint Twig templates
+        run: bin/console lint:twig
+
+      - name: Lint YAML config
+        run: bin/console lint:yaml config/ --parse-tags
+
+      - name: Lint Symfony container
+        run: bin/console lint:container
+
+      - name: Run unit tests
+        run: vendor/bin/phpunit --configuration phpunit.dist.xml

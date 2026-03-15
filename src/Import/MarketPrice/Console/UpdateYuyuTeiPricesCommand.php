@@ -58,7 +58,7 @@ class UpdateYuyuTeiPricesCommand extends Command
         $pricesAdded = 0;
 
         // Find each block containing a rarity section
-        $crawler->filter('div.cards-list')->each(function (Crawler $sectionNode) use (&$pricesAdded, $io) {
+        $crawler->filter('div.cards-list')->each(function (Crawler $sectionNode) use (&$pricesAdded) {
             try {
                 // Determine the Rarity from the Header. Example:
                 // <h3 ...><span ...>SSP</span> Card List</h3>
