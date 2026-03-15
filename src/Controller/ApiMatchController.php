@@ -7,6 +7,7 @@ use App\TcgCardMatching\Document\MatchCandidate;
 use App\TcgCardMatching\Query\MatchQuery;
 use App\TcgCardMatching\Query\MatchQueryHandler;
 use App\User\Entity\User;
+use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\AI\Platform\Message\Content\Image;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -22,7 +23,8 @@ final class ApiMatchController extends AbstractController
     public function __construct(
         private readonly MatchQueryHandler $matchQueryHandler,
         private readonly TcgCardRepository $tcgCardRepository,
-        private readonly EntityManagerInterface $entityManager
+        private readonly EntityManagerInterface $entityManager,
+        private readonly DocumentManager $dm
     ) {}
     #[Route('/api/match', name: 'app_api_match')]
     #[IsGranted('ROLE_USER')]
@@ -37,6 +39,10 @@ final class ApiMatchController extends AbstractController
         if (!$image instanceof UploadedFile) {
             return $this->json([], Response::HTTP_BAD_REQUEST);
         }
+
+        $schemaManager = $this->dm->getSchemaManager();
+        $schemaManager->ensureIndexes();
+        $schemaManager->createSearchIndexes();
 
         $scannedImage = Image::fromFile($image->getPathname())->asDataUrl();
 

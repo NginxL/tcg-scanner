@@ -11,6 +11,10 @@
 			{$FRANKENPHP_WORKER_CONFIG}
 		}
 	}
+
+	servers {
+    	trusted_proxies static 0.0.0.0/0
+    }
 }
 
 {$CADDY_EXTRA_CONFIG}
@@ -45,6 +49,7 @@
 	vulcain
 
 	{$CADDY_SERVER_EXTRA_DIRECTIVES}
+	tls internal
 
 	# Disable Topics tracking if not enabled explicitly: https://github.com/jkarlin/topics
 	header ?Permissions-Policy "browsing-topics=()"
