@@ -45,13 +45,18 @@ final class ApiMatchController extends AbstractController
         $command = new MatchQuery(null, $scannedImage, 1);
         $matchQueryResult = $this->matchQueryHandler->__invoke($command);
 
-        $firstResult = $matchQueryResult->rawMatches->first();
+        $firstResult = $matchQueryResult->rawMatches->first() ?: null;
         $tcgCard = null;
         if ($firstResult instanceof MatchCandidate && $firstResult->score > 0.85) {
             $tcgCard = $this->tcgCardRepository->findOneBy(['findId' => $firstResult->tcgCard->findId]);
-            $user->addCard($tcgCard);
-            $this->entityManager->flush();
+            if ($tcgCard !== null) {
+                $user->addCard($tcgCard);
+                $this->entityManager->flush();
+            }
         }
-        return new JsonResponse(['match' => $firstResult, 'tcgCard' => $tcgCard]);
+        return new JsonResponse([
+            'match' => $firstResult !== null ? ['score' => $firstResult->score] : null,
+            'tcgCard' => $tcgCard !== null ? ['name' => $tcgCard->getName(), 'findId' => $tcgCard->getFindId()] : null,
+        ]);
     }
 }

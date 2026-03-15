@@ -62,7 +62,7 @@ final readonly class MatchQueryHandler
                 ->numCandidates(200)
                 ->index('default')
                 ->path('embeddingVector')
-                ->queryVector($vectorized->vector->getData())
+                ->queryVector($vectorized->getVector()->getData())
                 ->project()
                 ->field('_id')->expression(0)
                 ->field('tcgCard')->expression('$$ROOT')

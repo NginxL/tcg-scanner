@@ -51,6 +51,20 @@ services:
       MP_SMTP_AUTH_ACCEPT_ANY: 1
       MP_SMTP_AUTH_ALLOW_INSECURE: 1
 
+  selenium:
+    image: selenium/standalone-chromium:latest
+    shm_size: 2gb
+    environment:
+      SE_NODE_MAX_SESSIONS: 2
+    ports:
+      - "4444:4444"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4444/wd/hub/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 volumes:
   mailpit-data:
 ###< symfony/mailer ###

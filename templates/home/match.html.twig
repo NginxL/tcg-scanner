@@ -497,6 +497,11 @@
 
         const actor = createActor(scanMachine).start();
 
+        // Expose actor for browser-based E2E tests (activated via ?_test=1 URL param)
+        if (new URLSearchParams(window.location.search).has('_test')) {
+            window.tcgActor = actor;
+        }
+
         // --- KAMERA INIT ---
         async function startCamera(stream) {
             video.srcObject = stream;

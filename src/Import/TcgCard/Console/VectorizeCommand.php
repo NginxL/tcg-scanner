@@ -94,8 +94,8 @@ final class VectorizeCommand extends Command
 
         foreach ($vectorDocuments as $document) {
             $qb->findAndUpdate()
-                ->field('id')->equals($document->id)
-                ->field('embeddingVector')->set($document->vector->getData())
+                ->field('id')->equals($document->getId())
+                ->field('embeddingVector')->set($document->getVector()->getData())
                 ->getQuery()
                 ->execute();
         }
