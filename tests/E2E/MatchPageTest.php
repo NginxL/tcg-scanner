@@ -83,11 +83,16 @@ final class MatchPageTest extends PantherTestCase
         // Initial status
         $this->assertSelectorTextContains('#status-indicator', 'INITIALISIERE');
 
-        // After camera starts, status should change to calibration
-        $client->waitForElementToNotContain('#status-indicator', 'INITIALISIERE', 5);
+        // getUserMedia is called on the HTTPS origin; the profile pref + fake-ui flag
+        // auto-grant the permission so the stream resolves without a prompt.
+        // Wait up to 5 s for the status to advance past INITIALISIERE.
+        $client->getWebDriver()->wait(5)->until(
+            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+                ->getText() !== 'INITIALISIERE...'
+        );
 
         $status = $client->getCrawler()->filter('#status-indicator')->text();
-        $this->assertNotSame('INITIALISIERE...', $status, 'Status should have advanced past init');
+        $this->assertNotSame('INITIALISIERE...', $status);
     }
 
     public function testScanTriggerProducesMatchResult(): void
@@ -95,14 +100,44 @@ final class MatchPageTest extends PantherTestCase
         $client = $this->createAuthenticatedClient();
         $client->request('GET', '/match?_test=1');
 
-        // Wait for background learning to complete (3 s + margin)
-        sleep(4);
+        // Wait for getUserMedia to resolve and background learning to start.
+        // Status changes to KALIBRIERE as soon as startLearningBackground() fires.
+        $client->getWebDriver()->wait(5)->until(
+            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+                ->getText() === 'KALIBRIERE...'
+        );
 
-        // Inject SCAN_TICK directly into the XState actor (bypasses camera card-detection)
+        // The fake device produces an animated colour-wheel; its inter-frame diffs exceed
+        // MOTION_THRESHOLD and would fire CARD_REMOVED mid-scan. Now that getUserMedia and
+        // the permission flow have been exercised, replace the live stream with a static
+        // canvas so the remaining background learning and the scan itself are stable.
+        $client->executeScript(
+            'const c = document.createElement("canvas"); c.width = 640; c.height = 480;' .
+            'c.getContext("2d").fillRect(0, 0, 640, 480);' .
+            'document.getElementById("video").srcObject = c.captureStream(10);'
+        );
+
+        // Wait for background learning to complete (BG_LEARN_DURATION = 3 s).
+        $client->getWebDriver()->wait(10)->until(
+            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+                ->getText() === 'KARTE IN DEN RAHMEN LEGEN...'
+        );
+
+        // Inject SCAN_TICK directly into the XState actor (bypasses camera card-detection).
+        // Static frames keep compareFrames() = 0, so CARD_REMOVED never fires mid-scan.
         $client->executeScript("window.tcgActor && window.tcgActor.send({ type: 'SCAN_TICK' })");
 
         // Wait for the stabilisation delay (1.2 s) + API round trip (up to 5 s)
-        $client->waitFor('#ui-layer.visible', 8);
+        try {
+            $client->waitFor('#ui-layer.visible', 8);
+        } catch (\Facebook\WebDriver\Exception\TimeoutException $e) {
+            $postScan = $client->executeScript(
+                'return { actorState: window.tcgActor ? window.tcgActor.getSnapshot().value : "NO_ACTOR",' .
+                '         status: document.getElementById("status-indicator").innerText,' .
+                '         uiVisible: document.querySelector("#ui-layer.visible") !== null };'
+            );
+            $this->fail(sprintf('ui-layer.visible not found within 8s. Post-scan: %s', json_encode($postScan)));
+        }
 
         // The card name must be populated from the API response
         $displayName = $client->getCrawler()->filter('#display-name')->text();
@@ -119,7 +154,16 @@ final class MatchPageTest extends PantherTestCase
         $chromeOptions->addArguments([
             '--use-fake-device-for-media-stream',
             '--use-fake-ui-for-media-capture',
+            '--ignore-certificate-errors',
         ]);
+        // Pre-grant camera in the Chrome profile. --use-fake-ui-for-media-capture suppresses
+        // the permission dialog but in some Chromium builds it does not auto-accept it — the
+        // promise hangs indefinitely. Setting the content-setting to 1 (allow) at the profile
+        // level bypasses the permission system entirely, making getUserMedia resolve immediately.
+        $chromeOptions->setExperimentalOption('prefs', [
+            'profile.default_content_setting_values.media_stream_camera' => 1,
+        ]);
+
         $capabilities = DesiredCapabilities::chrome();
         $capabilities->setCapability('acceptInsecureCerts', true);
         $capabilities->setCapability(ChromeOptions::CAPABILITY_W3C, $chromeOptions);
@@ -139,8 +183,13 @@ final class MatchPageTest extends PantherTestCase
         $form['_password'] = self::$testPassword;
         $client->submit($form);
 
-        // Should be redirected to home after login
-        $client->waitFor('body', 3);
+        // Wait until the browser URL no longer contains '/login'.
+        // waitFor('body') or waitForElementToNotContain('title',…) both fire too early
+        // (body always exists; title may momentarily be absent during transition).
+        // A URL-based check is the only reliable signal that the login redirect completed.
+        $client->getWebDriver()->wait(5)->until(
+            static fn ($driver) => !str_contains($driver->getCurrentURL(), '/login')
+        );
 
         return $client;
     }
@@ -170,13 +219,14 @@ final class MatchPageTest extends PantherTestCase
     {
         $db = self::$dm->getDocumentDatabase(TcgCardDocument::class);
         $db->selectCollection('tcg_cards')->drop();
+        $db->selectCollection('match_query_results')->drop();
 
-        $schemaManager = self::$dm->getSchemaManager();
-        $schemaManager->ensureIndexes();
-        $schemaManager->createSearchIndexes();
-        // Wait until Atlas Local reports the index as queryable (polls every 100 ms, times out at 15 s)
-        $schemaManager->waitForSearchIndexes(null, 15_000);
+        // Allow Atlas Local to fully process the drop before starting a new index build.
+        // Without this, the index may report READY before the new document is indexed.
+        sleep(2);
 
+        // Seed BEFORE creating the search index so the document is part of the initial
+        // index build and is guaranteed queryable the moment waitForSearchIndexes returns.
         $card = new TcgCardDocument(
             findId: 'E2E-TEST-001 RR',
             summary: 'E2E Test Pikachu card for browser scan test',
@@ -186,5 +236,10 @@ final class MatchPageTest extends PantherTestCase
         self::$dm->persist($card);
         self::$dm->flush();
         self::$dm->clear();
+
+        $schemaManager = self::$dm->getSchemaManager();
+        $schemaManager->ensureIndexes();
+        $schemaManager->createSearchIndexes();
+        $schemaManager->waitForSearchIndexes([TcgCardDocument::class], 30_000);
     }
 }
