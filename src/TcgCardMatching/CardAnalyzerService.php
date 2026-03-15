@@ -15,7 +15,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 final class CardAnalyzerService
 {
     public function __construct(
-        #[Autowire(service: 'ai.traceable_platform.vertexai')]
+        #[Autowire(service: 'ai.platform.vertexai')]
         private readonly PlatformInterface $platform,
         private readonly LoggerInterface $logger,
     ) {}

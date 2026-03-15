@@ -43,6 +43,8 @@ RUN set -eux; \
         bcmath \
 	;
 
+RUN git config --global --add safe.directory /app
+
 # https://getcomposer.org/doc/03-cli.md#composer-allow-superuser
 ENV COMPOSER_ALLOW_SUPERUSER=1
 

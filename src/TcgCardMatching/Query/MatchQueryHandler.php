@@ -17,7 +17,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 final readonly class MatchQueryHandler
 {
     public function __construct(
-        #[Autowire(service: 'ai.traceable_platform.vertexai')]
+        #[Autowire(service: 'ai.platform.vertexai')]
         private PlatformInterface   $openAi,
         #[Autowire(service: 'ai.vectorizer.voyage')]
         private VectorizerInterface $vectorizer,
