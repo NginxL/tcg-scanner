@@ -42,8 +42,17 @@ jobs:
             *.cache-from=type=gha,scope=refs/heads/master
             *.cache-to=type=gha,scope=${{github.ref}},mode=max
 
+      - name: Create .env from template
+        run: |
+          cp .env.dist .env
+          echo "APP_SECRET=$(openssl rand -hex 32)" >> .env
+
       - name: Start services
         run: docker compose up --wait --no-build
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose logs
 
       - name: Validate composer.json
         run: docker compose exec -T php composer validate --strict
