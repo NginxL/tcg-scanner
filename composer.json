@@ -111,6 +111,7 @@
         }
     },
     "require-dev": {
+        "dg/bypass-finals": "^1.9",
         "phpstan/extension-installer": ">=1.4.3",
         "phpstan/phpstan": "^2.1.40",
         "phpstan/phpstan-symfony": "^2.0.15",

@@ -145,6 +145,14 @@ final class ApiMatchControllerTest extends WebTestCase
         $this->assertNotNull($data['tcgCard']);
         $this->assertSame('Test Pikachu', $data['tcgCard']['name']);
         $this->assertSame(self::FIND_ID, $data['tcgCard']['findId']);
+
+        // Assert the high-score match was persisted to the user's collection
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        assert($em instanceof EntityManagerInterface);
+        $em->clear();
+        /** @var User $freshUser */
+        $freshUser = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
+        $this->assertCount(1, $freshUser->getCards(), 'High-score match must auto-add the card to the user collection');
     }
 
     /**
@@ -158,6 +166,14 @@ final class ApiMatchControllerTest extends WebTestCase
     {
         // Boot the kernel first via createClient, then clear MongoDB
         $client = $this->createAuthenticatedClient();
+
+        // Reset the user's card collection so the count assertion is independent of test order
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        assert($em instanceof EntityManagerInterface);
+        /** @var User $user */
+        $user = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
+        $user->getCards()->clear();
+        $em->flush();
 
         /** @var DocumentManager $dm */
         $dm = static::getContainer()->get(DocumentManager::class);
@@ -173,6 +189,14 @@ final class ApiMatchControllerTest extends WebTestCase
 
         $this->assertNull($data['match'], '"match" must be null when no vector candidates exist, not false');
         $this->assertNull($data['tcgCard']);
+
+        // Assert no card was silently added to the collection when the match is null
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        assert($em instanceof EntityManagerInterface);
+        $em->clear();
+        /** @var User $freshUser */
+        $freshUser = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
+        $this->assertCount(0, $freshUser->getCards(), 'No card must be added to the collection when match is null');
     }
 
     /**

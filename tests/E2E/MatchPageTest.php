@@ -100,17 +100,220 @@ final class MatchPageTest extends PantherTestCase
         $client = $this->createAuthenticatedClient();
         $client->request('GET', '/match?_test=1');
 
+        $this->waitForReadyState($client);
+
+        // Inject SCAN_TICK directly into the XState actor (bypasses camera card-detection).
+        // Static frames keep compareFrames() = 0, so CARD_REMOVED never fires mid-scan.
+        $client->executeScript("window.tcgActor && window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        // Wait for the stabilisation delay (1.2 s) + API round trip (up to 5 s)
+        $this->waitForMatchResult($client);
+
+        // The card name must be populated from the API response
+        $displayName = $client->getCrawler()->filter('#display-name')->text();
+        $this->assertNotEmpty($displayName, '#display-name must be populated after a successful scan');
+
+        // Score percentage must appear in the info line
+        $displayInfo = $client->getCrawler()->filter('#display-info')->text();
+        $this->assertStringContainsString('Match:', $displayInfo);
+    }
+
+    // --- Phase 2: API error and low-score paths ---
+
+    public function testApiErrorResetsToIdleState(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        // Override fetch to return a 500 so the XState onError handler fires.
+        $client->executeScript(
+            'window.fetch = () => Promise.resolve(new Response("", { status: 500 }));'
+        );
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        // After stabilise delay (1.2 s) + error propagation the machine returns to idle.
+        // idle.entry calls resetUI() → startLearningBackground() → status = "KALIBRIERE..."
+        // We wait up to 5 s for the machine to leave the scanning state.
+        $client->getWebDriver()->wait(5)->until(
+            static fn ($d) => !in_array(
+                $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))->getText(),
+                ['STILLHALTEN...', 'ABGLEICH...'],
+                true
+            )
+        );
+
+        // The result overlay must never have appeared.
+        $uiVisible = $client->executeScript(
+            'return document.querySelector("#ui-layer.visible") !== null'
+        );
+        $this->assertFalse($uiVisible, '#ui-layer must not be visible after a 500 API error');
+    }
+
+    public function testLowScoreDoesNotShowResult(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        // Return a low-score response — score 0.50 is below MIN_SCORE (0.85).
+        // The doScan actor throws "Score too low" → onError → back to idle, no #ui-layer.
+        $client->executeScript(
+            'window.fetch = () => Promise.resolve(new Response(' .
+            '    JSON.stringify({ match: { score: 0.50 }, tcgCard: null }),' .
+            '    { status: 200, headers: { "Content-Type": "application/json" } }' .
+            '));'
+        );
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        // Wait for the machine to exit the scanning states.
+        $client->getWebDriver()->wait(5)->until(
+            static fn ($d) => !in_array(
+                $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))->getText(),
+                ['STILLHALTEN...', 'ABGLEICH...'],
+                true
+            )
+        );
+
+        $uiVisible = $client->executeScript(
+            'return document.querySelector("#ui-layer.visible") !== null'
+        );
+        $this->assertFalse($uiVisible, '#ui-layer must not be visible when score is below threshold');
+    }
+
+    // --- Phase 3: CARD_REMOVED mid-scan ---
+
+    public function testCardRemovedDuringStabilizingResetsToIdle(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        // Fire SCAN_TICK to enter stabilizing, then immediately fire CARD_REMOVED
+        // before the 1.2 s stabilise delay expires — machine must go back to idle.
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+        $client->executeScript("window.tcgActor.send({ type: 'CARD_REMOVED' })");
+
+        // Machine should now be idle (resetUI → startLearningBackground → KALIBRIERE...).
+        // Give it up to 3 s to settle.
+        $client->getWebDriver()->wait(3)->until(
+            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+                ->getText() === 'KALIBRIERE...'
+        );
+
+        $uiVisible = $client->executeScript(
+            'return document.querySelector("#ui-layer.visible") !== null'
+        );
+        $this->assertFalse($uiVisible, '#ui-layer must not be visible after CARD_REMOVED during stabilizing');
+    }
+
+    public function testCardRemovedDuringScanningResetsToIdle(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        // Stub fetch with a never-resolving promise so the machine stays in scanning state
+        // long enough for us to fire CARD_REMOVED.
+        $client->executeScript(
+            'window.fetch = () => new Promise(() => {});'
+        );
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        // Wait for the stabilise delay (1.2 s) so the machine reaches the scanning state.
+        $client->getWebDriver()->wait(3)->until(
+            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+                ->getText() === 'ABGLEICH...'
+        );
+
+        // Now fire CARD_REMOVED — machine transitions idle → resetUI → KALIBRIERE...
+        $client->executeScript("window.tcgActor.send({ type: 'CARD_REMOVED' })");
+
+        $client->getWebDriver()->wait(3)->until(
+            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+                ->getText() === 'KALIBRIERE...'
+        );
+
+        $uiVisible = $client->executeScript(
+            'return document.querySelector("#ui-layer.visible") !== null'
+        );
+        $this->assertFalse($uiVisible, '#ui-layer must not be visible after CARD_REMOVED during scanning');
+    }
+
+    // --- Phase 5: Second-scan sequence ---
+
+    public function testSecondScanAfterConfirmedMatchWorks(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        // ---- First scan ----
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+        $this->waitForMatchResult($client);
+
+        // Machine is now in `success` state; the progress bar animation will send
+        // CONFIRMED after CONFIRM_TIME (2500 ms), then after CONFIRMED_RESET (3000 ms)
+        // the machine resets to idle and startLearningBackground() fires again.
+        // Total wait budget: 2.5 + 3 = 5.5 s → use 10 s timeout.
+        $client->getWebDriver()->wait(10)->until(
+            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+                ->getText() === 'KALIBRIERE...'
+        );
+
+        // ---- Second scan ----
+        // Wait for background re-learning to complete before firing the second SCAN_TICK.
+        $client->getWebDriver()->wait(10)->until(
+            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+                ->getText() === 'KARTE IN DEN RAHMEN LEGEN...'
+        );
+
+        // Hide the first result overlay so we can reliably detect the second appearance.
+        $client->executeScript(
+            'document.getElementById("ui-layer").classList.remove("visible");'
+        );
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+        $this->waitForMatchResult($client);
+
+        $displayName = $client->getCrawler()->filter('#display-name')->text();
+        $this->assertNotEmpty($displayName, '#display-name must be populated on second scan');
+
+        $displayInfo = $client->getCrawler()->filter('#display-info')->text();
+        $this->assertStringContainsString('Match:', $displayInfo);
+
+        // Assert the card was added to the user's collection exactly once (no duplicates).
+        // The controller's addCard() call is guarded by contains() in User::addCard().
+        self::$em->clear();
+        $user = self::$em->getRepository(User::class)->findOneBy(['email' => self::$testEmail]);
+        $this->assertNotNull($user);
+        $this->assertCount(1, $user->getCards(), 'Card must appear in the collection exactly once after two scans');
+    }
+
+    /**
+     * Navigate to /match?_test=1, wait for getUserMedia, inject a static canvas to
+     * prevent CARD_REMOVED false-positives from the animated fake camera, and wait
+     * for background learning to complete. After this call the machine is in `idle`
+     * with status "KARTE IN DEN RAHMEN LEGEN..." — ready to receive SCAN_TICK.
+     */
+    private function waitForReadyState(\Symfony\Component\Panther\Client $client): void
+    {
         // Wait for getUserMedia to resolve and background learning to start.
-        // Status changes to KALIBRIERE as soon as startLearningBackground() fires.
         $client->getWebDriver()->wait(5)->until(
             static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
                 ->getText() === 'KALIBRIERE...'
         );
 
-        // The fake device produces an animated colour-wheel; its inter-frame diffs exceed
-        // MOTION_THRESHOLD and would fire CARD_REMOVED mid-scan. Now that getUserMedia and
-        // the permission flow have been exercised, replace the live stream with a static
-        // canvas so the remaining background learning and the scan itself are stable.
+        // Replace the animated fake-camera stream with a static canvas so that
+        // compareFrames() always returns 0 and never fires CARD_REMOVED mid-scan.
         $client->executeScript(
             'const c = document.createElement("canvas"); c.width = 640; c.height = 480;' .
             'c.getContext("2d").fillRect(0, 0, 640, 480);' .
@@ -122,12 +325,14 @@ final class MatchPageTest extends PantherTestCase
             static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
                 ->getText() === 'KARTE IN DEN RAHMEN LEGEN...'
         );
+    }
 
-        // Inject SCAN_TICK directly into the XState actor (bypasses camera card-detection).
-        // Static frames keep compareFrames() = 0, so CARD_REMOVED never fires mid-scan.
-        $client->executeScript("window.tcgActor && window.tcgActor.send({ type: 'SCAN_TICK' })");
-
-        // Wait for the stabilisation delay (1.2 s) + API round trip (up to 5 s)
+    /**
+     * Wait for #ui-layer.visible to appear after a SCAN_TICK has been sent.
+     * Fails the test with diagnostic context if it does not appear within 8 s.
+     */
+    private function waitForMatchResult(\Symfony\Component\Panther\Client $client): void
+    {
         try {
             $client->waitFor('#ui-layer.visible', 8);
         } catch (\Facebook\WebDriver\Exception\TimeoutException $e) {
@@ -138,14 +343,6 @@ final class MatchPageTest extends PantherTestCase
             );
             $this->fail(sprintf('ui-layer.visible not found within 8s. Post-scan: %s', json_encode($postScan)));
         }
-
-        // The card name must be populated from the API response
-        $displayName = $client->getCrawler()->filter('#display-name')->text();
-        $this->assertNotEmpty($displayName, '#display-name must be populated after a successful scan');
-
-        // Score percentage must appear in the info line
-        $displayInfo = $client->getCrawler()->filter('#display-info')->text();
-        $this->assertStringContainsString('Match:', $displayInfo);
     }
 
     private function createAuthenticatedClient(): \Symfony\Component\Panther\Client
