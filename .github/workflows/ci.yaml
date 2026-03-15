@@ -52,16 +52,24 @@ jobs:
           echo "APP_ENV=test" >> .env
 
       - name: Start services
-        run: docker compose up --wait --no-build
+        run: |
+          # Start the database first and wait for it to be healthy so we can
+          # pre-create the test database. With APP_ENV=test, Doctrine connects to
+          # app_test; if it does not exist the PHP entrypoint exhausts its 60
+          # connection retries and the container crash-loops, blocking --wait.
+          docker compose up database --detach --no-build
+          docker compose wait database
+          docker compose exec -T database psql -U app \
+            -c "CREATE DATABASE app_test WITH OWNER app;" 2>/dev/null || true
+          # Now start all remaining services and wait for healthy.
+          docker compose up --wait --no-build
 
       - name: Dump container logs on failure
         if: failure()
         run: docker compose logs
 
       - name: Create and migrate test database
-        run: |
-          docker compose exec -T php bin/console doctrine:database:create --env=test --if-not-exists
-          docker compose exec -T php bin/console doctrine:migrations:migrate --env=test --no-interaction
+        run: docker compose exec -T php bin/console doctrine:migrations:migrate --env=test --no-interaction
 
       - name: Validate composer.json
         run: docker compose exec -T php composer validate --strict
