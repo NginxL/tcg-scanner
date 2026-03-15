@@ -133,6 +133,28 @@
         .debug-line.warn  { color: #ffeb3b; border-left-color: #ffeb3b; }
         .debug-line.error { color: #ff4444; border-left-color: #ff4444; }
         .debug-line.info  { color: #00ff88; border-left-color: #00ff88; }
+
+        #choices-list { display: none; flex-direction: column; gap: 10px; }
+        #choices-list.visible { display: flex; }
+        #card-result { display: block; }
+
+        .choice-btn {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 12px;
+            padding: 12px 16px;
+            color: white;
+            font-size: 0.95rem;
+            cursor: pointer;
+            width: 100%;
+            text-align: left;
+        }
+        .choice-btn:active { background: rgba(0,255,136,0.15); border-color: var(--primary); }
+        .choice-name { font-weight: bold; }
+        .choice-score { opacity: 0.7; font-size: 0.8rem; }
     </style>
 {% endblock %}
 
@@ -154,16 +176,22 @@
         </div>
 
         <div id="ui-layer">
-            <div class="card-title" id="display-name">Karte erkannt!</div>
-            <div class="card-meta" id="display-info">Suche Details...</div>
-            <div class="progress-container">
-                <div id="progress-bar"></div>
+            <!-- shown in 'choosing' state -->
+            <div id="choices-list"></div>
+
+            <!-- shown in 'success'/'confirmed' state -->
+            <div id="card-result">
+                <div class="card-title" id="display-name">Karte erkannt!</div>
+                <div class="card-meta" id="display-info">Suche Details...</div>
+                <div class="progress-container">
+                    <div id="progress-bar"></div>
+                </div>
             </div>
         </div>
     </div>
 
     <script type="module">
-        import { setup, createActor, fromPromise } from "https://esm.sh/xstate@5.18.2";
+        import { setup, createActor, fromPromise, assign } from "https://esm.sh/xstate@5.18.2";
 
         // --- ON-SCREEN LOGGER ---
         const DEBUG_LOG_ACTIVE = true;
@@ -398,6 +426,7 @@
             if (video.videoWidth === 0) return;
             const state = actor.getSnapshot();
             if (!state.matches('stabilizing') && !state.matches('scanning') &&
+                !state.matches('choosing')    && !state.matches('confirming') &&
                 !state.matches('success')     && !state.matches('confirmed')) {
                 lastFrameData = null;
                 return;
@@ -417,19 +446,23 @@
                 resetUI: () => {
                     document.getElementById('ui-layer').classList.remove('visible');
                     document.getElementById('progress-bar').style.width = '0%';
+                    const choicesList = document.getElementById('choices-list');
+                    choicesList.innerHTML = '';
+                    choicesList.classList.remove('visible');
+                    document.getElementById('card-result').style.display = '';
                     isScanning    = false;
                     lastFrameData = null;
                     startLearningBackground();
                 },
                 showResult: ({ event }) => {
-                    const data = event.output.match;
                     const tcgCard = event.output.tcgCard;
                     log(JSON.stringify(event));
-                    log(JSON.stringify(data));
                     log(JSON.stringify(tcgCard));
+                    document.getElementById('card-result').style.display = '';
+                    document.getElementById('choices-list').classList.remove('visible');
                     document.getElementById('ui-layer').classList.add('visible');
                     document.getElementById('display-name').innerText = tcgCard.name;
-                    document.getElementById('display-info').innerText = `ID: ${tcgCard.findId} | Match: ${Math.round(data.score * 100)}%`;
+                    document.getElementById('display-info').innerText = `ID: ${tcgCard.findId} | Bestätigt`;
                     statusEl.innerText = "KARTE GEFUNDEN - HALTEN...";
                     if ("vibrate" in navigator) {
                         navigator.vibrate(500); // Vibriere wenn Match gefunden
@@ -447,28 +480,60 @@
                     };
                     requestAnimationFrame(animate);
                 },
-                showConfirmed: () => { statusEl.innerText = "✅ GESPEICHERT!"; }
+                showConfirmed: () => { statusEl.innerText = "✅ GESPEICHERT!"; },
+                showChoices: ({ event }) => {
+                    const candidates = event.output.candidates;
+                    const list = document.getElementById('choices-list');
+                    list.innerHTML = '';
+                    candidates.forEach(c => {
+                        const btn = document.createElement('button');
+                        btn.className = 'choice-btn';
+                        btn.dataset.findId = c.tcgCard.findId;
+                        btn.innerHTML = `<span class="choice-name">${c.tcgCard.name}</span><span class="choice-score">${Math.round(c.score * 100)}%</span>`;
+                        btn.addEventListener('click', () => {
+                            actor.send({ type: 'CARD_CHOSEN', findId: c.tcgCard.findId });
+                        });
+                        list.appendChild(btn);
+                    });
+                    list.classList.add('visible');
+                    document.getElementById('card-result').style.display = 'none';
+                    document.getElementById('ui-layer').classList.add('visible');
+                    statusEl.innerText = 'KARTE WÄHLEN...';
+                }
+            },
+            guards: {
+                hasSingleCandidate: ({ event }) => event.output.candidates.length === 1,
+                hasMultipleCandidates: ({ event }) => event.output.candidates.length > 1,
             },
             actors: {
                 doScan: fromPromise(async () => {
                     const blob = await captureFrame();
-                    // TODO: Echten API-Call aktivieren:
                     const formData = new FormData();
                     formData.append('image', blob, 'image.jpg');
                     const res = await fetch('/api/match', { method: 'POST', body: formData });
-                    console.log('response match', res)
+                    console.log('response match', res);
                     if (!res.ok) throw new Error('API error');
                     const data = await res.json();
-                    console.log('response match data', data)
-                    log(data);
-                    if (data.match.score < MIN_SCORE) {
-                        throw new Error('Score too low');
+                    console.log('response match data', data);
+                    log(JSON.stringify(data));
+                    if (!data.candidates || data.candidates.length === 0) {
+                        throw new Error('No match');
                     }
                     return data;
+                }),
+                doConfirm: fromPromise(async ({ input }) => {
+                    const res = await fetch('/api/match/confirm', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ findId: input.findId }),
+                    });
+                    if (!res.ok) throw new Error('Confirm failed');
+                    return res.json(); // { tcgCard: { name, findId } }
                 })
             }
         }).createMachine({
             id: 'scanner',
+            context: { pendingFindId: null },
             initial: 'idle',
             states: {
                 idle:        { entry: 'resetUI', on: { SCAN_TICK: 'stabilizing' } },
@@ -480,11 +545,40 @@
                 scanning: {
                     entry: () => { statusEl.innerText = "ABGLEICH..."; isScanning = true; },
                     invoke: {
-                        src:     'doScan',
-                        onDone:  { target: 'success', actions: 'showResult' },
+                        src: 'doScan',
+                        onDone: [
+                            {
+                                guard: 'hasSingleCandidate',
+                                target: 'confirming',
+                                actions: assign({ pendingFindId: ({ event }) => event.output.candidates[0].tcgCard.findId })
+                            },
+                            {
+                                guard: 'hasMultipleCandidates',
+                                target: 'choosing',
+                                actions: 'showChoices'
+                            }
+                        ],
                         onError: { target: 'idle' }
                     },
                     on: { CARD_REMOVED: 'idle' }
+                },
+                choosing: {
+                    on: {
+                        CARD_CHOSEN: {
+                            target: 'confirming',
+                            actions: assign({ pendingFindId: ({ event }) => event.findId }),
+                        },
+                        CARD_REMOVED: 'idle',
+                    }
+                },
+                confirming: {
+                    invoke: {
+                        src: 'doConfirm',
+                        input: ({ context }) => ({ findId: context.pendingFindId }),
+                        onDone: { target: 'success', actions: 'showResult' },
+                        onError: { target: 'idle' },
+                    },
+                    on: { CARD_REMOVED: 'idle' },
                 },
                 success:   { on: { CONFIRMED: 'confirmed', CARD_REMOVED: 'idle' } },
                 confirmed: {

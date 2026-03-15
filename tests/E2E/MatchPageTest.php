@@ -113,9 +113,9 @@ final class MatchPageTest extends PantherTestCase
         $displayName = $client->getCrawler()->filter('#display-name')->text();
         $this->assertNotEmpty($displayName, '#display-name must be populated after a successful scan');
 
-        // Score percentage must appear in the info line
+        // Confirm text must appear in the info line (score is shown at confirm time, not scan time)
         $displayInfo = $client->getCrawler()->filter('#display-info')->text();
-        $this->assertStringContainsString('Match:', $displayInfo);
+        $this->assertStringContainsString('Bestätigt', $displayInfo);
     }
 
     // --- Phase 2: API error and low-score paths ---
@@ -159,11 +159,11 @@ final class MatchPageTest extends PantherTestCase
 
         $this->waitForReadyState($client);
 
-        // Return a low-score response — score 0.50 is below MIN_SCORE (0.85).
-        // The doScan actor throws "Score too low" → onError → back to idle, no #ui-layer.
+        // Return an empty candidates array — no match above threshold.
+        // The doScan actor throws "No match" → onError → back to idle, no #ui-layer.
         $client->executeScript(
             'window.fetch = () => Promise.resolve(new Response(' .
-            '    JSON.stringify({ match: { score: 0.50 }, tcgCard: null }),' .
+            '    JSON.stringify({ candidates: [] }),' .
             '    { status: 200, headers: { "Content-Type": "application/json" } }' .
             '));'
         );
@@ -288,7 +288,7 @@ final class MatchPageTest extends PantherTestCase
         $this->assertNotEmpty($displayName, '#display-name must be populated on second scan');
 
         $displayInfo = $client->getCrawler()->filter('#display-info')->text();
-        $this->assertStringContainsString('Match:', $displayInfo);
+        $this->assertStringContainsString('Bestätigt', $displayInfo);
 
         // Assert the card was added to the user's collection exactly once (no duplicates).
         // The controller's addCard() call is guarded by contains() in User::addCard().
@@ -296,6 +296,68 @@ final class MatchPageTest extends PantherTestCase
         $user = self::$em->getRepository(User::class)->findOneBy(['email' => self::$testEmail]);
         $this->assertNotNull($user);
         $this->assertCount(1, $user->getCards(), 'Card must appear in the collection exactly once after two scans');
+    }
+
+    // --- Phase 6: Multi-candidate choice UI ---
+
+    public function testChoiceUIAppearsWhenMultipleCandidates(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        // Mock /api/match to return two candidates (cards only differ by rarity).
+        // /api/match/confirm is NOT mocked — the first candidate (RR) is seeded in Postgres,
+        // so tapping it calls the real confirm endpoint and writes to the collection.
+        $client->executeScript(
+            'const realFetch = window.fetch;' .
+            'window.fetch = (url, opts) => {' .
+            '    if (typeof url === "string" && url.includes("/api/match") && !url.includes("/confirm")) {' .
+            '        return Promise.resolve(new Response(' .
+            '            JSON.stringify({ candidates: [' .
+            '                { score: 0.95, tcgCard: { name: "E2E Test Pikachu", findId: "E2E-TEST-001 RR" } },' .
+            '                { score: 0.91, tcgCard: { name: "E2E Test Pikachu R", findId: "E2E-TEST-001 R" } }' .
+            '            ] }),' .
+            '            { status: 200, headers: { "Content-Type": "application/json" } }' .
+            '        ));' .
+            '    }' .
+            '    return realFetch(url, opts);' .
+            '};'
+        );
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        // Wait for the choice list to appear (stabilise delay 1.2 s + guard evaluation).
+        $client->waitFor('#choices-list.visible', 5);
+
+        // Status indicator must reflect the choosing state.
+        $status = $client->getCrawler()->filter('#status-indicator')->text();
+        $this->assertSame('KARTE WÄHLEN...', $status);
+
+        // Both candidate buttons must be rendered.
+        $buttons = $client->getCrawler()->filter('#choices-list .choice-btn');
+        $this->assertCount(2, $buttons, '#choices-list must render one button per candidate');
+
+        // The first button must show the first candidate's name and score.
+        $firstButtonText = $buttons->first()->text();
+        $this->assertStringContainsString('E2E Test Pikachu', $firstButtonText);
+        $this->assertStringContainsString('95%', $firstButtonText);
+
+        // Tap the first button (RR — seeded in Postgres, confirm endpoint will succeed).
+        $buttons->first()->click();
+
+        // After confirming, machine enters success: showResult sets status + populates card display.
+        $client->getWebDriver()->wait(8)->until(
+            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+                ->getText() === 'KARTE GEFUNDEN - HALTEN...'
+        );
+
+        $displayName = $client->getCrawler()->filter('#display-name')->text();
+        $this->assertSame('E2E Test Pikachu', $displayName, '#display-name must show the chosen card');
+
+        $displayInfo = $client->getCrawler()->filter('#display-info')->text();
+        $this->assertStringContainsString('Bestätigt', $displayInfo);
     }
 
     /**

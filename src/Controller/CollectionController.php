@@ -29,10 +29,10 @@ final class CollectionController extends AbstractController
         // Dummy-Daten Logik für die Demo
         if ($cards->isEmpty()) {
             $dummyData = [
-                ['name' => 'Glurak', 'set' => 'Basis Set', 'rarity' => 'Rare Holo', 'imageUrl' => 'https://images.pokemontcg.io/base1/4_hires.png'],
-                ['name' => 'Lugia', 'set' => 'Neo Genesis', 'rarity' => 'Rare Holo', 'imageUrl' => 'https://images.pokemontcg.io/neo1/9_hires.png'],
-                ['name' => 'Dunkles Nachtara', 'set' => 'Neo Discovery', 'rarity' => 'Rare Holo', 'imageUrl' => 'https://images.pokemontcg.io/neo2/13_hires.png'],
-                ['name' => 'Rayquaza VMAX', 'set' => 'Evolving Skies', 'rarity' => 'Ultra Rare', 'imageUrl' => 'https://images.pokemontcg.io/swsh7/111_hires.png'],
+                ['name' => 'Glurak', 'cardNumber' => 'base1-4', 'rarity' => 'Rare Holo', 'image' => 'https://images.pokemontcg.io/base1/4_hires.png'],
+                ['name' => 'Lugia', 'cardNumber' => 'neo1-9', 'rarity' => 'Rare Holo', 'image' => 'https://images.pokemontcg.io/neo1/9_hires.png'],
+                ['name' => 'Dunkles Nachtara', 'cardNumber' => 'neo2-13', 'rarity' => 'Rare Holo', 'image' => 'https://images.pokemontcg.io/neo2/13_hires.png'],
+                ['name' => 'Rayquaza VMAX', 'cardNumber' => 'swsh7-111', 'rarity' => 'Ultra Rare', 'image' => 'https://images.pokemontcg.io/swsh7/111_hires.png'],
             ];
 
             if ($query) {
