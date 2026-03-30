@@ -10,6 +10,91 @@ Two AI-powered identification pipelines run in parallel:
 
 **Vector similarity search** (`POST /api/match`): The image is vectorized using Voyage AI (`voyage-multimodal-3.5`) and matched against pre-computed embeddings stored in MongoDB Atlas Vector Search (dot-product similarity, 1024 dimensions). All candidates scoring above 0.85 are returned. When multiple candidates cluster, the user picks the correct card via a choice UI. A separate `POST /api/match/confirm` endpoint adds the chosen card to the user's collection.
 
+### User flow
+
+```mermaid
+flowchart TD
+    A[User opens scanner] --> B[Camera initializes]
+    B --> C[Background learning 3s]
+    C --> D{Card detected?}
+    D -- No --> D
+    D -- Yes --> E[Stabilize 1.2s]
+    E -- Motion detected --> C
+    E -- Stable --> F[Send image to /api/match]
+    F --> G{Candidates > 0.85?}
+    G -- None --> C
+    G -- 1 match --> H[Auto-confirm]
+    G -- 2+ matches --> I[Show choice UI]
+    I -- User picks card --> H
+    H --> J[POST /api/match/confirm]
+    J --> K[Show result + progress bar]
+    K -- Card removed --> C
+    K -- 2.5s hold --> L[Saved to collection]
+    L --> C
+```
+
+### System architecture
+
+```mermaid
+graph TB
+    subgraph Client
+        Browser[Browser / Camera]
+    end
+
+    subgraph FrankenPHP Container
+        Controller[Symfony Controllers]
+        Analyzer[CardAnalyzerService]
+        Matcher[MatchQueryHandler]
+        Loader[TcgCardWeissSchwarzLoader]
+    end
+
+    subgraph External APIs
+        VertexAI[Google Vertex AI<br/>gemini-2.5-flash-lite]
+        VoyageAI[Voyage AI<br/>voyage-multimodal-3.5]
+    end
+
+    subgraph Databases
+        Postgres[(PostgreSQL<br/>Cards, Users, Sets)]
+        MongoDB[(MongoDB<br/>Embeddings, Vector Search)]
+    end
+
+    Browser -->|POST /api/scan| Controller
+    Browser -->|POST /api/match| Controller
+    Browser -->|POST /api/match/confirm| Controller
+
+    Controller --> Analyzer
+    Controller --> Matcher
+
+    Analyzer -->|Image analysis| VertexAI
+    Matcher -->|Vectorize query| VoyageAI
+    Matcher -->|Vector search| MongoDB
+
+    Loader -->|Import cards| Postgres
+    Loader -->|Import documents| MongoDB
+    Loader -->|Generate embeddings| VoyageAI
+
+    Controller -->|Read/write cards| Postgres
+    Controller -->|Read matches| MongoDB
+
+    style VertexAI fill:#4285f4,color:#fff
+    style VoyageAI fill:#6c5ce7,color:#fff
+    style Postgres fill:#336791,color:#fff
+    style MongoDB fill:#4db33d,color:#fff
+```
+
+### Data flow: card import pipeline
+
+```mermaid
+flowchart LR
+    JSON[JSON files<br/>WeissSchwarz DB] --> Load[app:load-tcg-cards]
+    Load --> PG[(PostgreSQL<br/>Entity: TcgCard)]
+    Load --> MDB[(MongoDB<br/>Document: TcgCard)]
+    MDB --> Vec[ai:store:vectorize]
+    Vec --> VoyageAI[Voyage AI API]
+    VoyageAI --> MDB2[(MongoDB<br/>embeddingVector 1024d)]
+    MDB2 --> IDX[Vector Search Index<br/>dot-product]
+```
+
 ## Tech stack
 
 | Layer | Technology |
