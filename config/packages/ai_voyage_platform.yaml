@@ -2,3 +2,4 @@ ai:
     platform:
         voyage:
             api_key: '%env(VOYAGE_API_KEY)%'
+            http_client: ai.http_client.voyage

@@ -108,6 +108,8 @@ The Vertex AI and Voyage platforms are wired in `config/packages/ai_vertex_ai_pl
 - Use Sonnet (model: "sonnet") for sub-agents, Opus for planning
 - Docker is the only host dependency
 - All timestamps in UTC
+- Always check Context7 for existing Symfony components before writing custom implementations
+- Prefer Symfony interfaces over concrete classes to reduce coupling (e.g. `HttpClientInterface`, `PlatformInterface`)
 
 ## Key Technical Decisions
 

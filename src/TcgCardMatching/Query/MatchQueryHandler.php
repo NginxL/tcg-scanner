@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\TcgCardMatching\Query;
 
-use App\Shared\Resilience\CircuitBreaker;
-use App\Shared\Resilience\RetryableOperation;
 use App\Shared\TcgCard\Document\TcgCard;
 use App\TcgCardMatching\CardMatcherInterface;
 use App\TcgCardMatching\Document\MatchCandidate;
@@ -25,25 +23,18 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
         private VectorizerInterface $vectorizer,
         private DocumentManager $dm,
         private LoggerInterface $logger,
-        #[Autowire(service: 'circuit_breaker.voyage_ai')]
-        private CircuitBreaker $circuitBreaker,
-        private RetryableOperation $retry,
     ) {
     }
 
-    public function __invoke(MatchQuery $command): MatchQueryResult
+    public function __invoke(MatchQuery $query): MatchQueryResult
     {
-        $description = $command->prompt ?? '';
+        $description = $query->prompt ?? '';
 
-        $images = $command->images;
+        $images = $query->images;
         $image = array_pop($images);
 
         try {
-            $vectorized = $this->circuitBreaker->call(
-                fn (): mixed => $this->retry->execute(
-                    fn (): mixed => $this->vectorizer->vectorize(RequestedObject::new($description, $image))
-                )
-            );
+            $vectorized = $this->vectorizer->vectorize(RequestedObject::new($description, $image));
         } catch (\Throwable $e) {
             $this->logger->error('Failed to vectorize match query', [
                 'exception' => $e->getMessage(),

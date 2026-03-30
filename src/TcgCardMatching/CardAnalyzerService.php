@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\TcgCardMatching;
 
-use App\Shared\Resilience\CircuitBreaker;
-use App\Shared\Resilience\RetryableOperation;
 use App\Shared\TcgCard\Dto\CardRecognitionDto;
 use App\TcgCardMatching\Exception\CardAnalysisFailedException;
 use Psr\Log\LoggerInterface;
@@ -21,9 +19,6 @@ final readonly class CardAnalyzerService implements CardAnalyzerInterface
         #[Autowire(service: 'ai.platform.vertexai')]
         private PlatformInterface $platform,
         private LoggerInterface $logger,
-        #[Autowire(service: 'circuit_breaker.vertex_ai')]
-        private CircuitBreaker $circuitBreaker,
-        private RetryableOperation $retry,
     ) {
     }
 
@@ -76,16 +71,12 @@ final readonly class CardAnalyzerService implements CardAnalyzerInterface
         );
 
         try {
-            $result = $this->circuitBreaker->call(
-                fn (): mixed => $this->retry->execute(
-                    fn (): \Symfony\AI\Platform\Result\DeferredResult => $this->platform->invoke(
-                        'gemini-2.5-flash-lite',
-                        $messageBag,
-                        [
-                            'response_format' => CardRecognitionDto::class,
-                        ]
-                    )
-                )
+            $result = $this->platform->invoke(
+                'gemini-2.5-flash-lite',
+                $messageBag,
+                [
+                    'response_format' => CardRecognitionDto::class,
+                ]
             );
         } catch (\Throwable $e) {
             $this->logger->error('Vertex AI card analysis failed', [
