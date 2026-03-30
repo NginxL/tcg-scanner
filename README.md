@@ -2,6 +2,12 @@
 
 A Symfony 8 web application for scanning and managing TCG (Trading Card Game) card collections. Upload a photo of a card and the app uses AI to identify it and add it to your collection.
 
+## Screenshots
+
+| Login | Browse | Register |
+|:---:|:---:|:---:|
+| ![Login](docs/screenshots/login.png) | ![Browse](docs/screenshots/browse.png) | ![Register](docs/screenshots/register.png) |
+
 ## How it works
 
 Two AI-powered identification pipelines run in parallel:
