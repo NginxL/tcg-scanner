@@ -8,7 +8,7 @@ Two AI-powered identification pipelines run in parallel:
 
 **LLM analysis** (`POST /api/scan`): The image is sent to Google Vertex AI (Gemini 2.5 Flash Lite), which returns a structured JSON response containing the card name, set code, card number, rarity, language, and confidence scores. Cards with `confidence_card_number >= 0.9` are persisted to Postgres. Uploaded images are stored in `public/uploads/`.
 
-**Vector similarity search** (`POST /api/match`): The image is vectorized using Voyage AI (`voyage-multimodal-3.5`) and matched against pre-computed embeddings stored in MongoDB Atlas Vector Search (dot-product similarity, 1024 dimensions). If the top result scores above 0.85, the card is automatically added to the authenticated user's collection.
+**Vector similarity search** (`POST /api/match`): The image is vectorized using Voyage AI (`voyage-multimodal-3.5`) and matched against pre-computed embeddings stored in MongoDB Atlas Vector Search (dot-product similarity, 1024 dimensions). All candidates scoring above 0.85 are returned. When multiple candidates cluster, the user picks the correct card via a choice UI. A separate `POST /api/match/confirm` endpoint adds the chosen card to the user's collection.
 
 ## Tech stack
 
@@ -20,6 +20,7 @@ Two AI-powered identification pipelines run in parallel:
 | Document/Vector DB | MongoDB (Doctrine ODM + Atlas Vector Search) |
 | LLM platform | Google Vertex AI — `gemini-2.5-flash-lite` |
 | Embedding model | Voyage AI — `voyage-multimodal-3.5` |
+| AI integration | Symfony AI Bundle (`symfony/ai-bundle`) |
 | Frontend | Webpack Encore, Stimulus, Tailwind CSS |
 | Real-time | Mercure (built into FrankenPHP) |
 
@@ -102,7 +103,23 @@ make sh              # Shell into the PHP container
 make test            # Run PHPUnit
 make cc              # Clear Symfony cache
 make sf c="<cmd>"    # Run any bin/console command
+```
 
+### Code quality
+
+```bash
+make quality         # Run all checks (ECS + PHPStan + Rector dry-run)
+make phpstan         # PHPStan static analysis (level max, 10 extensions)
+make ecs             # ECS coding standard check (PSR-12 + strict)
+make ecs-fix         # ECS auto-fix
+make rector          # Rector dry-run (PHP 8.4 + Symfony 8)
+make rector-fix      # Rector auto-fix
+make infection       # Infection mutation testing (XDEBUG_MODE=coverage)
+```
+
+### Database backup/restore
+
+```bash
 make export-postgres  # Dump Postgres to backup/postgres_backup.sql
 make import-postgres  # Restore Postgres from that file
 make export-mongo     # Dump MongoDB to backup/mongo_backup/
@@ -111,37 +128,95 @@ make import-mongo     # Restore MongoDB from that directory
 
 ## Application routes
 
-| Route | Auth | Description |
-|---|---|---|
-| `/` | No | Home / landing |
-| `/scan` | No | Card scanner UI |
-| `/api/scan` | No | LLM-based scan endpoint (multipart `image`) |
-| `/api/match` | Yes | Vector-search match endpoint (multipart `image`) |
-| `/browse` | No | Browse games, sets, and cards |
-| `/collection` | Yes | User's personal card collection |
-| `/register` | No | Registration with email verification |
-| `/login` | No | Login |
+| Route | Method | Auth | Description |
+|---|---|---|---|
+| `/` | GET | No | Home / landing |
+| `/scan` | GET | No | Card scanner UI (manual LLM) |
+| `/api/scan` | POST | Yes | LLM-based scan endpoint (multipart `image`) |
+| `/api/match` | POST | Yes | Vector-search match endpoint (multipart `image`) |
+| `/api/match/confirm` | POST | Yes | Confirm and add a matched card to collection |
+| `/browse` | GET | No | Browse games, sets, and cards |
+| `/collection` | GET | Yes | User's personal card collection |
+| `/register` | GET/POST | No | Registration with email verification |
+| `/login` | GET/POST | No | Login |
 
-## Documentation
+**Rate limiting:** `/api/scan` (10 req/min), `/api/match` (20 req/min) per IP — sliding window.
 
-- [`docs/scanner.md`](docs/scanner.md) — in-depth technical documentation for both scanner pages, covering the XState state machine, background learning, motion detection, pinch-to-zoom, frame capture strategy, and the differences between the automatic vector scanner and the manual LLM scanner
+## Architecture
 
-## Project structure
+### Domain structure
 
 ```
 src/
-├── Controller/          # HTTP layer (scan, match, browse, collection, auth)
-├── TcgCardMatching/     # Card recognition domain
-│   ├── CardAnalyzerService.php   # Vertex AI image → CardRecognitionDto
-│   ├── Query/                    # MatchQuery + MatchQueryHandler (vector search)
-│   ├── Document/                 # MongoDB result documents
-│   └── ValueObject/              # RequestedObject (embeddable query)
+├── Controller/                  # HTTP layer — thin controllers delegating to services
+├── TcgCardMatching/             # Card recognition domain
+│   ├── CardAnalyzerInterface    # Port: LLM card analysis
+│   ├── CardAnalyzerService      # Adapter: Vertex AI implementation
+│   ├── CardMatcherInterface     # Port: vector-search matching
+│   ├── Query/                   # MatchQuery + MatchQueryHandler (CQRS query side)
+│   ├── Document/                # MongoDB result documents (MatchCandidate, MatchQueryResult)
+│   ├── Exception/               # Domain exceptions (CardAnalysisFailedException, etc.)
+│   └── ValueObject/             # RequestedObject (embeddable query)
 ├── Import/
-│   ├── TcgCard/                  # Weiss Schwarz JSON loader + console commands
-│   └── MarketPrice/              # Yuyutei price importer
-├── Shared/TcgCard/      # Entities, documents, repositories, DTOs shared across domains
-│   ├── Entity/          # Postgres: TcgCard, TcgSet, TcgGame
-│   ├── Document/        # MongoDB: TcgCard (with embeddingVector)
-│   └── Dto/             # CardRecognitionDto, CardInfoDto, MarketContextDto, MetadataDto
-└── User/                # User entity, registration, email verification
+│   ├── TcgCard/                 # Weiss Schwarz JSON loader + console commands
+│   │   └── Loader/
+│   │       └── CardLoaderInterface  # Strategy interface for card loaders
+│   ├── MarketPrice/             # YuyuTei price importer
+│   └── Exception/               # Import-specific exceptions
+├── Shared/TcgCard/              # Cross-domain shared kernel
+│   ├── Entity/                  # Postgres: TcgCard, TcgSet, TcgGame
+│   ├── Document/                # MongoDB: TcgCard (with embeddingVector)
+│   ├── Repository/              # TcgCardRepositoryInterface + implementations
+│   ├── Dto/                     # CardRecognitionDto, CardInfoDto, MarketContextDto, MetadataDto
+│   └── Factory/                 # TcgCardFactory
+└── User/                        # User entity, registration, email verification
 ```
+
+### Dual-database design
+
+Every card exists in two stores linked by `findId` (`cardNumber + ' ' + rarity`):
+
+- **PostgreSQL** — relational data: name, card number, rarity, set/game relations, source JSON, image URL
+- **MongoDB** — vector store: summary text, image URLs, 1024-dimensional embedding vector for Atlas Vector Search
+
+### AI integration
+
+The Symfony AI bundle (`symfony/ai-bundle`) provides the integration layer. Each AI platform uses a scoped HTTP client with automatic retry (3 retries, exponential backoff, 30s timeout):
+
+| Platform | Service | HTTP Client | Purpose |
+|---|---|---|---|
+| Vertex AI | `ai.platform.vertexai` | `ai.http_client.vertex_ai` | LLM card image analysis |
+| Voyage AI | `ai.platform.voyage` | `ai.http_client.voyage` | Multimodal embeddings for vector search |
+
+### Code quality tooling
+
+| Tool | Config | Level/Sets |
+|---|---|---|
+| PHPStan | `phpstan.neon` | Level max, 10 extensions, no baseline |
+| ECS | `ecs.php` | PSR-12 + common + strict + cleanCode |
+| Rector | `rector.php` | PHP 8.4 + Symfony 8 + Doctrine + PHPUnit |
+| Infection | `infection.json5` | Path coverage, MSI >= 80% |
+
+PHPStan extensions: `strict-rules`, `deprecation-rules`, `doctrine`, `phpunit`, `symfony`, `shipmonk/phpstan-rules`, `voku/phpstan-rules`, `tomasvotruba/cognitive-complexity`, `tomasvotruba/type-coverage`, `phpat/phpat`.
+
+## Testing
+
+```bash
+make test                                    # All tests (excluding E2E)
+make test c="--testsuite=E2E"                # E2E browser tests (requires Selenium)
+make test c="tests/path/to/FooTest.php"      # Single test file
+```
+
+E2E tests require the PHP container running with `APP_ENV=test` so the browser and the test kernel share the same database. CI handles this automatically. For local E2E:
+
+```bash
+APP_ENV=test docker compose up -d php
+make test c="--testsuite=E2E"
+docker compose up -d php   # switch back to dev
+```
+
+## Documentation
+
+- [`docs/scanner.md`](docs/scanner.md) — XState state machine, background learning, motion detection, pinch-to-zoom, frame capture, and differences between the vector and LLM scanners
+- [`docs/camera.md`](docs/camera.md) — Camera calibration parameters (BG_LEARN_DURATION, BG_LEARN_ALPHA)
+- [`CLAUDE.md`](CLAUDE.md) — Instructions for Claude Code AI assistant
