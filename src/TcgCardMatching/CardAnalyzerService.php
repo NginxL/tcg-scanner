@@ -4,80 +4,34 @@ declare(strict_types=1);
 
 namespace App\TcgCardMatching;
 
+use App\Shared\Resilience\CircuitBreaker;
+use App\Shared\Resilience\RetryableOperation;
 use App\Shared\TcgCard\Dto\CardRecognitionDto;
+use App\TcgCardMatching\Exception\CardAnalysisFailedException;
+use Psr\Log\LoggerInterface;
 use Symfony\AI\Platform\Message\Content\Image;
 use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\Message\MessageBag;
-use Psr\Log\LoggerInterface;
 use Symfony\AI\Platform\PlatformInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-final class CardAnalyzerService
+final readonly class CardAnalyzerService implements CardAnalyzerInterface
 {
     public function __construct(
         #[Autowire(service: 'ai.platform.vertexai')]
-        private readonly PlatformInterface $platform,
-        private readonly LoggerInterface $logger,
-    ) {}
+        private PlatformInterface $platform,
+        private LoggerInterface $logger,
+        #[Autowire(service: 'circuit_breaker.vertex_ai')]
+        private CircuitBreaker $circuitBreaker,
+        private RetryableOperation $retry,
+    ) {
+    }
+
     public function analyzeImage(Image $image): CardRecognitionDto
     {
-        // Scale image down to 600 px width, retain aspect ratio
-        //$imageResource = \imagecreatefromstring(file_get_contents($image->asPath()));
-        //if ($imageResource === false) {
-        //    throw new \RuntimeException('Failed to create image resource');
-        //}
-        //
-        //$originalWidth = \imagesx($imageResource);
-        //$originalHeight = \imagesy($imageResource);
-        //
-        //if ($originalWidth > 1200) {
-        //    $newWidth = 1200;
-        //    $newHeight = (int)($originalHeight * ($newWidth / $originalWidth));
-        //
-        //    $scaledImage = \imagecreatetruecolor($newWidth, $newHeight);
-        //    \imagesetinterpolation($scaledImage, IMG_SINC);
-        //    \imagecopyresampled($scaledImage, $imageResource, 0, 0, 0, 0, $newWidth, $newHeight, $originalWidth, $originalHeight);
-        //
-        //    //\imagefilter($scaledImage, IMG_FILTER_GRAYSCALE);
-        //    //\imagefilter($scaledImage, IMG_FILTER_CONTRAST, -25);
-        //    //\imagefilter($scaledImage, IMG_FILTER_BRIGHTNESS, 15);
-        //    //\imagefilter($scaledImage, IMG_FILTER_SMOOTH, -50);
-        //
-        //    ob_start();
-        //    \imagejpeg($scaledImage, null, 100);
-        //    $scaledImageData = ob_get_clean();
-        //
-        //    \imagedestroy($imageResource);
-        //    \imagedestroy($scaledImage);
-        //
-        //    $tempFile = tempnam(sys_get_temp_dir(), 'scaled_image_').'.jpg';
-        //    file_put_contents($tempFile, $scaledImageData);
-        //    $image = Image::fromFile($tempFile);
-        //} else {
-        //    $enhancedImage = \imagecreatetruecolor($originalWidth, $originalHeight);
-        //    \imagesetinterpolation($enhancedImage, IMG_SINC);
-        //    \imagecopy($enhancedImage, $imageResource, 0, 0, 0, 0, $originalWidth, $originalHeight);
-        //
-        //    //\imagefilter($enhancedImage, IMG_FILTER_GRAYSCALE);
-        //    //\imagefilter($enhancedImage, IMG_FILTER_CONTRAST, -25);
-        //    //\imagefilter($enhancedImage, IMG_FILTER_BRIGHTNESS, 15);
-        //    //\imagefilter($enhancedImage, IMG_FILTER_SMOOTH, -50);
-        //
-        //    ob_start();
-        //    \imagejpeg($enhancedImage, null, 100);
-        //    $enhancedImageData = ob_get_clean();
-        //
-        //    \imagedestroy($imageResource);
-        //    \imagedestroy($enhancedImage);
-        //
-        //    $tempFile = tempnam(sys_get_temp_dir(), 'enhanced_image_').'.jpg';
-        //    file_put_contents($tempFile, $enhancedImageData);
-        //    $image = Image::fromFile($tempFile);
-        //}
-
-
         $messageBag = new MessageBag(
-            Message::forSystem(<<<PROMPT
+            Message::forSystem(
+                <<<PROMPT
                 Du bist ein spezialisierter TCG-Identifikations-Service. Deine Aufgabe ist es, TCG-Karten (Pokémon, Magic, Yu-Gi-Oh, Schwarz Weiss, etc.) aus Bildern zu identifizieren.
 
                 WICHTIG - VORPRÜFUNG:
@@ -122,24 +76,28 @@ final class CardAnalyzerService
         );
 
         try {
-            $result = $this->platform->invoke(
-                'gemini-2.5-flash-lite',
-                $messageBag,
-                [
-                    //'temperature' => 0.2,
-                    //'max_output_tokens' => 2000,
-                    'response_format' => CardRecognitionDto::class,
-                ]
+            $result = $this->circuitBreaker->call(
+                fn (): mixed => $this->retry->execute(
+                    fn (): \Symfony\AI\Platform\Result\DeferredResult => $this->platform->invoke(
+                        'gemini-2.5-flash-lite',
+                        $messageBag,
+                        [
+                            'response_format' => CardRecognitionDto::class,
+                        ]
+                    )
+                )
             );
         } catch (\Throwable $e) {
-            $this->logger->error('Vertex AI card analysis failed', ['exception' => $e->getMessage()]);
-            throw new \RuntimeException('Card analysis failed: ' . $e->getMessage(), 0, $e);
+            $this->logger->error('Vertex AI card analysis failed', [
+                'exception' => $e->getMessage(),
+            ]);
+            throw CardAnalysisFailedException::fromPrevious('Card analysis failed: ' . $e->getMessage(), $e);
         }
 
         $cardRecognitionDto = $result->asObject();
 
-        if (!$cardRecognitionDto instanceof CardRecognitionDto) {
-            throw new \RuntimeException('Unexpected result type: ' . \get_class($result->getResult()));
+        if (! $cardRecognitionDto instanceof CardRecognitionDto) {
+            throw new CardAnalysisFailedException('Unexpected result type: ' . $result->getResult()::class);
         }
 
         return $cardRecognitionDto;

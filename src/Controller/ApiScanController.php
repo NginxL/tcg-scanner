@@ -1,42 +1,60 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controller;
 
 use App\Shared\TcgCard\Factory\TcgCardFactory;
-use App\Shared\TcgCard\Repository\TcgCardRepository;
-use App\TcgCardMatching\CardAnalyzerService;
+use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
+use App\TcgCardMatching\CardAnalyzerInterface;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\AI\Platform\Message\Content\Image;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 final class ApiScanController extends AbstractController
 {
     public function __construct(
-        private readonly CardAnalyzerService $cardAnalyzerService,
+        private readonly CardAnalyzerInterface $cardAnalyzerService,
         private readonly TcgCardFactory $tcgCardFactory,
-        private readonly TcgCardRepository $tcgCardRepository
-    ) {}
-    #[Route('/api/scan', name: 'app_api_scan')]
+        private readonly TcgCardRepositoryInterface $tcgCardRepository,
+        private readonly EntityManagerInterface $entityManager,
+        #[Autowire(service: 'limiter.api_scan')]
+        private readonly RateLimiterFactory $apiScanLimiter,
+    ) {
+    }
+
+    #[Route('/api/scan', name: 'app_api_scan', methods: ['POST'])]
+    #[IsGranted('ROLE_USER')]
     public function index(Request $request): JsonResponse
     {
+        $limiter = $this->apiScanLimiter->create($request->getClientIp() ?? 'anonymous');
+        if ($limiter->consume()->isAccepted() === false) {
+            return $this->json([
+                'error' => 'Rate limit exceeded',
+            ], Response::HTTP_TOO_MANY_REQUESTS);
+        }
+
         $image = $request->files->get('image');
 
-        if (!$image instanceof UploadedFile) {
+        if (! $image instanceof UploadedFile) {
             return $this->json([], Response::HTTP_BAD_REQUEST);
         }
 
-        try {
-            $extension = $image->getClientOriginalExtension();
-            $movedImage = $image->move(__DIR__ . '/../../public/uploads', str_replace('.'.$extension, '', $image->getClientOriginalName()).'_'.(new \DateTimeImmutable())->getTimestamp().'.'.$extension);
+        $extension = $image->getClientOriginalExtension();
+        $movedImage = $image->move(__DIR__ . '/../../public/uploads', str_replace('.' . $extension, '', $image->getClientOriginalName()) . '_' . (new \DateTimeImmutable())->getTimestamp() . '.' . $extension);
 
+        try {
             $cardRecognitionDto = $this->cardAnalyzerService->analyzeImage(Image::fromFile($movedImage->getPathname()));
-            //$cardRecognitionDto = $this->cardAnalyzerService->analyzeImage(Image::fromFile(__DIR__.'/../../public/uploads/Medien (2).jpg'));
 
             if ($cardRecognitionDto->metadata->confidenceCardNumber < 0.9) {
                 unlink($movedImage->getPathname());
@@ -44,6 +62,7 @@ final class ApiScanController extends AbstractController
             }
 
             $this->tcgCardRepository->create($this->tcgCardFactory->createTcgCardFromCardRecognitionDto($cardRecognitionDto));
+            $this->entityManager->flush();
 
             return $this->json($movedImage->getFilename());
         } catch (UniqueConstraintViolationException) {

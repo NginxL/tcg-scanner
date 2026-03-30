@@ -64,7 +64,8 @@
             "php-http/discovery": true,
             "symfony/flex": true,
             "symfony/runtime": true,
-            "phpstan/extension-installer": true
+            "phpstan/extension-installer": true,
+            "infection/extension-installer": true
         },
         "bump-after-update": true,
         "sort-packages": true
@@ -113,17 +114,29 @@
     },
     "require-dev": {
         "dg/bypass-finals": "^1.9",
+        "infection/infection": "^0.32",
+        "phpat/phpat": "^0.12",
         "phpstan/extension-installer": ">=1.4.3",
         "phpstan/phpstan": "^2.1.40",
+        "phpstan/phpstan-deprecation-rules": "*",
+        "phpstan/phpstan-doctrine": "*",
+        "phpstan/phpstan-phpunit": "*",
+        "phpstan/phpstan-strict-rules": "*",
         "phpstan/phpstan-symfony": "^2.0.15",
         "phpunit/phpunit": "^12.5.14|^13.0.5",
         "rector/jack": "^0.5.1",
+        "rector/rector": "*",
+        "shipmonk/phpstan-rules": "*",
         "symfony/browser-kit": "8.0.*",
         "symfony/css-selector": "8.0.*",
         "symfony/debug-bundle": "8.0.*",
         "symfony/maker-bundle": "^1.66",
         "symfony/panther": "^2.4",
         "symfony/stopwatch": "8.0.*",
-        "symfony/web-profiler-bundle": "8.0.*"
+        "symfony/web-profiler-bundle": "8.0.*",
+        "symplify/easy-coding-standard": "*",
+        "tomasvotruba/cognitive-complexity": "^1.0",
+        "tomasvotruba/type-coverage": "^2.1",
+        "voku/phpstan-rules": "^3.6"
     }
 }

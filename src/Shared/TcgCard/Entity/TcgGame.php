@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Shared\TcgCard\Entity;
 
 use App\Shared\TcgCard\Repository\TcgGameRepository;
@@ -8,7 +10,7 @@ use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: TcgGameRepository::class)]
-#[ORM\UniqueConstraint(name: "unique_game", columns: ["name", "language"])]
+#[ORM\UniqueConstraint(name: 'unique_game', columns: ['name', 'language'])]
 class TcgGame
 {
     #[ORM\Id]
@@ -17,10 +19,10 @@ class TcgGame
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    private ?string $name = null;
+    private string $name = '';
 
     #[ORM\Column(length: 6)]
-    private ?string $language = null;
+    private string $language = '';
 
     /**
      * @var Collection<int, TcgSet>
@@ -29,7 +31,7 @@ class TcgGame
     private Collection $sets;
 
     #[ORM\Column(length: 255)]
-    private ?string $logo = null;
+    private string $logo = '';
 
     public function __construct()
     {
@@ -41,7 +43,7 @@ class TcgGame
         return $this->id;
     }
 
-    public function getName(): ?string
+    public function getName(): string
     {
         return $this->name;
     }
@@ -53,7 +55,7 @@ class TcgGame
         return $this;
     }
 
-    public function getLanguage(): ?string
+    public function getLanguage(): string
     {
         return $this->language;
     }
@@ -75,7 +77,7 @@ class TcgGame
 
     public function addSet(TcgSet $set): static
     {
-        if (!$this->sets->contains($set)) {
+        if (! $this->sets->contains($set)) {
             $this->sets->add($set);
             $set->setTcgGame($this);
         }
@@ -85,17 +87,12 @@ class TcgGame
 
     public function removeSet(TcgSet $set): static
     {
-        if ($this->sets->removeElement($set)) {
-            // set the owning side to null (unless already changed)
-            if ($set->getTcgGame() === $this) {
-                $set->setTcgGame(null);
-            }
-        }
+        $this->sets->removeElement($set);
 
         return $this;
     }
 
-    public function getLogo(): ?string
+    public function getLogo(): string
     {
         return $this->logo;
     }

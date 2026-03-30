@@ -1,10 +1,63 @@
-includes:
-    - phpstan-baseline.neon
-
 parameters:
-    level: 5
+    level: max
     paths:
         - src
         - tests
     excludePaths:
         - src/Kernel.php
+    symfony:
+        containerXmlPath: var/cache/dev/App_KernelDevDebugContainer.xml
+    doctrine:
+        objectManagerLoader: tests/object-manager.php
+    ignoreErrors: []
+
+    # ── Bleeding Edge ──────────────────────────────────────────────
+    treatPhpDocTypesAsCertain: false
+    checkUninitializedProperties: true
+    checkBenevolentUnionTypes: true
+    checkImplicitMixed: true
+    checkTooWideReturnTypesInProtectedAndPublicMethods: true
+    reportPossiblyNonexistentGeneralArrayOffset: true
+    reportPossiblyNonexistentConstantArrayOffset: true
+    reportAnyTypeWideningInVarTag: true
+
+    # ── Cognitive Complexity (tomasvotruba/cognitive-complexity) ───
+    cognitive_complexity:
+        function: 8
+        class: 50
+
+    # ── Type Coverage (tomasvotruba/type-coverage) ─────────────────
+    type_coverage:
+        return: 100
+        param: 100
+        property: 100
+        constant: 100
+        declare: 100
+
+    # ── ShipMonk Rules (shipmonk/phpstan-rules) ────────────────────
+    shipmonkRules:
+        classSuffixNaming:
+            superclassToSuffixMapping!:
+                \Exception: Exception
+                \PHPUnit\Framework\TestCase: Test
+                \Symfony\Component\Console\Command\Command: Command
+
+        enforceReadonlyPublicProperty:
+            enabled: true
+
+        forbidMatchDefaultArmForEnums:
+            enabled: true
+
+        forbidUselessNullableReturn:
+            enabled: true
+
+        forbidUnusedException:
+            enabled: true
+
+        forbidCustomFunctions:
+            list:
+                'var_dump': 'Remove debug code'
+                'dump': 'Remove debug code'
+                'dd': 'Remove debug code'
+                'print_r': 'Remove debug code'
+                'DateTime::__construct': 'Use DateTimeImmutable instead'

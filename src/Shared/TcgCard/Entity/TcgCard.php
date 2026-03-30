@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Shared\TcgCard\Entity;
 
 use App\Shared\TcgCard\Repository\TcgCardRepository;
@@ -7,7 +9,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: TcgCardRepository::class)]
-#[ORM\UniqueConstraint(name: "unique_card", columns: ["card_number", "rarity"])]
+#[ORM\UniqueConstraint(name: 'unique_card', columns: ['card_number', 'rarity'])]
 class TcgCard
 {
     #[ORM\Id]
@@ -16,16 +18,16 @@ class TcgCard
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    private ?string $findId = null; // relates to mongodb vector database
+    private string $findId = ''; // relates to mongodb vector database
 
     #[ORM\Column(length: 255)]
-    private ?string $name = null;
+    private string $name = '';
 
     #[ORM\Column(length: 255)]
-    private ?string $cardNumber = null;
+    private string $cardNumber = '';
 
     #[ORM\Column(length: 255)]
-    private ?string $rarity = null;
+    private string $rarity = '';
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?float $confidenceOverall = null;
@@ -33,14 +35,20 @@ class TcgCard
     #[ORM\Column(length: 255, nullable: true)]
     private ?float $confidenceCardNumber = null;
 
+    /**
+     * @var list<string>
+     */
     #[ORM\Column(type: Types::JSON)]
     private array $potentialErrors = [];
 
+    /**
+     * @var array<string, mixed>
+     */
     #[ORM\Column(type: Types::JSON)]
     private array $llmData = [];
 
     #[ORM\Column(length: 255)]
-    private ?string $image = null;
+    private string $image = '';
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $setCode = null;
@@ -48,6 +56,9 @@ class TcgCard
     #[ORM\Column(length: 10, nullable: true)]
     private ?string $language = null;
 
+    /**
+     * @var array<string, mixed>
+     */
     #[ORM\Column(type: Types::JSON)]
     private array $sourceData = [];
 
@@ -116,11 +127,17 @@ class TcgCard
         return $this;
     }
 
+    /**
+     * @return list<string>
+     */
     public function getPotentialErrors(): array
     {
         return $this->potentialErrors;
     }
 
+    /**
+     * @param list<string> $potentialErrors
+     */
     public function setPotentialErrors(array $potentialErrors): static
     {
         $this->potentialErrors = $potentialErrors;
@@ -128,12 +145,18 @@ class TcgCard
         return $this;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function getLlmData(): array
     {
         return $this->llmData;
     }
 
-    public function setLlmData(array $llmData): TcgCard
+    /**
+     * @param array<string, mixed> $llmData
+     */
+    public function setLlmData(array $llmData): self
     {
         $this->llmData = $llmData;
 
@@ -142,16 +165,16 @@ class TcgCard
 
     public function getFindId(): ?string
     {
-        if ($this->findId === null) {
+        if ($this->findId === '') {
             $this->findId = $this->cardNumber . ' ' . $this->rarity;
         }
 
         return $this->findId;
     }
 
-    public function setFindId(?string $findId): TcgCard
+    public function setFindId(?string $findId): self
     {
-        $this->findId = $findId;
+        $this->findId = $findId ?? '';
 
         return $this;
     }
@@ -192,12 +215,18 @@ class TcgCard
         return $this;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function getSourceData(): array
     {
         return $this->sourceData;
     }
 
-    public function setSourceData(array $sourceData): TcgCard
+    /**
+     * @param array<string, mixed> $sourceData
+     */
+    public function setSourceData(array $sourceData): self
     {
         $this->sourceData = $sourceData;
 

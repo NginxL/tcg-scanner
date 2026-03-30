@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Shared\TcgCard\Repository;
 
 use App\Shared\TcgCard\Entity\TcgGame;
@@ -17,33 +19,12 @@ class TcgSetRepository extends ServiceEntityRepository
         parent::__construct($registry, TcgSet::class);
     }
 
-    //    /**
-    //     * @return TcgSet[] Returns an array of TcgSet objects
-    //     */
-    //    public function findByExampleField($value): array
-    //    {
-    //        return $this->createQueryBuilder('t')
-    //            ->andWhere('t.exampleField = :val')
-    //            ->setParameter('val', $value)
-    //            ->orderBy('t.id', 'ASC')
-    //            ->setMaxResults(10)
-    //            ->getQuery()
-    //            ->getResult()
-    //        ;
-    //    }
-
-    //    public function findOneBySomeField($value): ?TcgSet
-    //    {
-    //        return $this->createQueryBuilder('t')
-    //            ->andWhere('t.exampleField = :val')
-    //            ->setParameter('val', $value)
-    //            ->getQuery()
-    //            ->getOneOrNullResult()
-    //        ;
-    //    }
     public function createOrGet(TcgGame $tcgGame, string $name, string $code): TcgSet
     {
-        $set = $this->findOneBy(['name' => $name, 'code' => $code]);
+        $set = $this->findOneBy([
+            'name' => $name,
+            'code' => $code,
+        ]);
 
         if ($set instanceof TcgSet) {
             return $set;
@@ -56,7 +37,6 @@ class TcgSetRepository extends ServiceEntityRepository
         ;
 
         $this->getEntityManager()->persist($set);
-        $this->getEntityManager()->flush();
 
         return $set;
     }

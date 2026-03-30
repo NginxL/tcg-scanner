@@ -18,7 +18,7 @@ SYMFONY  = $(PHP) bin/console
 
 # Misc
 .DEFAULT_GOAL = help
-.PHONY        : help build up start down logs sh composer vendor sf cc test
+.PHONY        : help build up start down logs sh composer vendor sf cc test phpstan ecs ecs-fix rector rector-fix infection quality
 
 ## —— 🎵 🐳 The Symfony Docker Makefile 🐳 🎵 ——————————————————————————————————
 help: ## Outputs this help screen
@@ -49,6 +49,27 @@ test: ## Start tests with phpunit, pass the parameter "c=" to add options to php
 	@$(eval c ?=)
 	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/phpunit $(c)
 
+
+## —— Code Quality 🔍 —————————————————————————————————————————————————————————
+phpstan: ## Run PHPStan static analysis
+	@$(DOCKER_COMP) exec php php -d memory_limit=512M vendor/bin/phpstan analyse --no-progress
+
+ecs: ## Run ECS coding standard check
+	@$(DOCKER_COMP) exec php vendor/bin/ecs check
+
+ecs-fix: ## Run ECS coding standard fix
+	@$(DOCKER_COMP) exec php vendor/bin/ecs check --fix
+
+rector: ## Run Rector dry-run
+	@$(DOCKER_COMP) exec php vendor/bin/rector --dry-run
+
+rector-fix: ## Run Rector auto-fix
+	@$(DOCKER_COMP) exec php vendor/bin/rector
+
+infection: ## Run Infection mutation testing (requires Xdebug coverage)
+	@$(DOCKER_COMP) exec -e XDEBUG_MODE=coverage php vendor/bin/infection --show-mutations --threads=4
+
+quality: ecs phpstan rector ## Run all code quality checks (ECS + PHPStan + Rector dry-run)
 
 ## —— Composer 🧙 ——————————————————————————————————————————————————————————————
 composer: ## Run composer, pass the parameter "c=" to run a given command, example: make composer c='req symfony/orm-pack'

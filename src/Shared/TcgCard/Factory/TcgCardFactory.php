@@ -14,6 +14,10 @@ final class TcgCardFactory
         $cardNumber = $cardRecognitionDto->cardInfo->cardNumber;
         $rarity = $cardRecognitionDto->cardInfo->rarity;
 
+        $encoded = json_encode($cardRecognitionDto);
+        /** @var array<string, mixed> $llmData */
+        $llmData = \is_string($encoded) ? (json_decode($encoded, true) ?? []) : [];
+
         return (new TcgCard())
             ->setCardNumber($cardNumber)
             ->setRarity($rarity)
@@ -21,10 +25,10 @@ final class TcgCardFactory
             ->setSetCode($cardRecognitionDto->cardInfo->setCode)
             ->setName($cardRecognitionDto->cardInfo->name)
             ->setLanguage($cardRecognitionDto->cardInfo->language)
-            ->setPotentialErrors($cardRecognitionDto->metadata->potentialErrors)
+            ->setPotentialErrors(array_values($cardRecognitionDto->metadata->potentialErrors))
             ->setConfidenceCardNumber($cardRecognitionDto->metadata->confidenceCardNumber)
             ->setConfidenceOverall($cardRecognitionDto->metadata->confidenceOverall)
-            ->setLlmData(json_decode(json_encode($cardRecognitionDto), true))
+            ->setLlmData($llmData)
         ;
     }
 }

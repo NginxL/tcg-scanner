@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\TcgCardMatching\ValueObject;
 
 use Symfony\AI\Platform\Message\Content\Collection;
@@ -9,20 +11,24 @@ use Symfony\AI\Store\Document\EmbeddableDocumentInterface;
 use Symfony\AI\Store\Document\Metadata;
 use Symfony\Component\Uid\UuidV7;
 
-final class RequestedObject implements EmbeddableDocumentInterface
+final readonly class RequestedObject implements EmbeddableDocumentInterface
 {
     /**
-     * @var array Image[]
+     * @var list<Image>
      */
-    private readonly array $images;
-    public function __construct(private readonly UuidV7 $uuid, private readonly Text $description, Image ...$images)
-    {
-        $this->images = $images;
+    private array $images;
+
+    public function __construct(
+        private UuidV7 $uuid,
+        private Text $description,
+        Image ...$images
+    ) {
+        $this->images = array_values($images);
     }
 
     public static function new(string $description, ?Image $image): self
     {
-        $images = $image ? [$image] : [];
+        $images = $image instanceof \Symfony\AI\Platform\Message\Content\Image ? [$image] : [];
         return new self(
             UuidV7::v7(),
             new Text($description),

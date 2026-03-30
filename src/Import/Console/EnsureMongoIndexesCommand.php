@@ -16,8 +16,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 final class EnsureMongoIndexesCommand extends Command
 {
-    public function __construct(private readonly DocumentManager $dm)
-    {
+    public function __construct(
+        private readonly DocumentManager $dm
+    ) {
         parent::__construct();
     }
 
