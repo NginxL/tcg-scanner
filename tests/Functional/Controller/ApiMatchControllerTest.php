@@ -7,8 +7,11 @@ namespace App\Tests\Functional\Controller;
 use App\Controller\ApiMatchController;
 use App\Shared\TcgCard\Document\TcgCard as TcgCardDocument;
 use App\Shared\TcgCard\Entity\TcgCard as TcgCardEntity;
+use App\Shared\TcgCard\ValueObject\CardNumber;
+use App\Shared\TcgCard\ValueObject\Rarity;
 use App\Tests\Stub\FixedVectorizer;
 use App\User\Entity\User;
+use App\User\ValueObject\Email;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -53,16 +56,15 @@ final class ApiMatchControllerTest extends WebTestCase
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
         assert($hasher instanceof UserPasswordHasherInterface);
         $user = new User();
-        $user->setEmail(self::TEST_EMAIL);
+        $user->setEmail(new Email(self::TEST_EMAIL));
         $user->setPassword($hasher->hashPassword($user, 'test-pass'));
         $user->setIsVerified(true);
         $em->persist($user);
 
         $card = (new TcgCardEntity())
             ->setName('Test Pikachu')
-            ->setCardNumber('TEST-001')
-            ->setRarity('RR')
-            ->setFindId(self::FIND_ID)
+            ->setCardNumber(new CardNumber('TEST-001'))
+            ->setRarity(new Rarity('RR'))
             ->setImage('https://example.com/card.jpg');
         $em->persist($card);
         $em->flush();

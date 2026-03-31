@@ -39,6 +39,8 @@ class RegistrationFormType extends AbstractType
                 ],
             ])
         ;
+
+        $builder->get('email')->addModelTransformer(new EmailToStringTransformer());
     }
 
     public function configureOptions(OptionsResolver $resolver): void

@@ -89,7 +89,16 @@ class TcgSet
 
     public function hasCardWithFindId(TcgCard $card): bool
     {
-        return $this->cards->exists(fn (int $key, TcgCard $existingCard): bool => $existingCard->getFindId() === $card->getFindId());
+        $cardFindId = $card->getFindId();
+        if ($cardFindId === null) {
+            return false;
+        }
+
+        return $this->cards->exists(static function (int $key, TcgCard $existingCard) use ($cardFindId): bool {
+            $existingFindId = $existingCard->getFindId();
+
+            return $existingFindId !== null && $cardFindId->equals($existingFindId);
+        });
     }
 
     public function removeCard(TcgCard $card): static

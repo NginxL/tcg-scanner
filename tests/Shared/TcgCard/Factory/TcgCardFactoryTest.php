@@ -10,6 +10,9 @@ use App\Shared\TcgCard\Dto\MarketContextDto;
 use App\Shared\TcgCard\Dto\MetadataDto;
 use App\Shared\TcgCard\Entity\TcgCard;
 use App\Shared\TcgCard\Factory\TcgCardFactory;
+use App\Shared\TcgCard\ValueObject\CardNumber;
+use App\Shared\TcgCard\ValueObject\FindId;
+use App\Shared\TcgCard\ValueObject\Rarity;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -20,6 +23,9 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(CardInfoDto::class)]
 #[UsesClass(MarketContextDto::class)]
 #[UsesClass(MetadataDto::class)]
+#[UsesClass(CardNumber::class)]
+#[UsesClass(Rarity::class)]
+#[UsesClass(FindId::class)]
 final class TcgCardFactoryTest extends TestCase
 {
     private TcgCardFactory $factory;
@@ -49,14 +55,15 @@ final class TcgCardFactoryTest extends TestCase
 
         $card = $this->factory->createTcgCardFromCardRecognitionDto($dto);
 
-        self::assertSame('SFN/S108-E001', $card->getCardNumber());
-        self::assertSame('RR', $card->getRarity());
+        self::assertSame('SFN/S108-E001', $card->getCardNumber()?->value());
+        self::assertSame('RR', $card->getRarity()?->value());
         self::assertSame('Pikachu', $card->getName());
         self::assertSame('SFN', $card->getSetCode());
         self::assertSame('ja', $card->getLanguage());
         self::assertSame(0.95, $card->getConfidenceOverall());
         self::assertSame(0.92, $card->getConfidenceCardNumber());
         self::assertSame([], $card->getPotentialErrors());
+        self::assertSame('SFN/S108-E001 RR', $card->getFindId()?->value());
     }
 
     public function testCreateWithPotentialErrors(): void

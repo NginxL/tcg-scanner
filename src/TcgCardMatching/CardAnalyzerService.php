@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\TcgCardMatching;
 
 use App\Shared\TcgCard\Dto\CardRecognitionDto;
-use App\TcgCardMatching\Exception\CardAnalysisFailedException;
+use App\TcgCardMatching\Dto\AnalysisResult;
 use Psr\Log\LoggerInterface;
 use Symfony\AI\Platform\Message\Content\Image;
 use Symfony\AI\Platform\Message\Message;
@@ -22,7 +22,7 @@ final readonly class CardAnalyzerService implements CardAnalyzerInterface
     ) {
     }
 
-    public function analyzeImage(Image $image): CardRecognitionDto
+    public function analyzeImage(Image $image): AnalysisResult
     {
         $messageBag = new MessageBag(
             Message::forSystem(
@@ -82,15 +82,16 @@ final readonly class CardAnalyzerService implements CardAnalyzerInterface
             $this->logger->error('Vertex AI card analysis failed', [
                 'exception' => $e->getMessage(),
             ]);
-            throw CardAnalysisFailedException::fromPrevious('Card analysis failed: ' . $e->getMessage(), $e);
+
+            return AnalysisResult::degraded('Vertex AI unavailable: ' . $e->getMessage());
         }
 
         $cardRecognitionDto = $result->asObject();
 
         if (! $cardRecognitionDto instanceof CardRecognitionDto) {
-            throw new CardAnalysisFailedException('Unexpected result type: ' . $result->getResult()::class);
+            return AnalysisResult::degraded('Unexpected result type: ' . $result->getResult()::class);
         }
 
-        return $cardRecognitionDto;
+        return AnalysisResult::success($cardRecognitionDto);
     }
 }

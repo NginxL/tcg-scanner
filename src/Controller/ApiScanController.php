@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Shared\TcgCard\Factory\TcgCardFactory;
-use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
-use App\TcgCardMatching\CardAnalyzerInterface;
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
-use Doctrine\ORM\EntityManagerInterface;
-use Symfony\AI\Platform\Message\Content\Image;
+use App\TcgCardMatching\Exception\DegradedServiceException;
+use App\TcgCardMatching\Exception\LowConfidenceException;
+use App\TcgCardMatching\UseCase\ScanCardUseCase;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
@@ -24,10 +21,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class ApiScanController extends AbstractController
 {
     public function __construct(
-        private readonly CardAnalyzerInterface $cardAnalyzerService,
-        private readonly TcgCardFactory $tcgCardFactory,
-        private readonly TcgCardRepositoryInterface $tcgCardRepository,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly ScanCardUseCase $scanCardUseCase,
         #[Autowire(service: 'limiter.api_scan')]
         private readonly RateLimiterFactory $apiScanLimiter,
     ) {
@@ -50,23 +44,19 @@ final class ApiScanController extends AbstractController
             return $this->json([], Response::HTTP_BAD_REQUEST);
         }
 
-        $extension = $image->getClientOriginalExtension();
-        $movedImage = $image->move(__DIR__ . '/../../public/uploads', str_replace('.' . $extension, '', $image->getClientOriginalName()) . '_' . (new \DateTimeImmutable())->getTimestamp() . '.' . $extension);
-
         try {
-            $cardRecognitionDto = $this->cardAnalyzerService->analyzeImage(Image::fromFile($movedImage->getPathname()));
+            $scanResult = ($this->scanCardUseCase)($image);
 
-            if ($cardRecognitionDto->metadata->confidenceCardNumber < 0.9) {
-                unlink($movedImage->getPathname());
-                return $this->json([], Response::HTTP_BAD_REQUEST);
-            }
-
-            $this->tcgCardRepository->create($this->tcgCardFactory->createTcgCardFromCardRecognitionDto($cardRecognitionDto));
-            $this->entityManager->flush();
-
-            return $this->json($movedImage->getFilename());
-        } catch (UniqueConstraintViolationException) {
-            return $this->json($movedImage->getFilename());
+            return $this->json($scanResult->filename);
+        } catch (DegradedServiceException $e) {
+            return $this->json([
+                'error' => 'AI service temporarily unavailable',
+                'reason' => $e->getMessage(),
+            ], Response::HTTP_SERVICE_UNAVAILABLE, [
+                'Retry-After' => '30',
+            ]);
+        } catch (LowConfidenceException) {
+            return $this->json([], Response::HTTP_BAD_REQUEST);
         } catch (FileException $e) {
             return $this->json($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
         }

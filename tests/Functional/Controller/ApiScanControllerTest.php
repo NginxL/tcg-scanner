@@ -10,8 +10,11 @@ use App\Shared\TcgCard\Dto\CardRecognitionDto;
 use App\Shared\TcgCard\Dto\MarketContextDto;
 use App\Shared\TcgCard\Dto\MetadataDto;
 use App\Shared\TcgCard\Repository\TcgCardRepository;
+use App\TcgCardMatching\CardAnalyzerInterface;
 use App\TcgCardMatching\CardAnalyzerService;
+use App\TcgCardMatching\Dto\AnalysisResult;
 use App\User\Entity\User;
+use App\User\ValueObject\Email;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -63,12 +66,13 @@ final class ApiScanControllerTest extends WebTestCase
     public function testLowConfidenceCardRecognitionReturnsBadRequest(): void
     {
         $dto = $this->makeDto(confidenceCardNumber: 0.5);
+        $analysisResult = AnalysisResult::success($dto);
 
         $stub = self::createStub(CardAnalyzerService::class); // @phpstan-ignore staticMethod.unresolvableReturnType
-        $stub->method('analyzeImage')->willReturn($dto); // @phpstan-ignore method.nonObject
+        $stub->method('analyzeImage')->willReturn($analysisResult); // @phpstan-ignore method.nonObject
 
         $client = $this->createAuthenticatedClient();
-        self::getContainer()->set(CardAnalyzerService::class, $stub);
+        self::getContainer()->set(CardAnalyzerInterface::class, $stub);
 
         $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/scan', [], [
             'image' => $this->createTestJpeg(),
@@ -80,9 +84,10 @@ final class ApiScanControllerTest extends WebTestCase
     public function testDuplicateCardReturnsNoError(): void
     {
         $dto = $this->makeDto(confidenceCardNumber: 0.95);
+        $analysisResult = AnalysisResult::success($dto);
 
         $analyzerStub = self::createStub(CardAnalyzerService::class); // @phpstan-ignore staticMethod.unresolvableReturnType
-        $analyzerStub->method('analyzeImage')->willReturn($dto); // @phpstan-ignore method.nonObject
+        $analyzerStub->method('analyzeImage')->willReturn($analysisResult); // @phpstan-ignore method.nonObject
 
         $repoMock = self::createStub(TcgCardRepository::class);
         $repoMock->method('create')->willThrowException(
@@ -90,7 +95,7 @@ final class ApiScanControllerTest extends WebTestCase
         );
 
         $client = $this->createAuthenticatedClient();
-        self::getContainer()->set(CardAnalyzerService::class, $analyzerStub);
+        self::getContainer()->set(CardAnalyzerInterface::class, $analyzerStub);
         self::getContainer()->set(TcgCardRepository::class, $repoMock);
 
         $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/scan', [], [
@@ -115,7 +120,7 @@ final class ApiScanControllerTest extends WebTestCase
             $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
             \assert($hasher instanceof UserPasswordHasherInterface);
             $user = new User();
-            $user->setEmail(self::TEST_EMAIL);
+            $user->setEmail(new Email(self::TEST_EMAIL));
             $user->setPassword($hasher->hashPassword($user, 'testpassword'));
             $em->persist($user);
             $em->flush();
@@ -159,6 +164,7 @@ final class ApiScanControllerTest extends WebTestCase
     {
         /** @var \Doctrine\DBAL\Driver\Exception&\PHPUnit\Framework\MockObject\Stub */
         $driverException = self::createStub(\Doctrine\DBAL\Driver\Exception::class);
+
         return new UniqueConstraintViolationException($driverException, null);
     }
 }
