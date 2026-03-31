@@ -109,13 +109,21 @@ final class MatchPageTest extends PantherTestCase
         // Wait for the stabilisation delay (1.2 s) + API round trip (up to 5 s)
         $this->waitForMatchResult($client);
 
-        // The card name must be populated from the API response
-        $displayName = $client->getCrawler()->filter('#display-name')->text();
+        // Read via JavaScript textContent — not via WebDriver getText() — because #display-name
+        // lives inside #ui-layer which uses an opacity:0→1 CSS transition (0.3 s).  Chrome's
+        // WebDriver getText() consults the accessibility tree and returns "" for elements whose
+        // computed ancestor opacity is still close to 0, even after showResult() has run.
+        // textContent is a raw DOM property and is always correct regardless of CSS visibility.
+        $displayName = trim((string) $client->executeScript(
+            "return document.getElementById('display-name').textContent"
+        ));
         $this->assertNotEmpty($displayName, '#display-name must be populated after a successful scan');
 
-        // Score percentage must appear in the info line
-        $displayInfo = $client->getCrawler()->filter('#display-info')->text();
-        $this->assertStringContainsString('Match:', $displayInfo);
+        // Confirm text must appear in the info line (score is shown at confirm time, not scan time)
+        $displayInfo = trim((string) $client->executeScript(
+            "return document.getElementById('display-info').textContent"
+        ));
+        $this->assertStringContainsString('Bestätigt', $displayInfo);
     }
 
     // --- Phase 2: API error and low-score paths ---
@@ -159,11 +167,11 @@ final class MatchPageTest extends PantherTestCase
 
         $this->waitForReadyState($client);
 
-        // Return a low-score response — score 0.50 is below MIN_SCORE (0.85).
-        // The doScan actor throws "Score too low" → onError → back to idle, no #ui-layer.
+        // Return an empty candidates array — no match above threshold.
+        // The doScan actor throws "No match" → onError → back to idle, no #ui-layer.
         $client->executeScript(
             'window.fetch = () => Promise.resolve(new Response(' .
-            '    JSON.stringify({ match: { score: 0.50 }, tcgCard: null }),' .
+            '    JSON.stringify({ candidates: [] }),' .
             '    { status: 200, headers: { "Content-Type": "application/json" } }' .
             '));'
         );
@@ -284,11 +292,15 @@ final class MatchPageTest extends PantherTestCase
         $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
         $this->waitForMatchResult($client);
 
-        $displayName = $client->getCrawler()->filter('#display-name')->text();
+        $displayName = trim((string) $client->executeScript(
+            "return document.getElementById('display-name').textContent"
+        ));
         $this->assertNotEmpty($displayName, '#display-name must be populated on second scan');
 
-        $displayInfo = $client->getCrawler()->filter('#display-info')->text();
-        $this->assertStringContainsString('Match:', $displayInfo);
+        $displayInfo = trim((string) $client->executeScript(
+            "return document.getElementById('display-info').textContent"
+        ));
+        $this->assertStringContainsString('Bestätigt', $displayInfo);
 
         // Assert the card was added to the user's collection exactly once (no duplicates).
         // The controller's addCard() call is guarded by contains() in User::addCard().
@@ -296,6 +308,68 @@ final class MatchPageTest extends PantherTestCase
         $user = self::$em->getRepository(User::class)->findOneBy(['email' => self::$testEmail]);
         $this->assertNotNull($user);
         $this->assertCount(1, $user->getCards(), 'Card must appear in the collection exactly once after two scans');
+    }
+
+    // --- Phase 6: Multi-candidate choice UI ---
+
+    public function testChoiceUIAppearsWhenMultipleCandidates(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        // Mock /api/match to return two candidates (cards only differ by rarity).
+        // /api/match/confirm is NOT mocked — the first candidate (RR) is seeded in Postgres,
+        // so tapping it calls the real confirm endpoint and writes to the collection.
+        $client->executeScript(
+            'const realFetch = window.fetch;' .
+            'window.fetch = (url, opts) => {' .
+            '    if (typeof url === "string" && url.includes("/api/match") && !url.includes("/confirm")) {' .
+            '        return Promise.resolve(new Response(' .
+            '            JSON.stringify({ candidates: [' .
+            '                { score: 0.95, tcgCard: { name: "E2E Test Pikachu", findId: "E2E-TEST-001 RR" } },' .
+            '                { score: 0.91, tcgCard: { name: "E2E Test Pikachu R", findId: "E2E-TEST-001 R" } }' .
+            '            ] }),' .
+            '            { status: 200, headers: { "Content-Type": "application/json" } }' .
+            '        ));' .
+            '    }' .
+            '    return realFetch(url, opts);' .
+            '};'
+        );
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        // Wait for the choice list to appear (stabilise delay 1.2 s + guard evaluation).
+        $client->waitFor('#choices-list.visible', 5);
+
+        // Status indicator must reflect the choosing state.
+        $status = $client->getCrawler()->filter('#status-indicator')->text();
+        $this->assertSame('KARTE WÄHLEN...', $status);
+
+        // Both candidate buttons must be rendered.
+        $buttons = $client->getCrawler()->filter('#choices-list .choice-btn');
+        $this->assertCount(2, $buttons, '#choices-list must render one button per candidate');
+
+        // The first button must show the first candidate's name and score.
+        $firstButtonText = $buttons->first()->text();
+        $this->assertStringContainsString('E2E Test Pikachu', $firstButtonText);
+        $this->assertStringContainsString('95%', $firstButtonText);
+
+        // Tap the first button (RR — seeded in Postgres, confirm endpoint will succeed).
+        $buttons->first()->click();
+
+        // After confirming, machine enters success: showResult sets status + populates card display.
+        $client->getWebDriver()->wait(8)->until(
+            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+                ->getText() === 'KARTE GEFUNDEN - HALTEN...'
+        );
+
+        $displayName = $client->getCrawler()->filter('#display-name')->text();
+        $this->assertSame('E2E Test Pikachu', $displayName, '#display-name must show the chosen card');
+
+        $displayInfo = $client->getCrawler()->filter('#display-info')->text();
+        $this->assertStringContainsString('Bestätigt', $displayInfo);
     }
 
     /**
@@ -328,20 +402,28 @@ final class MatchPageTest extends PantherTestCase
     }
 
     /**
-     * Wait for #ui-layer.visible to appear after a SCAN_TICK has been sent.
-     * Fails the test with diagnostic context if it does not appear within 8 s.
+     * Wait for the match result to be fully displayed after a SCAN_TICK has been sent.
+     *
+     * Waits for the status indicator to read "KARTE GEFUNDEN - HALTEN..." which is set
+     * synchronously at the end of the showResult XState action — after display-name and
+     * display-info are populated.  This is more reliable than waiting for #ui-layer.visible
+     * alone because #ui-layer starts at opacity:0 and uses a 0.3 s CSS transition; Chrome's
+     * WebDriver getText() returns an empty string for opacity:0 elements, which would cause
+     * a false-negative assertNotEmpty on #display-name.
+     *
+     * Fails the test with diagnostic context if the status is not reached within 8 s.
      */
     private function waitForMatchResult(\Symfony\Component\Panther\Client $client): void
     {
         try {
-            $client->waitFor('#ui-layer.visible', 8);
+            $client->waitForElementToContain('#status-indicator', 'KARTE GEFUNDEN', 8);
         } catch (\Facebook\WebDriver\Exception\TimeoutException $e) {
             $postScan = $client->executeScript(
                 'return { actorState: window.tcgActor ? window.tcgActor.getSnapshot().value : "NO_ACTOR",' .
                 '         status: document.getElementById("status-indicator").innerText,' .
                 '         uiVisible: document.querySelector("#ui-layer.visible") !== null };'
             );
-            $this->fail(sprintf('ui-layer.visible not found within 8s. Post-scan: %s', json_encode($postScan)));
+            $this->fail(sprintf('Status "KARTE GEFUNDEN" not found within 8s. Post-scan: %s', json_encode($postScan)));
         }
     }
 

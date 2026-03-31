@@ -117,9 +117,9 @@ final class ApiMatchControllerTest extends WebTestCase
 
     /**
      * Verifies the full JSON contract the frontend XState machine depends on:
-     *   data.match.score  — used for the MIN_SCORE threshold check
-     *   data.tcgCard.name — displayed in the result overlay
-     *   data.tcgCard.findId — used to identify the card
+     *   data.candidates[0].score     — used for the MIN_SCORE threshold check
+     *   data.candidates[0].tcgCard.name — displayed in the result overlay
+     *   data.candidates[0].tcgCard.findId — used to identify the card
      */
     public function testMatchReturnsCorrectJsonShape(): void
     {
@@ -133,47 +133,38 @@ final class ApiMatchControllerTest extends WebTestCase
         $response = $client->getResponse();
         $data = json_decode((string) $response->getContent(), true);
 
-        $this->assertArrayHasKey('match', $data, '"match" key is required by the JS state machine doScan actor');
-        $this->assertArrayHasKey('tcgCard', $data, '"tcgCard" key is required for display in showResult action');
+        $this->assertArrayHasKey('candidates', $data, '"candidates" array is required by the JS doScan actor');
+        $this->assertIsArray($data['candidates']);
+        $this->assertNotEmpty($data['candidates'], 'A high-score match must appear in candidates');
 
-        $this->assertNotNull($data['match']);
-        $this->assertArrayHasKey('score', $data['match'], '"match.score" is read by the JS MIN_SCORE check');
-        // json_encode(1.0) produces "1" in PHP — assertIsNumeric handles both int and float representations
-        $this->assertIsNumeric($data['match']['score']);
-        $this->assertGreaterThanOrEqual(0.85, $data['match']['score']);
+        $first = $data['candidates'][0];
+        $this->assertArrayHasKey('score', $first);
+        $this->assertIsNumeric($first['score']);
+        $this->assertGreaterThanOrEqual(0.85, $first['score']);
+        $this->assertArrayHasKey('tcgCard', $first);
+        $this->assertSame('Test Pikachu', $first['tcgCard']['name']);
+        $this->assertSame(self::FIND_ID, $first['tcgCard']['findId']);
 
-        $this->assertNotNull($data['tcgCard']);
-        $this->assertSame('Test Pikachu', $data['tcgCard']['name']);
-        $this->assertSame(self::FIND_ID, $data['tcgCard']['findId']);
-
-        // Assert the high-score match was persisted to the user's collection
+        // /api/match no longer writes to collection — assert no write happened
         $em = static::getContainer()->get(EntityManagerInterface::class);
         assert($em instanceof EntityManagerInterface);
         $em->clear();
         /** @var User $freshUser */
         $freshUser = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
-        $this->assertCount(1, $freshUser->getCards(), 'High-score match must auto-add the card to the user collection');
+        $this->assertCount(0, $freshUser->getCards(), '/api/match must NOT add cards to collection; use /api/match/confirm for that');
     }
 
     /**
-     * When MongoDB has no candidates, 'match' must be null (not false).
-     * false.score in JS would throw TypeError and break the UI silently.
+     * When MongoDB has no candidates, 'candidates' must be an empty array (never null).
+     * null.length in JS would throw TypeError and break the UI silently.
      *
      * Uses deleteMany() rather than drop() to preserve the vector search index.
      * Must run last — leaves the collection empty.
      */
-    public function testEmptyDatabaseReturnsNullMatch(): void
+    public function testEmptyDatabaseReturnsEmptyCandidates(): void
     {
         // Boot the kernel first via createClient, then clear MongoDB
         $client = $this->createAuthenticatedClient();
-
-        // Reset the user's card collection so the count assertion is independent of test order
-        $em = static::getContainer()->get(EntityManagerInterface::class);
-        assert($em instanceof EntityManagerInterface);
-        /** @var User $user */
-        $user = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
-        $user->getCards()->clear();
-        $em->flush();
 
         /** @var DocumentManager $dm */
         $dm = static::getContainer()->get(DocumentManager::class);
@@ -187,16 +178,85 @@ final class ApiMatchControllerTest extends WebTestCase
         $response = $client->getResponse();
         $data = json_decode((string) $response->getContent(), true);
 
-        $this->assertNull($data['match'], '"match" must be null when no vector candidates exist, not false');
-        $this->assertNull($data['tcgCard']);
+        $this->assertArrayHasKey('candidates', $data);
+        $this->assertSame([], $data['candidates'], 'Empty DB must return empty candidates array, never null');
+    }
 
-        // Assert no card was silently added to the collection when the match is null
+    public function testConfirmEndpointAddsCardToCollection(): void
+    {
+        $client = $this->createAuthenticatedClient();
+
+        // Reset user's card collection so the count assertion starts from zero
         $em = static::getContainer()->get(EntityManagerInterface::class);
         assert($em instanceof EntityManagerInterface);
+        /** @var User $user */
+        $user = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
+        $user->getCards()->clear();
+        $em->flush();
+
+        $client->request(
+            'POST',
+            '/api/match/confirm',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            json_encode(['findId' => self::FIND_ID]) ?: ''
+        );
+
+        $this->assertResponseIsSuccessful();
+        $this->assertResponseHeaderSame('content-type', 'application/json');
+
+        /** @var Response $response */
+        $response = $client->getResponse();
+        $data = json_decode((string) $response->getContent(), true);
+
+        $this->assertArrayHasKey('tcgCard', $data);
+        $this->assertSame('Test Pikachu', $data['tcgCard']['name']);
+        $this->assertSame(self::FIND_ID, $data['tcgCard']['findId']);
+
+        // Assert card was persisted to the user's collection
         $em->clear();
         /** @var User $freshUser */
         $freshUser = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
-        $this->assertCount(0, $freshUser->getCards(), 'No card must be added to the collection when match is null');
+        $this->assertCount(1, $freshUser->getCards(), 'confirm endpoint must add the card to the user collection');
+    }
+
+    public function testConfirmEndpointReturns400WhenFindIdMissing(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request(
+            'POST',
+            '/api/match/confirm',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            '{}'
+        );
+
+        $this->assertResponseStatusCodeSame(400);
+    }
+
+    public function testConfirmEndpointReturns404ForUnknownFindId(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request(
+            'POST',
+            '/api/match/confirm',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            json_encode(['findId' => 'DOES-NOT-EXIST XR']) ?: ''
+        );
+
+        $this->assertResponseStatusCodeSame(404);
+    }
+
+    public function testConfirmEndpointRejectsUnauthenticated(): void
+    {
+        $client = static::createClient();
+        $client->request('POST', '/api/match/confirm');
+
+        $this->assertResponseRedirects('/login');
     }
 
     /**
