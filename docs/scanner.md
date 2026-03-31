@@ -36,15 +36,25 @@ Camera opens
 The scanner is driven by an XState v5 machine (`scanMachine`). Import is loaded at runtime from `esm.sh` — no build step needed.
 
 ```
-idle  ──SCAN_TICK──►  stabilizing  ──(1200 ms)──►  scanning
- ▲                         │                           │
- │                    CARD_REMOVED                  onDone
- │                         │                           │
- └─────────────────────────┘                       success
- ▲                                                     │
- │                                             CONFIRMED / CARD_REMOVED
+idle ──SCAN_TICK──► stabilizing ──(1200 ms)──► scanning
+ ▲                       │                        │
+ │                  CARD_REMOVED               onDone
+ │                       │                        │
+ └───────────────────────┘                   ┌────┴────┐
+ ▲                                    1 candidate  2+ candidates
+ │                                           │          │
+ │                                      confirming   choosing
+ │                                           │          │
+ │                                        onDone    CARD_CHOSEN
+ │                                           │          │
+ │                                       success   confirming
+ │                                           │          │
+ │                                 CONFIRMED/CARD_REMOVED │
+ │                                           │      onDone
+ └──────────(3000 ms)──── confirmed ◄────────┘        │
+ ▲                                                  success
  │                                                     │
- └──────────(3000 ms)──── confirmed ◄──────────────────┘
+ └─────────────────────────────────────────────────────┘
 ```
 
 **States:**
@@ -53,7 +63,9 @@ idle  ──SCAN_TICK──►  stabilizing  ──(1200 ms)──►  scanning
 |---|---|---|
 | `idle` | `resetUI` — hides result panel, resets progress bar, starts background learning | `SCAN_TICK` (sent by card-presence poll) |
 | `stabilizing` | Sets status to "STILLHALTEN..." | `CARD_REMOVED` (motion detected) → `idle`; after 1200 ms → `scanning` |
-| `scanning` | Sets status to "ABGLEICH...", sets `isScanning = true`, invokes `doScan` actor | `CARD_REMOVED` → `idle`; `onDone` → `success`; `onError` → `idle` |
+| `scanning` | Sets status to "ABGLEICH...", sets `isScanning = true`, invokes `doScan` actor | `CARD_REMOVED` → `idle`; `onDone` → `choosing` or `confirming`; `onError` → `idle` |
+| `choosing` | `showChoices` — renders candidate list in `#ui-layer` | `CARD_CHOSEN` (user taps card) → `confirming`; `CARD_REMOVED` → `idle` |
+| `confirming` | Invokes `doConfirm` actor with selected `findId` | `onDone` → `success`; `onError` → `idle` |
 | `success` | `showResult` — shows card name/score, starts progress bar animation, vibrates device | `CONFIRMED` (bar reaches 100%) → `confirmed`; `CARD_REMOVED` → `idle` |
 | `confirmed` | `showConfirmed` — shows "GESPEICHERT!" | After 3000 ms → `idle`; `CARD_REMOVED` → `idle` |
 
@@ -211,19 +223,30 @@ After stream acquisition:
 
 ---
 
-### API call (`doScan` actor)
+### API calls
 
-```js
-POST /api/match
-Content-Type: multipart/form-data
-Body: image = <JPEG blob, ~800px wide>
+**Scan** (`doScan` actor):
+
+```
+POST /api/match  (multipart/form-data, field: image = JPEG blob ~800px wide)
+→ 200: { "candidates": [{ "score": 0.94, "tcgCard": { "name": "...", "findId": "..." } }] }
 ```
 
-- Throws on non-OK HTTP status → machine transitions to `idle`
-- Throws if `data.match.score < MIN_SCORE` (0.85) → machine transitions to `idle`
-- On success: returns `{ match: MatchCandidate, tcgCard: TcgCard }` → `showResult` action
+- Returns all candidates scoring above 0.85
+- Empty `candidates` array = no match → machine transitions to `idle`
+- Single candidate → auto-skips `choosing`, goes to `confirming`
+- Multiple candidates → enters `choosing` state (picker UI)
 
-On a successful match the server-side `ApiMatchController` automatically adds the card to the authenticated user's collection before responding.
+**Confirm** (`doConfirm` actor):
+
+```
+POST /api/match/confirm  (JSON body: { "findId": "..." })
+→ 200: { "tcgCard": { "name": "...", "findId": "..." } }
+```
+
+Adds the chosen card to the authenticated user's collection. The collection write is decoupled from the scan — the client decides which card to confirm.
+
+**Rate limits:** `/api/match` is limited to 20 requests per minute per IP (sliding window). `/api/scan` is limited to 10 per minute.
 
 ---
 
@@ -299,10 +322,12 @@ cardWidth  = cardHeight × (5/7)   // TCG card ratio: 2.5" × 3.5"
 | | match.html.twig | scan.html.twig |
 |---|---|---|
 | Trigger | Automatic (background model + motion) | Manual button tap |
-| API | `/api/match` (vector search) | `/api/scan` (LLM) |
-| Requires auth | Yes (`ROLE_USER`) | No |
-| State management | XState v5 state machine | Ad-hoc flags |
+| API | `/api/match` + `/api/match/confirm` (vector search) | `/api/scan` (LLM) |
+| Requires auth | Yes (`ROLE_USER`) | Yes (`ROLE_USER`) |
+| Rate limit | 20 req/min (match), 10 req/min (scan) | 10 req/min |
+| State management | XState v5 state machine (7 states) | Ad-hoc flags |
+| Multi-candidate | Yes — `choosing` state with picker UI | No — single result only |
 | Zoom | Pinch-to-zoom + hardware zoom | None |
 | Canvas approach | CSS overlays + OffscreenCanvas | `requestAnimationFrame` canvas redraw |
-| Collection update | Automatic on match (server-side) | Not implemented — only saves card to DB |
+| Collection update | User confirms via `choosing` or auto-confirm (single match) | Not implemented — only saves card to DB |
 | Debug log | On-screen overlay | Browser console only |

@@ -49,14 +49,14 @@ final class TcgCardFactoryTest extends TestCase
 
         $card = $this->factory->createTcgCardFromCardRecognitionDto($dto);
 
-        $this->assertSame('SFN/S108-E001', $card->getCardNumber());
-        $this->assertSame('RR', $card->getRarity());
-        $this->assertSame('Pikachu', $card->getName());
-        $this->assertSame('SFN', $card->getSetCode());
-        $this->assertSame('ja', $card->getLanguage());
-        $this->assertSame(0.95, $card->getConfidenceOverall());
-        $this->assertSame(0.92, $card->getConfidenceCardNumber());
-        $this->assertSame([], $card->getPotentialErrors());
+        self::assertSame('SFN/S108-E001', $card->getCardNumber());
+        self::assertSame('RR', $card->getRarity());
+        self::assertSame('Pikachu', $card->getName());
+        self::assertSame('SFN', $card->getSetCode());
+        self::assertSame('ja', $card->getLanguage());
+        self::assertSame(0.95, $card->getConfidenceOverall());
+        self::assertSame(0.92, $card->getConfidenceCardNumber());
+        self::assertSame([], $card->getPotentialErrors());
     }
 
     public function testCreateWithPotentialErrors(): void
@@ -80,8 +80,8 @@ final class TcgCardFactoryTest extends TestCase
 
         $card = $this->factory->createTcgCardFromCardRecognitionDto($dto);
 
-        $this->assertSame($errors, $card->getPotentialErrors());
-        $this->assertSame(0.4, $card->getConfidenceOverall());
+        self::assertSame($errors, $card->getPotentialErrors());
+        self::assertSame(0.4, $card->getConfidenceOverall());
     }
 
     public function testLlmDataIsPopulatedFromDto(): void
@@ -94,8 +94,12 @@ final class TcgCardFactoryTest extends TestCase
 
         $card = $this->factory->createTcgCardFromCardRecognitionDto($dto);
 
+        /** @var array<string, mixed> $llmData */
         $llmData = $card->getLlmData();
-        $this->assertArrayHasKey('cardInfo', $llmData);
-        $this->assertSame('Mewtwo', $llmData['cardInfo']['name']);
+        self::assertArrayHasKey('cardInfo', $llmData);
+        /** @var array<string, mixed> $cardInfo */
+        $cardInfo = $llmData['cardInfo'];
+        assert(isset($cardInfo['name']));
+        self::assertSame('Mewtwo', $cardInfo['name']);
     }
 }

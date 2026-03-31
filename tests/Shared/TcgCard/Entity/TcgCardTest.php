@@ -17,7 +17,7 @@ final class TcgCardTest extends TestCase
             ->setCardNumber('SFN/S108-E001')
             ->setRarity('RR');
 
-        $this->assertSame('SFN/S108-E001 RR', $card->getFindId());
+        self::assertSame('SFN/S108-E001 RR', $card->getFindId());
     }
 
     public function testGetFindIdReturnsCachedValueOnSecondCall(): void
@@ -30,7 +30,7 @@ final class TcgCardTest extends TestCase
         $card->setCardNumber('CHANGED');
 
         // findId is cached after first call
-        $this->assertSame($first, $card->getFindId());
+        self::assertSame($first, $card->getFindId());
     }
 
     public function testSetFindIdOverridesComputed(): void
@@ -40,29 +40,29 @@ final class TcgCardTest extends TestCase
             ->setRarity('R')
             ->setFindId('custom-find-id');
 
-        $this->assertSame('custom-find-id', $card->getFindId());
+        self::assertSame('custom-find-id', $card->getFindId());
     }
 
     public function testGetSetCode(): void
     {
         $card = new TcgCard();
 
-        $this->assertNull($card->getSetCode());
+        self::assertNull($card->getSetCode());
 
         $card->setSetCode('SFN');
 
-        $this->assertSame('SFN', $card->getSetCode());
+        self::assertSame('SFN', $card->getSetCode());
     }
 
     public function testGetLanguage(): void
     {
         $card = new TcgCard();
 
-        $this->assertNull($card->getLanguage());
+        self::assertNull($card->getLanguage());
 
         $card->setLanguage('ja');
 
-        $this->assertSame('ja', $card->getLanguage());
+        self::assertSame('ja', $card->getLanguage());
     }
 
     public function testSetCodeAndLanguageReturnStaticForChaining(): void
@@ -70,9 +70,9 @@ final class TcgCardTest extends TestCase
         $card = new TcgCard();
 
         $result = $card->setSetCode('SFN');
-        $this->assertSame($card, $result);
+        self::assertSame($card, $result);
 
         $result = $card->setLanguage('ja');
-        $this->assertSame($card, $result);
+        self::assertSame($card, $result);
     }
 }

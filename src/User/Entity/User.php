@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\User\Entity;
 
 use App\Shared\TcgCard\Entity\TcgCard;
@@ -23,7 +25,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private ?int $id = null;
 
     #[ORM\Column(length: 180)]
-    private ?string $email = null;
+    private string $email = '';
 
     /**
      * @var list<string> The user roles
@@ -32,10 +34,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private array $roles = [];
 
     /**
-     * @var string The hashed password
+     * The hashed password
      */
     #[ORM\Column]
-    private ?string $password = null;
+    private string $password = '';
 
     #[ORM\Column]
     private bool $isVerified = false;
@@ -53,6 +55,34 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     }
 
     /**
+     * Ensure the session doesn't contain actual password hashes by CRC32C-hashing them, as supported since Symfony 7.3.
+     *
+     * @return array<string, mixed>
+     */
+    public function __serialize(): array
+    {
+        return [
+            'id' => $this->id,
+            'email' => $this->email,
+            'roles' => $this->roles,
+            'password' => hash('crc32c', $this->password),
+            'isVerified' => $this->isVerified,
+        ];
+    }
+
+    /**
+     * @param array{id?: int, email?: string, roles?: list<string>, password?: string, isVerified?: bool} $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $this->id = $data['id'] ?? null;
+        $this->email = $data['email'] ?? '';
+        $this->roles = $data['roles'] ?? [];
+        $this->password = $data['password'] ?? '';
+        $this->isVerified = $data['isVerified'] ?? false;
+    }
+
+    /**
      * @return Collection<int, TcgCard>
      */
     public function getCards(): Collection
@@ -62,7 +92,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function addCard(TcgCard $card): static
     {
-        if (!$this->cards->contains($card)) {
+        if (! $this->cards->contains($card)) {
             $this->cards->add($card);
         }
         return $this;
@@ -79,7 +109,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->id;
     }
 
-    public function getEmail(): ?string
+    public function getEmail(): string
     {
         return $this->email;
     }
@@ -98,11 +128,15 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
      */
     public function getUserIdentifier(): string
     {
-        return (string) $this->email;
+        \assert($this->email !== '', 'User must have an email to be identified');
+
+        return $this->email;
     }
 
     /**
      * @see UserInterface
+     *
+     * @return list<string>
      */
     public function getRoles(): array
     {
@@ -110,7 +144,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         // guarantee every user at least has ROLE_USER
         $roles[] = 'ROLE_USER';
 
-        return array_unique($roles);
+        return array_values(array_unique($roles));
     }
 
     /**
@@ -126,7 +160,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     /**
      * @see PasswordAuthenticatedUserInterface
      */
-    public function getPassword(): ?string
+    public function getPassword(): string
     {
         return $this->password;
     }
@@ -136,17 +170,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->password = $password;
 
         return $this;
-    }
-
-    /**
-     * Ensure the session doesn't contain actual password hashes by CRC32C-hashing them, as supported since Symfony 7.3.
-     */
-    public function __serialize(): array
-    {
-        $data = (array) $this;
-        $data["\0".self::class."\0password"] = hash('crc32c', $this->password);
-
-        return $data;
     }
 
     public function isVerified(): bool

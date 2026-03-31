@@ -1,0 +1,66 @@
+# Testing & Code Quality
+
+## PHPStan — Level 5 + 10 Extensions
+
+Configuration in `phpstan.neon`. Extensions:
+
+| Extension | What it checks |
+|---|---|
+| `phpstan-strict-rules` | `===`, no `empty()`, strict `in_array()` |
+| `phpstan-deprecation-rules` | Deprecated code (PHP, Symfony, Doctrine) |
+| `shipmonk/phpstan-rules` | ~40 rules: enum safety, forgotten exceptions, custom bans |
+| `voku/phpstan-rules` | Operator type compatibility, assignment-in-condition |
+| `tomasvotruba/cognitive-complexity` | function: 8, class: 50 |
+| `tomasvotruba/type-coverage` | return: 100, param: 100, property: 100, constant: 100, declare: 100 |
+| `phpat/phpat` | Architecture tests (layer dependencies, naming) |
+| `phpstan-symfony` | Container-aware, route parameters |
+| `phpstan-doctrine` | Entity mapping, repository return types |
+| `phpstan-phpunit` | Mock type inference, assertion types |
+
+Bleeding Edge flags active: `checkUninitializedProperties`, `checkImplicitMixed`,
+`checkBenevolentUnionTypes`, `reportPossiblyNonexistentGeneralArrayOffset`
+
+## PHPUnit 12/13
+
+- Run: `docker compose exec php vendor/bin/phpunit --configuration phpunit.dist.xml`
+- Container name is `php` (not `frankenphp`)
+- `#[CoversClass(...)]` on every test class
+- `createStub()` instead of `createMock()` where invocation verification is not needed
+- Data Providers for edge cases
+
+## FrankenPHP = ZTS PHP
+
+PCOV doesn't work on ZTS builds — use `XDEBUG_MODE=coverage` for code coverage.
+
+## ECS (Easy Coding Standard)
+
+- PSR-12 + common + strict + cleanCode sets
+- Config: `ecs.php`
+- Run: `docker compose exec php vendor/bin/ecs check`
+- Fix: `docker compose exec php vendor/bin/ecs check --fix`
+
+## Rector
+
+- PHP 8.4 + Symfony + Doctrine + PHPUnit sets
+- Config: `rector.php`
+- Dry run: `docker compose exec php vendor/bin/rector --dry-run`
+- Apply: `docker compose exec php vendor/bin/rector`
+
+## Infection (Mutation Testing)
+
+- Config: `infection.json5`
+- Run: `docker compose exec php vendor/bin/infection`
+- MSI >= 80%, Covered MSI >= 80%
+- Excludes: Entity, Document, Kernel, Controller, Console
+
+## CI Pipeline (order)
+
+```
+1. ECS Check          — Coding standard (fastest check first)
+2. PHPStan            — Static analysis + all 10 extensions
+3. Rector --dry-run   — Outdated patterns?
+4. PHPUnit            — Tests
+5. Infection           — Mutation testing
+```
+
+Steps 1–3 run in parallel (no DB needed). Steps 4–5 sequential.

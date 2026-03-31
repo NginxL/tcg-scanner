@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Shared\TcgCard\Entity;
 
 use App\Shared\TcgCard\Repository\TcgSetRepository;
@@ -16,10 +18,10 @@ class TcgSet
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    private ?string $name = null;
+    private string $name = '';
 
     #[ORM\Column(length: 255)]
-    private ?string $code = null;
+    private string $code = '';
 
     /**
      * @var Collection<int, TcgCard>
@@ -29,7 +31,7 @@ class TcgSet
 
     #[ORM\ManyToOne(inversedBy: 'sets')]
     #[ORM\JoinColumn(nullable: false)]
-    private ?TcgGame $tcgGame = null;
+    private TcgGame $tcgGame; // @phpstan-ignore property.uninitialized (Set via setTcgGame() before persist; Doctrine hydrates existing)
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $previewImage = null;
@@ -44,7 +46,7 @@ class TcgSet
         return $this->id;
     }
 
-    public function getName(): ?string
+    public function getName(): string
     {
         return $this->name;
     }
@@ -56,7 +58,7 @@ class TcgSet
         return $this;
     }
 
-    public function getCode(): ?string
+    public function getCode(): string
     {
         return $this->code;
     }
@@ -78,7 +80,7 @@ class TcgSet
 
     public function addCard(TcgCard $card): static
     {
-        if (!$this->cards->contains($card)) {
+        if (! $this->cards->contains($card)) {
             $this->cards->add($card);
         }
 
@@ -87,7 +89,7 @@ class TcgSet
 
     public function hasCardWithFindId(TcgCard $card): bool
     {
-        return $this->cards->exists(fn(int $key, TcgCard $existingCard) => $existingCard->getFindId() === $card->getFindId());
+        return $this->cards->exists(fn (int $key, TcgCard $existingCard): bool => $existingCard->getFindId() === $card->getFindId());
     }
 
     public function removeCard(TcgCard $card): static
@@ -97,12 +99,12 @@ class TcgSet
         return $this;
     }
 
-    public function getTcgGame(): ?TcgGame
+    public function getTcgGame(): TcgGame
     {
         return $this->tcgGame;
     }
 
-    public function setTcgGame(?TcgGame $tcgGame): static
+    public function setTcgGame(TcgGame $tcgGame): static
     {
         $this->tcgGame = $tcgGame;
 

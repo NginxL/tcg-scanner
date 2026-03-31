@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Import\TcgCard\Console;
 
 use App\Shared\TcgCard\Document\TcgCard;
@@ -7,6 +9,7 @@ use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ODM\MongoDB\Query\Builder;
 use MongoDB\BSON\Regex;
 use Psr\Log\LogLevel;
+use Symfony\AI\Store\Document\VectorDocument;
 use Symfony\AI\Store\Document\VectorizerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -41,56 +44,75 @@ final class VectorizeCommand extends Command
     {
         $verbosityLevelMap = [
             LogLevel::NOTICE => OutputInterface::VERBOSITY_NORMAL,
-            LogLevel::INFO   => OutputInterface::VERBOSITY_NORMAL,
+            LogLevel::INFO => OutputInterface::VERBOSITY_NORMAL,
         ];
 
         $qb = $this->dm->createQueryBuilder(TcgCard::class);
 
         $logger = new ConsoleLogger($output, $verbosityLevelMap);
 
+        $regexOption = $input->getOption('regex');
+
         $tcgCards = $qb
             ->field('embeddingVector')
             ->equals(null)
             ->field('findId')
-            ->equals(new Regex((string)$input->getOption('regex'), 'i'))
+            ->equals(new Regex(\is_string($regexOption) ? $regexOption : '.*', 'i'))
             ->getQuery()
             ->execute()
         ;
 
         $chunkSize = 500;
         $counter = 0;
+        /** @var list<TcgCard> $chunk */
         $chunk = [];
 
-        $logger->info('Starting vectorizer: ' . count($tcgCards), ['total_documents' => count($tcgCards)]);
+        /** @var list<TcgCard> $tcgCardsList */
+        $tcgCardsList = [];
+        if (\is_iterable($tcgCards)) {
+            foreach ($tcgCards as $document) {
+                \assert($document instanceof TcgCard);
+                $tcgCardsList[] = $document;
+            }
+        }
 
-        foreach ($tcgCards as $document) {
+        $logger->info('Starting vectorizer: ' . \count($tcgCardsList), [
+            'total_documents' => \count($tcgCardsList),
+        ]);
+
+        foreach ($tcgCardsList as $document) {
             $chunk[] = $document;
             ++$counter;
 
             if ($chunkSize === \count($chunk)) {
-                $logger->info("Processing chunk, at {$counter}", ['processed_documents' => $counter]);
+                $logger->info("Processing chunk, at {$counter}", [
+                    'processed_documents' => $counter,
+                ]);
                 $this->vectorizeChunk($chunk, $qb);
 
                 $chunk = [];
             }
         }
 
-        if ([] !== $chunk) {
+        if ($chunk !== []) {
             $this->vectorizeChunk($chunk, $qb);
         }
 
-        $logger->info('Document processing completed', ['total_documents' => $counter]);
+        $logger->info('Document processing completed', [
+            'total_documents' => $counter,
+        ]);
         $this->dm->flush();
 
         return 0;
     }
 
+    /**
+     * @param list<TcgCard> $chunk
+     */
     private function vectorizeChunk(array $chunk, Builder $qb): void
     {
-        $vectorDocuments = $this->vectorizer->vectorize(
-            $chunk,
-            //['dimensions' => 512]
-        );
+        /** @var array<VectorDocument> $vectorDocuments */
+        $vectorDocuments = $this->vectorizer->vectorize($chunk);
 
         foreach ($vectorDocuments as $document) {
             $qb->findAndUpdate()

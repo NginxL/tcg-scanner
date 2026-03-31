@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Import\MarketPrice\Entity;
 
 use App\Shared\TcgCard\Entity\TcgCard;
@@ -17,16 +19,16 @@ class TcgCardPriceLog
 
     #[ORM\ManyToOne(targetEntity: TcgCard::class)]
     #[ORM\JoinColumn(nullable: false)]
-    private ?TcgCard $tcgCard = null;
+    private TcgCard $tcgCard; // @phpstan-ignore property.uninitialized (Set via setTcgCard() before persist)
 
     #[ORM\Column]
-    private null|int $priceAmount = null;
+    private int $priceAmount = 0;
 
     #[ORM\Column(length: 64)]
-    private null|string $priceCurrency = null;
+    private string $priceCurrency = 'JPY';
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $createdAt = null;
+    private \DateTimeImmutable $createdAt;
 
     public function __construct()
     {
@@ -38,38 +40,36 @@ class TcgCardPriceLog
         return $this->id;
     }
 
-    public function getTcgCard(): ?TcgCard
+    public function getTcgCard(): TcgCard
     {
         return $this->tcgCard;
     }
 
-    public function setTcgCard(?TcgCard $tcgCard): static
+    public function setTcgCard(TcgCard $tcgCard): static
     {
         $this->tcgCard = $tcgCard;
 
         return $this;
     }
 
-    public function getPrice(): ?Money
+    public function getPrice(): Money
     {
-        if (!$this->priceCurrency) {
-            return null;
+        if ($this->priceCurrency === '') {
+            return Money::JPY(0);
         }
-        if (!$this->priceAmount) {
-            return new Money(0, new Currency($this->priceCurrency));
-        }
+
         return new Money($this->priceAmount, new Currency($this->priceCurrency));
     }
 
     public function setPrice(Money $price): self
     {
-        $this->priceAmount = $price->getAmount();
+        $this->priceAmount = (int) $price->getAmount();
         $this->priceCurrency = $price->getCurrency()->getCode();
 
         return $this;
     }
 
-    public function getCreatedAt(): ?\DateTimeImmutable
+    public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
     }

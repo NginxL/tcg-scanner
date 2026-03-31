@@ -12,6 +12,8 @@ use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
+use Facebook\WebDriver\Remote\RemoteWebDriver;
+use Facebook\WebDriver\WebDriverBy;
 use Symfony\Component\Panther\PantherTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -24,8 +26,11 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class MatchPageTest extends PantherTestCase
 {
     private static EntityManagerInterface $em;
+
     private static DocumentManager $dm;
+
     private static string $testEmail = 'e2e-test@example.com';
+
     private static string $testPassword = 'e2epassword';
 
     public static function setUpBeforeClass(): void
@@ -33,8 +38,8 @@ final class MatchPageTest extends PantherTestCase
         parent::setUpBeforeClass();
 
         self::bootKernel();
-        self::$em = static::getContainer()->get(EntityManagerInterface::class);
-        self::$dm = static::getContainer()->get(DocumentManager::class);
+        self::$em = self::getContainer()->get(EntityManagerInterface::class);
+        self::$dm = self::getContainer()->get(DocumentManager::class);
 
         self::tearDownAfterClass(); // ensure clean slate
         self::seedPostgres();
@@ -46,11 +51,15 @@ final class MatchPageTest extends PantherTestCase
         // Cleanup Postgres
         self::$em->createQuery(
             'DELETE FROM App\User\Entity\User u WHERE u.email = :email'
-        )->execute(['email' => self::$testEmail]);
+        )->execute([
+            'email' => self::$testEmail,
+        ]);
 
         self::$em->createQuery(
             'DELETE FROM App\Shared\TcgCard\Entity\TcgCard c WHERE c.cardNumber = :num'
-        )->execute(['num' => 'E2E-TEST-001']);
+        )->execute([
+            'num' => 'E2E-TEST-001',
+        ]);
 
         // Cleanup MongoDB
         self::$dm->getDocumentDatabase(TcgCardDocument::class)
@@ -66,13 +75,13 @@ final class MatchPageTest extends PantherTestCase
         $client = $this->createAuthenticatedClient();
         $client->request('GET', '/match?_test=1');
 
-        $this->assertPageTitleContains('TCG Scanner');
+        self::assertPageTitleContains('TCG Scanner');
 
         // Core camera UI elements must exist
-        $this->assertSelectorExists('#video');
-        $this->assertSelectorExists('#scan-frame');
-        $this->assertSelectorExists('#status-indicator');
-        $this->assertSelectorExists('#ui-layer');
+        self::assertSelectorExists('#video');
+        self::assertSelectorExists('#scan-frame');
+        self::assertSelectorExists('#status-indicator');
+        self::assertSelectorExists('#ui-layer');
     }
 
     public function testCameraInitialisesAndStatusProgresses(): void
@@ -81,18 +90,19 @@ final class MatchPageTest extends PantherTestCase
         $client->request('GET', '/match?_test=1');
 
         // Initial status
-        $this->assertSelectorTextContains('#status-indicator', 'INITIALISIERE');
+        self::assertSelectorTextContains('#status-indicator', 'INITIALISIERE');
 
         // getUserMedia is called on the HTTPS origin; the profile pref + fake-ui flag
         // auto-grant the permission so the stream resolves without a prompt.
         // Wait up to 5 s for the status to advance past INITIALISIERE.
         $client->getWebDriver()->wait(5)->until(
-            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() !== 'INITIALISIERE...'
         );
 
         $status = $client->getCrawler()->filter('#status-indicator')->text();
-        $this->assertNotSame('INITIALISIERE...', $status);
+        self::assertNotSame('INITIALISIERE...', $status);
     }
 
     public function testScanTriggerProducesMatchResult(): void
@@ -114,16 +124,16 @@ final class MatchPageTest extends PantherTestCase
         // WebDriver getText() consults the accessibility tree and returns "" for elements whose
         // computed ancestor opacity is still close to 0, even after showResult() has run.
         // textContent is a raw DOM property and is always correct regardless of CSS visibility.
-        $displayName = trim((string) $client->executeScript(
-            "return document.getElementById('display-name').textContent"
-        ));
-        $this->assertNotEmpty($displayName, '#display-name must be populated after a successful scan');
+        $displayNameRaw = $client->executeScript("return document.getElementById('display-name').textContent");
+        assert(is_string($displayNameRaw));
+        $displayName = trim($displayNameRaw);
+        self::assertNotEmpty($displayName, '#display-name must be populated after a successful scan');
 
         // Confirm text must appear in the info line (score is shown at confirm time, not scan time)
-        $displayInfo = trim((string) $client->executeScript(
-            "return document.getElementById('display-info').textContent"
-        ));
-        $this->assertStringContainsString('Bestätigt', $displayInfo);
+        $displayInfoRaw = $client->executeScript("return document.getElementById('display-info').textContent");
+        assert(is_string($displayInfoRaw));
+        $displayInfo = trim($displayInfoRaw);
+        self::assertStringContainsString('Bestätigt', $displayInfo);
     }
 
     // --- Phase 2: API error and low-score paths ---
@@ -146,8 +156,8 @@ final class MatchPageTest extends PantherTestCase
         // idle.entry calls resetUI() → startLearningBackground() → status = "KALIBRIERE..."
         // We wait up to 5 s for the machine to leave the scanning state.
         $client->getWebDriver()->wait(5)->until(
-            static fn ($d) => !in_array(
-                $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))->getText(),
+            static fn (RemoteWebDriver $d): bool => ! in_array(
+                $d->findElement(WebDriverBy::id('status-indicator'))->getText(), // @phpstan-ignore shipmonk.checkedExceptionInCallable
                 ['STILLHALTEN...', 'ABGLEICH...'],
                 true
             )
@@ -157,7 +167,7 @@ final class MatchPageTest extends PantherTestCase
         $uiVisible = $client->executeScript(
             'return document.querySelector("#ui-layer.visible") !== null'
         );
-        $this->assertFalse($uiVisible, '#ui-layer must not be visible after a 500 API error');
+        self::assertFalse($uiVisible, '#ui-layer must not be visible after a 500 API error');
     }
 
     public function testLowScoreDoesNotShowResult(): void
@@ -180,8 +190,8 @@ final class MatchPageTest extends PantherTestCase
 
         // Wait for the machine to exit the scanning states.
         $client->getWebDriver()->wait(5)->until(
-            static fn ($d) => !in_array(
-                $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))->getText(),
+            static fn (RemoteWebDriver $d): bool => ! in_array(
+                $d->findElement(WebDriverBy::id('status-indicator'))->getText(), // @phpstan-ignore shipmonk.checkedExceptionInCallable
                 ['STILLHALTEN...', 'ABGLEICH...'],
                 true
             )
@@ -190,7 +200,7 @@ final class MatchPageTest extends PantherTestCase
         $uiVisible = $client->executeScript(
             'return document.querySelector("#ui-layer.visible") !== null'
         );
-        $this->assertFalse($uiVisible, '#ui-layer must not be visible when score is below threshold');
+        self::assertFalse($uiVisible, '#ui-layer must not be visible when score is below threshold');
     }
 
     // --- Phase 3: CARD_REMOVED mid-scan ---
@@ -210,14 +220,15 @@ final class MatchPageTest extends PantherTestCase
         // Machine should now be idle (resetUI → startLearningBackground → KALIBRIERE...).
         // Give it up to 3 s to settle.
         $client->getWebDriver()->wait(3)->until(
-            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'KALIBRIERE...'
         );
 
         $uiVisible = $client->executeScript(
             'return document.querySelector("#ui-layer.visible") !== null'
         );
-        $this->assertFalse($uiVisible, '#ui-layer must not be visible after CARD_REMOVED during stabilizing');
+        self::assertFalse($uiVisible, '#ui-layer must not be visible after CARD_REMOVED during stabilizing');
     }
 
     public function testCardRemovedDuringScanningResetsToIdle(): void
@@ -237,7 +248,8 @@ final class MatchPageTest extends PantherTestCase
 
         // Wait for the stabilise delay (1.2 s) so the machine reaches the scanning state.
         $client->getWebDriver()->wait(3)->until(
-            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'ABGLEICH...'
         );
 
@@ -245,14 +257,15 @@ final class MatchPageTest extends PantherTestCase
         $client->executeScript("window.tcgActor.send({ type: 'CARD_REMOVED' })");
 
         $client->getWebDriver()->wait(3)->until(
-            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'KALIBRIERE...'
         );
 
         $uiVisible = $client->executeScript(
             'return document.querySelector("#ui-layer.visible") !== null'
         );
-        $this->assertFalse($uiVisible, '#ui-layer must not be visible after CARD_REMOVED during scanning');
+        self::assertFalse($uiVisible, '#ui-layer must not be visible after CARD_REMOVED during scanning');
     }
 
     // --- Phase 5: Second-scan sequence ---
@@ -273,14 +286,16 @@ final class MatchPageTest extends PantherTestCase
         // the machine resets to idle and startLearningBackground() fires again.
         // Total wait budget: 2.5 + 3 = 5.5 s → use 10 s timeout.
         $client->getWebDriver()->wait(10)->until(
-            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'KALIBRIERE...'
         );
 
         // ---- Second scan ----
         // Wait for background re-learning to complete before firing the second SCAN_TICK.
         $client->getWebDriver()->wait(10)->until(
-            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'KARTE IN DEN RAHMEN LEGEN...'
         );
 
@@ -292,22 +307,24 @@ final class MatchPageTest extends PantherTestCase
         $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
         $this->waitForMatchResult($client);
 
-        $displayName = trim((string) $client->executeScript(
-            "return document.getElementById('display-name').textContent"
-        ));
-        $this->assertNotEmpty($displayName, '#display-name must be populated on second scan');
+        $displayNameRaw2 = $client->executeScript("return document.getElementById('display-name').textContent");
+        assert(is_string($displayNameRaw2));
+        $displayName = trim($displayNameRaw2);
+        self::assertNotEmpty($displayName, '#display-name must be populated on second scan');
 
-        $displayInfo = trim((string) $client->executeScript(
-            "return document.getElementById('display-info').textContent"
-        ));
-        $this->assertStringContainsString('Bestätigt', $displayInfo);
+        $displayInfoRaw2 = $client->executeScript("return document.getElementById('display-info').textContent");
+        assert(is_string($displayInfoRaw2));
+        $displayInfo = trim($displayInfoRaw2);
+        self::assertStringContainsString('Bestätigt', $displayInfo);
 
         // Assert the card was added to the user's collection exactly once (no duplicates).
         // The controller's addCard() call is guarded by contains() in User::addCard().
         self::$em->clear();
-        $user = self::$em->getRepository(User::class)->findOneBy(['email' => self::$testEmail]);
-        $this->assertNotNull($user);
-        $this->assertCount(1, $user->getCards(), 'Card must appear in the collection exactly once after two scans');
+        $user = self::$em->getRepository(User::class)->findOneBy([
+            'email' => self::$testEmail,
+        ]);
+        self::assertNotNull($user);
+        self::assertCount(1, $user->getCards(), 'Card must appear in the collection exactly once after two scans');
     }
 
     // --- Phase 6: Multi-candidate choice UI ---
@@ -345,31 +362,32 @@ final class MatchPageTest extends PantherTestCase
 
         // Status indicator must reflect the choosing state.
         $status = $client->getCrawler()->filter('#status-indicator')->text();
-        $this->assertSame('KARTE WÄHLEN...', $status);
+        self::assertSame('KARTE WÄHLEN...', $status);
 
         // Both candidate buttons must be rendered.
         $buttons = $client->getCrawler()->filter('#choices-list .choice-btn');
-        $this->assertCount(2, $buttons, '#choices-list must render one button per candidate');
+        self::assertCount(2, $buttons, '#choices-list must render one button per candidate');
 
         // The first button must show the first candidate's name and score.
         $firstButtonText = $buttons->first()->text();
-        $this->assertStringContainsString('E2E Test Pikachu', $firstButtonText);
-        $this->assertStringContainsString('95%', $firstButtonText);
+        self::assertStringContainsString('E2E Test Pikachu', $firstButtonText);
+        self::assertStringContainsString('95%', $firstButtonText);
 
         // Tap the first button (RR — seeded in Postgres, confirm endpoint will succeed).
         $buttons->first()->click();
 
         // After confirming, machine enters success: showResult sets status + populates card display.
         $client->getWebDriver()->wait(8)->until(
-            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'KARTE GEFUNDEN - HALTEN...'
         );
 
         $displayName = $client->getCrawler()->filter('#display-name')->text();
-        $this->assertSame('E2E Test Pikachu', $displayName, '#display-name must show the chosen card');
+        self::assertSame('E2E Test Pikachu', $displayName, '#display-name must show the chosen card');
 
         $displayInfo = $client->getCrawler()->filter('#display-info')->text();
-        $this->assertStringContainsString('Bestätigt', $displayInfo);
+        self::assertStringContainsString('Bestätigt', $displayInfo);
     }
 
     /**
@@ -382,7 +400,8 @@ final class MatchPageTest extends PantherTestCase
     {
         // Wait for getUserMedia to resolve and background learning to start.
         $client->getWebDriver()->wait(5)->until(
-            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'KALIBRIERE...'
         );
 
@@ -396,7 +415,8 @@ final class MatchPageTest extends PantherTestCase
 
         // Wait for background learning to complete (BG_LEARN_DURATION = 3 s).
         $client->getWebDriver()->wait(10)->until(
-            static fn ($d) => $d->findElement(\Facebook\WebDriver\WebDriverBy::id('status-indicator'))
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'KARTE IN DEN RAHMEN LEGEN...'
         );
     }
@@ -417,13 +437,13 @@ final class MatchPageTest extends PantherTestCase
     {
         try {
             $client->waitForElementToContain('#status-indicator', 'KARTE GEFUNDEN', 8);
-        } catch (\Facebook\WebDriver\Exception\TimeoutException $e) {
+        } catch (\Facebook\WebDriver\Exception\TimeoutException) {
             $postScan = $client->executeScript(
                 'return { actorState: window.tcgActor ? window.tcgActor.getSnapshot().value : "NO_ACTOR",' .
                 '         status: document.getElementById("status-indicator").innerText,' .
                 '         uiVisible: document.querySelector("#ui-layer.visible") !== null };'
             );
-            $this->fail(sprintf('Status "KARTE GEFUNDEN" not found within 8s. Post-scan: %s', json_encode($postScan)));
+            self::fail(sprintf('Status "KARTE GEFUNDEN" not found within 8s. Post-scan: %s', json_encode($postScan)));
         }
     }
 
@@ -445,10 +465,12 @@ final class MatchPageTest extends PantherTestCase
 
         $capabilities = DesiredCapabilities::chrome();
         $capabilities->setCapability('acceptInsecureCerts', true);
-        $capabilities->setCapability(ChromeOptions::CAPABILITY_W3C, $chromeOptions);
+        $capabilities->setCapability(ChromeOptions::CAPABILITY, $chromeOptions);
 
-        $client = static::createPantherClient(
-            ['browser' => PantherTestCase::SELENIUM],
+        $client = self::createPantherClient(
+            [
+                'browser' => PantherTestCase::SELENIUM,
+            ],
             [],
             [
                 'host' => $_SERVER['PANTHER_WEBDRIVER_URL'] ?? 'http://selenium:4444',
@@ -467,7 +489,7 @@ final class MatchPageTest extends PantherTestCase
         // (body always exists; title may momentarily be absent during transition).
         // A URL-based check is the only reliable signal that the login redirect completed.
         $client->getWebDriver()->wait(5)->until(
-            static fn ($driver) => !str_contains($driver->getCurrentURL(), '/login')
+            static fn (RemoteWebDriver $driver): bool => ! str_contains($driver->getCurrentURL(), '/login')
         );
 
         return $client;
@@ -475,7 +497,7 @@ final class MatchPageTest extends PantherTestCase
 
     private static function seedPostgres(): void
     {
-        $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
         $user = new User();
         $user->setEmail(self::$testEmail);

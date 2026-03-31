@@ -16,7 +16,9 @@ use Symfony\AI\Store\Document\VectorizerInterface;
  */
 final class FixedVectorizer implements VectorizerInterface
 {
-    /** @return list<float> */
+    /**
+     * @return list<float>
+     */
     public static function vectorData(): array
     {
         $data = array_fill(0, 1024, 0.0);
@@ -37,7 +39,7 @@ final class FixedVectorizer implements VectorizerInterface
 
         if (is_array($values)) {
             return array_map(
-                fn ($v) => $v instanceof EmbeddableDocumentInterface
+                fn (string|\Stringable|EmbeddableDocumentInterface $v): \Symfony\AI\Store\Document\VectorDocument|\Symfony\AI\Platform\Vector\Vector => $v instanceof EmbeddableDocumentInterface
                     ? new VectorDocument(id: 'stub', vector: $vector, metadata: new Metadata())
                     : $vector,
                 $values,

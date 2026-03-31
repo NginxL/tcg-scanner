@@ -20,6 +20,18 @@ make sf c="<command>"  # Run any bin/console command
 make sf-migrate      # Run Doctrine migrations
 ```
 
+Code quality commands:
+
+```bash
+make quality         # Run all checks (ECS + PHPStan + Rector dry-run)
+make phpstan         # PHPStan static analysis
+make ecs             # ECS coding standard check
+make ecs-fix         # ECS auto-fix
+make rector          # Rector dry-run
+make rector-fix      # Rector auto-fix
+make infection       # Infection mutation testing (uses XDEBUG_MODE=coverage)
+```
+
 Import commands (require JSON source files mounted under `files/`):
 
 ```bash
@@ -80,3 +92,57 @@ The Vertex AI and Voyage platforms are wired in `config/packages/ai_vertex_ai_pl
 ### No tests yet
 
 `tests/` contains only `bootstrap.php`. PHPUnit is configured and `make test` works, but there are no test classes.
+
+## Guidelines
+
+- `.claude/coding-php.md` — PHP Coding Guidelines
+- `.claude/testing.md` — Testing, PHPStan, CI Pipeline
+
+## Rules
+
+- No `DateTime` — use `DateTimeImmutable` only
+- No `var_dump`/`dump`/`dd`
+- No `empty()`
+- No `ignoreErrors` in phpstan.neon
+- Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
+- Use Sonnet (model: "sonnet") for sub-agents, Opus for planning
+- Docker is the only host dependency
+- All timestamps in UTC
+- Always check Context7 for existing Symfony components before writing custom implementations
+- Prefer Symfony interfaces over concrete classes to reduce coupling (e.g. `HttpClientInterface`, `PlatformInterface`)
+
+## Key Technical Decisions
+
+- **FrankenPHP = ZTS PHP** → PCOV doesn't work, use XDEBUG_MODE=coverage
+- **Test container**: `php` (not `frankenphp`) — run tests via `docker compose exec php vendor/bin/phpunit`
+
+<!-- code-review-graph MCP tools -->
+## MCP Tools: code-review-graph
+
+This project uses **code-review-graph** for structural code analysis via MCP.
+
+### Available Tools
+
+| Tool | Description |
+|------|-------------|
+| `build_or_update_graph` | Build or incrementally update the knowledge graph |
+| `detect_changes` | Risk-scored change impact analysis for code review |
+| `get_impact_radius` | Blast radius from changed files |
+| `get_review_context` | Focused review context with source snippets |
+| `get_affected_flows` | Find execution flows affected by changes |
+| `query_graph` | Predefined graph queries (callers, callees, imports, tests) |
+| `semantic_search_nodes` | Search by name or semantic similarity |
+| `list_flows` / `get_flow` | Explore execution flows |
+| `list_communities` / `get_community` | Explore code communities |
+| `get_architecture_overview` | High-level architecture from communities |
+| `find_large_functions` | Find oversized functions/classes |
+| `refactor_tool` / `apply_refactor_tool` | Graph-powered refactoring |
+| `list_graph_stats` | Codebase metrics |
+| `embed_graph` | Compute vector embeddings for semantic search |
+
+### Workflow
+
+1. The graph auto-updates on file changes (via hooks).
+2. Use `detect_changes` for code review.
+3. Use `get_affected_flows` to understand impact.
+4. Use `query_graph` pattern="tests_for" to check coverage.

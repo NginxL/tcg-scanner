@@ -35,7 +35,7 @@ final class MatchQueryHandlerTest extends KernelTestCase
         parent::setUpBeforeClass();
 
         self::bootKernel();
-        $dm = static::getContainer()->get(DocumentManager::class);
+        $dm = self::getContainer()->get(DocumentManager::class);
 
         $db = $dm->getDocumentDatabase(TcgCard::class);
         $db->selectCollection('tcg_cards')->drop();
@@ -61,17 +61,17 @@ final class MatchQueryHandlerTest extends KernelTestCase
         // Target TcgCard specifically — null iterates all mapped classes including ones without search indexes
         $schemaManager->waitForSearchIndexes([TcgCard::class], 30_000);
 
-        static::ensureKernelShutdown();
+        self::ensureKernelShutdown();
     }
 
     public static function tearDownAfterClass(): void
     {
-        static::bootKernel();
-        $dm = static::getContainer()->get(DocumentManager::class);
+        self::bootKernel();
+        $dm = self::getContainer()->get(DocumentManager::class);
         $db = $dm->getDocumentDatabase(TcgCard::class);
         $db->selectCollection('tcg_cards')->drop();
         $db->selectCollection('match_query_results')->drop();
-        static::ensureKernelShutdown();
+        self::ensureKernelShutdown();
 
         parent::tearDownAfterClass();
     }
@@ -89,15 +89,15 @@ final class MatchQueryHandlerTest extends KernelTestCase
 
     public function testMatchReturnsSeededCard(): void
     {
-        $handler = static::getContainer()->get(MatchQueryHandler::class);
+        $handler = self::getContainer()->get(MatchQueryHandler::class);
 
         $result = $handler(new MatchQuery('Pikachu test card', null));
 
-        $this->assertFalse($result->rawMatches->isEmpty(), 'Expected at least one match candidate');
+        self::assertFalse($result->rawMatches->isEmpty(), 'Expected at least one match candidate');
 
         $first = $result->rawMatches->first();
-        $this->assertInstanceOf(MatchCandidate::class, $first);
-        $this->assertSame('TEST-001 RR', $first->tcgCard->findId);
-        $this->assertGreaterThan(0.5, $first->score, 'Expected high dot-product score for identical vectors');
+        self::assertInstanceOf(MatchCandidate::class, $first);
+        self::assertSame('TEST-001 RR', $first->tcgCard->findId);
+        self::assertGreaterThan(0.5, $first->score, 'Expected high dot-product score for identical vectors');
     }
 }

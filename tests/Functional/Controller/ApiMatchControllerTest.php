@@ -23,8 +23,9 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[UsesClass(FixedVectorizer::class)]
 final class ApiMatchControllerTest extends WebTestCase
 {
-    private const TEST_EMAIL = 'functional-test@example.com';
-    private const FIND_ID = 'TEST-001 RR';
+    private const string TEST_EMAIL = 'functional-test@example.com';
+
+    private const string FIND_ID = 'TEST-001 RR';
 
     /**
      * Seed Postgres (User + TcgCard) and MongoDB once for the class, then build the
@@ -38,18 +39,18 @@ final class ApiMatchControllerTest extends WebTestCase
     {
         parent::setUpBeforeClass();
 
-        static::bootKernel();
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        self::bootKernel();
+        $em = self::getContainer()->get(EntityManagerInterface::class);
         assert($em instanceof EntityManagerInterface);
-        $dm = static::getContainer()->get(DocumentManager::class);
+        $dm = self::getContainer()->get(DocumentManager::class);
         assert($dm instanceof DocumentManager);
 
-        static::cleanPostgres($em);
-        static::cleanMongo($dm);
+        self::cleanPostgres($em);
+        self::cleanMongo($dm);
         sleep(2);
 
         // Seed Postgres: one test user + one TcgCard entity (controller looks this up after the MongoDB match)
-        $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
         assert($hasher instanceof UserPasswordHasherInterface);
         $user = new User();
         $user->setEmail(self::TEST_EMAIL);
@@ -82,37 +83,37 @@ final class ApiMatchControllerTest extends WebTestCase
         $schemaManager->createSearchIndexes();
         $schemaManager->waitForSearchIndexes([TcgCardDocument::class], 30_000);
 
-        static::ensureKernelShutdown();
+        self::ensureKernelShutdown();
     }
 
     public static function tearDownAfterClass(): void
     {
-        static::bootKernel();
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        self::bootKernel();
+        $em = self::getContainer()->get(EntityManagerInterface::class);
         assert($em instanceof EntityManagerInterface);
-        $dm = static::getContainer()->get(DocumentManager::class);
+        $dm = self::getContainer()->get(DocumentManager::class);
         assert($dm instanceof DocumentManager);
-        static::cleanPostgres($em);
-        static::cleanMongo($dm);
-        static::ensureKernelShutdown();
+        self::cleanPostgres($em);
+        self::cleanMongo($dm);
+        self::ensureKernelShutdown();
 
         parent::tearDownAfterClass();
     }
 
     public function testUnauthenticatedIsRejected(): void
     {
-        $client = static::createClient();
-        $client->request('POST', '/api/match');
+        $client = self::createClient();
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match');
 
-        $this->assertResponseRedirects('/login');
+        self::assertResponseRedirects('/login');
     }
 
     public function testMissingImageReturnsBadRequest(): void
     {
         $client = $this->createAuthenticatedClient();
-        $client->request('POST', '/api/match');
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match');
 
-        $this->assertResponseStatusCodeSame(400);
+        self::assertResponseStatusCodeSame(400);
     }
 
     /**
@@ -124,34 +125,44 @@ final class ApiMatchControllerTest extends WebTestCase
     public function testMatchReturnsCorrectJsonShape(): void
     {
         $client = $this->createAuthenticatedClient();
-        $client->request('POST', '/api/match', [], ['image' => $this->createTestJpeg()]);
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
 
-        $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', 'application/json');
+        self::assertResponseIsSuccessful();
+        self::assertResponseHeaderSame('content-type', 'application/json');
 
         /** @var Response $response */
         $response = $client->getResponse();
+        /** @var array<string, mixed> $data */
         $data = json_decode((string) $response->getContent(), true);
 
-        $this->assertArrayHasKey('candidates', $data, '"candidates" array is required by the JS doScan actor');
-        $this->assertIsArray($data['candidates']);
-        $this->assertNotEmpty($data['candidates'], 'A high-score match must appear in candidates');
+        self::assertArrayHasKey('candidates', $data, '"candidates" array is required by the JS doScan actor');
+        self::assertIsArray($data['candidates']);
+        self::assertNotEmpty($data['candidates'], 'A high-score match must appear in candidates');
 
+        assert(isset($data['candidates'][0]));
+        /** @var array<string, mixed> $first */
         $first = $data['candidates'][0];
-        $this->assertArrayHasKey('score', $first);
-        $this->assertIsNumeric($first['score']);
-        $this->assertGreaterThanOrEqual(0.85, $first['score']);
-        $this->assertArrayHasKey('tcgCard', $first);
-        $this->assertSame('Test Pikachu', $first['tcgCard']['name']);
-        $this->assertSame(self::FIND_ID, $first['tcgCard']['findId']);
+        self::assertArrayHasKey('score', $first);
+        self::assertIsNumeric($first['score']);
+        self::assertGreaterThanOrEqual(0.85, $first['score']);
+        self::assertArrayHasKey('tcgCard', $first);
+        /** @var array<string, mixed> $tcgCard */
+        $tcgCard = $first['tcgCard'];
+        assert(isset($tcgCard['name'], $tcgCard['findId']));
+        self::assertSame('Test Pikachu', $tcgCard['name']);
+        self::assertSame(self::FIND_ID, $tcgCard['findId']);
 
         // /api/match no longer writes to collection — assert no write happened
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em = self::getContainer()->get(EntityManagerInterface::class);
         assert($em instanceof EntityManagerInterface);
         $em->clear();
         /** @var User $freshUser */
-        $freshUser = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
-        $this->assertCount(0, $freshUser->getCards(), '/api/match must NOT add cards to collection; use /api/match/confirm for that');
+        $freshUser = $em->getRepository(User::class)->findOneBy([
+            'email' => self::TEST_EMAIL,
+        ]);
+        self::assertCount(0, $freshUser->getCards(), '/api/match must NOT add cards to collection; use /api/match/confirm for that');
     }
 
     /**
@@ -167,19 +178,22 @@ final class ApiMatchControllerTest extends WebTestCase
         $client = $this->createAuthenticatedClient();
 
         /** @var DocumentManager $dm */
-        $dm = static::getContainer()->get(DocumentManager::class);
+        $dm = self::getContainer()->get(DocumentManager::class);
         $dm->getDocumentDatabase(TcgCardDocument::class)
             ->selectCollection('tcg_cards')
             ->deleteMany([]);
-        $client->request('POST', '/api/match', [], ['image' => $this->createTestJpeg()]);
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
 
-        $this->assertResponseIsSuccessful();
+        self::assertResponseIsSuccessful();
         /** @var Response $response */
         $response = $client->getResponse();
+        /** @var array<string, mixed> $data */
         $data = json_decode((string) $response->getContent(), true);
 
-        $this->assertArrayHasKey('candidates', $data);
-        $this->assertSame([], $data['candidates'], 'Empty DB must return empty candidates array, never null');
+        self::assertArrayHasKey('candidates', $data);
+        self::assertSame([], $data['candidates'], 'Empty DB must return empty candidates array, never null');
     }
 
     public function testConfirmEndpointAddsCardToCollection(): void
@@ -187,76 +201,96 @@ final class ApiMatchControllerTest extends WebTestCase
         $client = $this->createAuthenticatedClient();
 
         // Reset user's card collection so the count assertion starts from zero
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em = self::getContainer()->get(EntityManagerInterface::class);
         assert($em instanceof EntityManagerInterface);
         /** @var User $user */
-        $user = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
+        $user = $em->getRepository(User::class)->findOneBy([
+            'email' => self::TEST_EMAIL,
+        ]);
         $user->getCards()->clear();
         $em->flush();
 
+        $confirmBody = json_encode([
+            'findId' => self::FIND_ID,
+        ]);
         $client->request(
-            'POST',
+            \Symfony\Component\HttpFoundation\Request::METHOD_POST,
             '/api/match/confirm',
             [],
             [],
-            ['CONTENT_TYPE' => 'application/json'],
-            json_encode(['findId' => self::FIND_ID]) ?: ''
+            [
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            $confirmBody !== false ? $confirmBody : ''
         );
 
-        $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', 'application/json');
+        self::assertResponseIsSuccessful();
+        self::assertResponseHeaderSame('content-type', 'application/json');
 
         /** @var Response $response */
         $response = $client->getResponse();
+        /** @var array<string, mixed> $data */
         $data = json_decode((string) $response->getContent(), true);
 
-        $this->assertArrayHasKey('tcgCard', $data);
-        $this->assertSame('Test Pikachu', $data['tcgCard']['name']);
-        $this->assertSame(self::FIND_ID, $data['tcgCard']['findId']);
+        self::assertArrayHasKey('tcgCard', $data);
+        /** @var array<string, mixed> $tcgCard */
+        $tcgCard = $data['tcgCard'];
+        assert(isset($tcgCard['name'], $tcgCard['findId']));
+        self::assertSame('Test Pikachu', $tcgCard['name']);
+        self::assertSame(self::FIND_ID, $tcgCard['findId']);
 
         // Assert card was persisted to the user's collection
         $em->clear();
         /** @var User $freshUser */
-        $freshUser = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
-        $this->assertCount(1, $freshUser->getCards(), 'confirm endpoint must add the card to the user collection');
+        $freshUser = $em->getRepository(User::class)->findOneBy([
+            'email' => self::TEST_EMAIL,
+        ]);
+        self::assertCount(1, $freshUser->getCards(), 'confirm endpoint must add the card to the user collection');
     }
 
     public function testConfirmEndpointReturns400WhenFindIdMissing(): void
     {
         $client = $this->createAuthenticatedClient();
         $client->request(
-            'POST',
+            \Symfony\Component\HttpFoundation\Request::METHOD_POST,
             '/api/match/confirm',
             [],
             [],
-            ['CONTENT_TYPE' => 'application/json'],
+            [
+                'CONTENT_TYPE' => 'application/json',
+            ],
             '{}'
         );
 
-        $this->assertResponseStatusCodeSame(400);
+        self::assertResponseStatusCodeSame(400);
     }
 
     public function testConfirmEndpointReturns404ForUnknownFindId(): void
     {
         $client = $this->createAuthenticatedClient();
+        $notFoundBody = json_encode([
+            'findId' => 'DOES-NOT-EXIST XR',
+        ]);
         $client->request(
-            'POST',
+            \Symfony\Component\HttpFoundation\Request::METHOD_POST,
             '/api/match/confirm',
             [],
             [],
-            ['CONTENT_TYPE' => 'application/json'],
-            json_encode(['findId' => 'DOES-NOT-EXIST XR']) ?: ''
+            [
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            $notFoundBody !== false ? $notFoundBody : ''
         );
 
-        $this->assertResponseStatusCodeSame(404);
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testConfirmEndpointRejectsUnauthenticated(): void
     {
-        $client = static::createClient();
-        $client->request('POST', '/api/match/confirm');
+        $client = self::createClient();
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match/confirm');
 
-        $this->assertResponseRedirects('/login');
+        self::assertResponseRedirects('/login');
     }
 
     /**
@@ -266,12 +300,14 @@ final class ApiMatchControllerTest extends WebTestCase
      */
     private function createAuthenticatedClient(): KernelBrowser
     {
-        $client = static::createClient();
+        $client = self::createClient();
 
-        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em = self::getContainer()->get(EntityManagerInterface::class);
         assert($em instanceof EntityManagerInterface);
         /** @var User $user */
-        $user = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
+        $user = $em->getRepository(User::class)->findOneBy([
+            'email' => self::TEST_EMAIL,
+        ]);
         $client->loginUser($user);
 
         return $client;
@@ -281,6 +317,7 @@ final class ApiMatchControllerTest extends WebTestCase
     {
         $path = sys_get_temp_dir() . '/tcg_func_' . uniqid() . '.jpg';
         $img = imagecreatetruecolor(1, 1);
+        \assert($img instanceof \GdImage);
         imagejpeg($img, $path);
         imagedestroy($img);
 
@@ -294,7 +331,9 @@ final class ApiMatchControllerTest extends WebTestCase
     private static function cleanPostgres(EntityManagerInterface $em): void
     {
         /** @var User|null $user */
-        $user = $em->getRepository(User::class)->findOneBy(['email' => self::TEST_EMAIL]);
+        $user = $em->getRepository(User::class)->findOneBy([
+            'email' => self::TEST_EMAIL,
+        ]);
         if ($user instanceof User) {
             $user->getCards()->clear();
             $em->flush();
@@ -302,7 +341,9 @@ final class ApiMatchControllerTest extends WebTestCase
             $em->flush();
         }
 
-        $card = $em->getRepository(TcgCardEntity::class)->findOneBy(['findId' => self::FIND_ID]);
+        $card = $em->getRepository(TcgCardEntity::class)->findOneBy([
+            'findId' => self::FIND_ID,
+        ]);
         if ($card !== null) {
             $em->remove($card);
             $em->flush();
