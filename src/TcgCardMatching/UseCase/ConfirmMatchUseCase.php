@@ -6,9 +6,7 @@ namespace App\TcgCardMatching\UseCase;
 
 use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
 use App\User\Entity\User;
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final readonly class ConfirmMatchUseCase
@@ -16,7 +14,6 @@ final readonly class ConfirmMatchUseCase
     public function __construct(
         private TcgCardRepositoryInterface $tcgCardRepository,
         private EntityManagerInterface $entityManager,
-        private LoggerInterface $logger,
     ) {
     }
 
@@ -30,15 +27,7 @@ final readonly class ConfirmMatchUseCase
         }
 
         $user->addCard($tcgCard);
-
-        try {
-            $this->entityManager->flush();
-        } catch (UniqueConstraintViolationException) {
-            $this->logger->info('Card already in collection, treating as success', [
-                'findId' => $findId,
-                'userId' => $user->getId(),
-            ]);
-        }
+        $this->entityManager->flush();
 
         return new ConfirmResult(
             $tcgCard->getName() ?? '',
