@@ -242,7 +242,6 @@
         const MAX_LOG_LINES = 20;
         function log(msg, level = 'default') {
             if (!DEBUG_LOG_ACTIVE) {
-                console.log(msg);
                 return;
             }
             const line = document.createElement('div');
@@ -257,7 +256,7 @@
             // Auch native console für Desktop-Debugging
             if (level === 'error') console.error(msg);
             else if (level === 'warn') console.warn(msg);
-            else console.log(msg);
+            else console.info(msg);
         }
 
         // --- CONFIGURATION ---
