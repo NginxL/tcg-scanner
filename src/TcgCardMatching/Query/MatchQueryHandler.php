@@ -8,7 +8,6 @@ use App\Shared\TcgCard\Document\TcgCard;
 use App\TcgCardMatching\Budget\RecognitionBudgetInterface;
 use App\TcgCardMatching\CardMatcherInterface;
 use App\TcgCardMatching\Document\MatchCandidate;
-use App\TcgCardMatching\Document\MatchQueryResult;
 use App\TcgCardMatching\Exception\ImageNotRecognisedExceptionInterface;
 use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\Exception\VectorSearchFailedException;
@@ -29,7 +28,10 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
     ) {
     }
 
-    public function __invoke(MatchQuery $query): MatchQueryResult
+    /**
+     * @return list<MatchCandidate>
+     */
+    public function __invoke(MatchQuery $query): array
     {
         $description = $query->prompt ?? '';
 
@@ -42,7 +44,7 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
         try {
             $vectorized = $this->vectorizer->vectorize(RequestedObject::new($description, $image));
         } catch (ImageNotRecognisedExceptionInterface) {
-            return new MatchQueryResult($description);
+            return [];
         } catch (\Throwable $e) {
             $this->logger->error('Failed to vectorize match query', [
                 'exception' => $e,
@@ -73,7 +75,7 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
                 ->getAggregation()
                 ->execute();
 
-            return new MatchQueryResult($description, ...array_values($matches->toArray()));
+            return array_values($matches->toArray());
         } catch (\Throwable $e) {
             $this->logger->error('Vector search failed', [
                 'exception' => $e,
@@ -83,7 +85,10 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
         }
     }
 
-    public function match(MatchQuery $query): MatchQueryResult
+    /**
+     * @return list<MatchCandidate>
+     */
+    public function match(MatchQuery $query): array
     {
         return $this->__invoke($query);
     }

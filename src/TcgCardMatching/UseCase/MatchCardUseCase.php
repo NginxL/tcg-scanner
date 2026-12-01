@@ -9,7 +9,6 @@ use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
 use App\TcgCardMatching\CardMatcherInterface;
 use App\TcgCardMatching\Document\MatchCandidate;
 use App\TcgCardMatching\Query\MatchQuery;
-use Doctrine\ODM\MongoDB\DocumentManager;
 use Symfony\AI\Platform\Message\Content\Image;
 
 final readonly class MatchCardUseCase
@@ -19,20 +18,13 @@ final readonly class MatchCardUseCase
     public function __construct(
         private CardMatcherInterface $cardMatcher,
         private TcgCardRepositoryInterface $tcgCardRepository,
-        private DocumentManager $documentManager,
     ) {
     }
 
     public function __invoke(Image $image): MatchResult
     {
         $scannedImage = $image->asDataUrl();
-        $matchQueryResult = $this->cardMatcher->match(new MatchQuery(null, $scannedImage));
-
-        $this->documentManager->persist($matchQueryResult);
-        $this->documentManager->flush();
-
-        /** @var list<MatchCandidate> $allMatches */
-        $allMatches = $matchQueryResult->rawMatches->toArray();
+        $allMatches = $this->cardMatcher->match(new MatchQuery(null, $scannedImage));
         $highScore = array_values(array_filter(
             $allMatches,
             static fn (MatchCandidate $c): bool => $c->score > self::SCORE_THRESHOLD,

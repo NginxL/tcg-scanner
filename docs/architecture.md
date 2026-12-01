@@ -107,9 +107,9 @@ the JSON error `The recognition service is unavailable`, without details. The ma
 that, `TOO MANY REQUESTS` for 429, `DAILY LIMIT REACHED` for the used-up daily budget and `NO MATCH` for an empty
 candidate list.
 
-What is stored: the uploaded image is read from PHP's temp file and is never saved. A `MatchQueryResult` document
-(references to the matched cards, empty description, timestamp) is written to the `match_query_results` collection; a
-TTL index removes it after one hour. The image does leave the server, as input to the Voyage API.
+What is stored: nothing. The uploaded image is read from PHP's temp file and is never saved, and a scan writes no
+document (the match candidates live in memory for the length of the request). The image does leave the server, as
+input to the Voyage API.
 
 What the client does with the result is in [scanner.md](scanner.md): one candidate is confirmed automatically, several
 candidates are shown and the user picks one, none returns to idle.
