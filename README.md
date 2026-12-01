@@ -124,11 +124,7 @@ flowchart LR
 
 ## Setup
 
-1. Copy the environment file and fill in the required values:
-
-```bash
-cp .env.dist .env.local
-```
+1. Create `.env.local` (never committed) and set the required values there. `.env` holds the defaults and contains no secrets.
 
 Required variables:
 

@@ -6,7 +6,8 @@ DATABASE_URL=postgresql://app:!ChangeMe!@database:5432/app
 MONGODB_URI=mongodb://root:root@mongodb:27017/?directConnection=true
 
 # Executables (local)
-DOCKER_COMP = docker compose
+# Compose reads .env by default; .env.local (uncommitted) may override ports and host names.
+DOCKER_COMP = docker compose --env-file .env $(if $(wildcard .env.local),--env-file .env.local)
 
 # Docker containers
 PHP_CONT = $(DOCKER_COMP) exec php
