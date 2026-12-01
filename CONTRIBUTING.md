@@ -30,6 +30,9 @@ environment, because the browser and the tests share one database. A plain `make
 passes in that state.
 
 - Add or update tests for behaviour you change. Security fixes need a test that fails without the fix.
+- Mutation testing (`make infection`, slow) runs nightly in CI; run it locally when you change code that is covered by
+  unit tests. Tests that touch the card collection in MongoDB must leave its search index queryable (see
+  `.claude/testing.md`).
 - Keep pull requests focused: one topic per pull request.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages
   (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `build:`).

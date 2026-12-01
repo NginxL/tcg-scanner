@@ -11,13 +11,11 @@ use App\Tests\Stub\RecordingVectorizer;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\UsesClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 #[CoversClass(VectorizeCommand::class)]
-#[UsesClass(RecordingVectorizer::class)]
 final class VectorizeCommandTest extends KernelTestCase
 {
     private DocumentManager $dm;

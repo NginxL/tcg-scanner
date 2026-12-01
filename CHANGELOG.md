@@ -38,6 +38,13 @@ Upgrading: run `make sf-migrate` (one migration, see Changed). The migration kee
   nothing when the same file is imported again. Bad rows are skipped and reported by row number; a file over 2 MB, with
   more than 20,000 rows or that is not UTF-8 CSV is refused with a message and writes nothing. See
   [docs/collection-csv.md](docs/collection-csv.md).
+- Tests for the import pipeline (`JsonFileReader`, `TcgCardImportService`, the Weiss Schwarz loader and the
+  `app:load-tcg-cards` and `app:mongo:ensure-indexes` commands, end to end against PostgreSQL and MongoDB with small
+  invented files), for `src/User` (repository, e-mail type, forms, verification links) and for the shared card
+  repositories, Doctrine types and value objects, the browse, home and match controllers and the sign-up path
+  (register, signed link, tampered or expired link).
+- A nightly GitHub Actions workflow (`.github/workflows/mutation.yaml`) runs Infection with the thresholds from
+  `infection.json5`.
 
 ### Changed
 
@@ -57,13 +64,17 @@ Upgrading: run `make sf-migrate` (one migration, see Changed). The migration kee
   XState is imported as a module instead of `window.XState`. Webpack entry `match` is now `scan`. Behaviour, labels
   and timings are unchanged; the values the template injected (URLs, CSRF token, demo flag) are `data-scan-*-value`
   attributes of `<body>`. Inline `style` and `on*` attributes of the other templates are classes and Stimulus actions.
+- `make infection` works again: Infection is updated to 0.35 (0.32 cannot start with Symfony Console 8.2), runs the
+  `Project Test Suite` in the default order and without path coverage, and `minMsi`/`minCoveredMsi` are set to
+  measured values. The test stubs are no longer named in `#[UsesClass]` (that made PHPUnit warn under coverage).
 
 ### Fixed
 
 - The card browser and Turbo work again. Since 0.2.0 the script `app.js` stopped with `require is not defined`
   (`require.context` in `assets/stimulus_bootstrap.js` is not available in an ES module build), so no Stimulus
   controller started: clicking a game or a set in the card browser did nothing. The scan page was not affected.
-
+- `/browse/game/{id}/sets` and `/browse/set/{id}/cards` answer 404 for an id that is not a number (or is too
+  long to be one) instead of 500.
 
 ## [0.2.0] - 2026-12-01
 
