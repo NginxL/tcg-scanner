@@ -8,6 +8,12 @@ framework:
         cookie_samesite: lax
         cookie_httponly: true
 
+    # Client IP behind a reverse proxy (login throttling and the registration limiter key on it). Comma-separated
+    # IPs/CIDRs; the container entrypoint derives it from CADDY_TRUSTED_PROXIES when it is not set. Unset: no proxy is
+    # trusted and forwarded headers are ignored. The host header is deliberately not trusted.
+    trusted_proxies: '%env(default::SYMFONY_TRUSTED_PROXIES)%'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-port']
+
     #esi: true
     #fragments: true
 

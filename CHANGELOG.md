@@ -22,3 +22,19 @@ First public release.
 - Demo mode (`make demo`): try the app without an API key or card data. It uses its own databases, twelve invented
   sample cards and a simulated recognition, and makes no outbound calls.
 - Docker setup with FrankenPHP, PostgreSQL and MongoDB: development stack, production image and CI.
+
+### Security and deployment
+
+- Symfony now trusts the reverse proxies listed in `CADDY_TRUSTED_PROXIES` (via `SYMFONY_TRUSTED_PROXIES`, derived by the
+  entrypoint), so the login throttling and the registration limiter see the real client IP behind a proxy.
+- `tls internal` moved from the Caddyfile to the dev, demo and test stacks. Production uses Caddy's automatic HTTPS for
+  `SERVER_NAME` (or `SERVER_NAME=:80` behind a TLS-terminating proxy).
+- The production container runs as an unprivileged user. Caddy volumes created by an older root-run container must be
+  chowned (or recreated) once.
+- `compose.prod.yaml` takes the publish address from `PROD_BIND_ADDRESS` (default all interfaces); the release gate
+  binds to 127.0.0.1.
+- GitHub Actions are pinned to commit SHAs; the release gate runs actionlint and zizmor; the Postgres image is pinned
+  by digest.
+- The Weiss Schwarz importer no longer stores the publisher's logo URL, and the game library never loads a remote logo.
+- The dev stack really runs in debug mode now (empty `APP_DEBUG` removed); `DEFAULT_URI` comes from `APP_DEFAULT_URI`;
+  Doctrine uses `serverVersion=16` everywhere.

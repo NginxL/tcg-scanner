@@ -119,12 +119,20 @@ There is no server-side score check or auto-add; confirmation is always an expli
   details only go to the log.
 - **Headers** (`frankenphp/Caddyfile`): `X-Content-Type-Options`, `Referrer-Policy`,
   `Content-Security-Policy: frame-ancestors 'none'`, and a `Permissions-Policy` that disables Topics.
-- **Proxy trust**: Caddy only honours `X-Forwarded-*` from `CADDY_TRUSTED_PROXIES` (default `127.0.0.1/32`). Behind a
-  reverse proxy set it to the proxy's CIDR, otherwise all clients share one IP for the login and registration limits.
+- **Proxy trust**: Caddy only honours `X-Forwarded-*` from `CADDY_TRUSTED_PROXIES` (default `127.0.0.1/32`). Symfony
+  must trust the proxy as well, because `getClientIp()` feeds the login throttling and the registration limiter:
+  `framework.trusted_proxies` reads `SYMFONY_TRUSTED_PROXIES`, which `docker-entrypoint.sh` derives from
+  `CADDY_TRUSTED_PROXIES` (spaces to commas) unless it is set explicitly. Only `X-Forwarded-For/-Proto/-Port` are
+  trusted, not the host header. Behind a reverse proxy set `CADDY_TRUSTED_PROXIES` to the proxy's CIDR, otherwise all
+  clients share one IP for the login and registration limits.
+- **TLS**: `frankenphp/Caddyfile` has no `tls` directive. The dev, demo and test stacks add `tls internal` through
+  `CADDY_SERVER_EXTRA_DIRECTIVES` in `compose.override.yaml` (and serve `php:443` for the E2E browser). Production gets
+  automatic HTTPS for `SERVER_NAME`, or `SERVER_NAME=:80` behind a TLS-terminating proxy.
 - **Dev vs prod**: the dev stack runs with the profiler and debug mode and publishes the app on `127.0.0.1` only
   (`APP_BIND_ADDRESS`); Postgres, MongoDB, Selenium and mailpit follow `DEV_BIND_ADDRESS` (also `127.0.0.1`). The
-  production overlay (`compose.prod.yaml`) publishes the app on all interfaces, publishes no database ports, and
-  refuses to start unless the secrets are set.
+  production overlay (`compose.prod.yaml`) publishes the app on `PROD_BIND_ADDRESS` (default all interfaces; the
+  release gate uses `127.0.0.1`), runs the container as the unprivileged user `app` (the dev image stays root for the
+  bind mount), publishes no database ports, and refuses to start unless the secrets are set.
 
 ## Source layout
 
