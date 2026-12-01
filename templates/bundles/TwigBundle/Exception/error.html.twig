@@ -1,0 +1,19 @@
+{# Error page of the production environment (the debug page of the dev environment is Symfony's own). Standalone: it must
+   not need a session, a user or the database, and it must not use inline styles or scripts (Content-Security-Policy). #}
+<!DOCTYPE html>
+<html lang="en" data-theme="dim">
+<head>
+    <meta charset="{{ _charset }}">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex,nofollow">
+    <title>{{ status_code }} {{ status_text }} · TCG Scanner</title>
+    {{ encore_entry_link_tags('app') }}
+</head>
+<body class="min-h-screen bg-base-200 flex items-center justify-center">
+<main class="text-center space-y-4 px-4">
+    <h1 class="text-5xl font-bold">{{ status_code }}</h1>
+    <p class="text-lg">{{ status_text }}</p>
+    <a href="/" class="btn btn-primary">Back to the start page</a>
+</main>
+</body>
+</html>

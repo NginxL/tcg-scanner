@@ -58,6 +58,8 @@ if grep -qi '^strict-transport-security:' "${work_dir}/login.headers"; then
     fail "the demo sends a Strict-Transport-Security header"
 fi
 ok "no Strict-Transport-Security header outside production"
+grep -qi "^content-security-policy:.*script-src 'self';" "${work_dir}/login.headers" || fail "the login page has no strict Content-Security-Policy"
+ok "the login page carries the Content-Security-Policy"
 
 # 2. Pages render for the logged-in user and show the demo notice.
 for page in /match /browse; do
@@ -66,13 +68,13 @@ for page in /match /browse; do
     grep -q 'Demo mode: card recognition is simulated' "${work_dir}/page.html" || fail "the demo notice is missing on ${page}"
     ok "${page} renders with the demo notice"
 done
-grep -q 'data-sample-url' <(curl "${curl_opts[@]}" --cookie "${jar}" "${base_url}/match") || fail "/match shows no sample cards"
+grep -q 'data-scan-target="sample"' <(curl "${curl_opts[@]}" --cookie "${jar}" "${base_url}/match") || fail "/match shows no sample cards"
 ok "/match offers the sample cards"
 
 # 3. A sample image is recognised. The API wants the stateless CSRF token that the scan page embeds, sent as a header
 # with a same-origin Origin (what the page's fetch() does); without it the answer is 403.
-api_token="$(curl "${curl_opts[@]}" --cookie "${jar}" "${base_url}/match" | sed -n 's/.*const CSRF_TOKEN *= *"\([^"]*\)".*/\1/p' | head -n 1)"
-[ -n "${api_token}" ] || fail "no CSRF_TOKEN on /match"
+api_token="$(curl "${curl_opts[@]}" --cookie "${jar}" "${base_url}/match" | sed -n 's/.*data-scan-csrf-token-value="\([^"]*\)".*/\1/p' | head -n 1)"
+[ -n "${api_token}" ] || fail "no CSRF token on /match"
 no_token_status="$(curl "${curl_opts[@]}" --cookie "${jar}" --header "Origin: ${base_url}" --output /dev/null --write-out '%{http_code}' \
     --form "image=@${sample_file};type=image/png" "${base_url}/api/match")"
 [ "${no_token_status}" = "403" ] || fail "POST /api/match without CSRF header returned HTTP ${no_token_status}, expected 403"

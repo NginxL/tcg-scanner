@@ -1,0 +1,18 @@
+/* Demo environment only: notice on top of every page. "overlay" lays it over a full-screen page such as the scanner. */
+.demo-banner {
+    background: #f5a524;
+    color: #1a1200;
+    text-align: center;
+    font-size: .8rem;
+    font-weight: 600;
+    line-height: 1.2;
+    padding: .35rem 1rem;
+}
+
+.demo-banner--overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+}

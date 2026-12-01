@@ -181,6 +181,10 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
   your domain (ports 80 and 443 must be reachable for the ACME challenge). The dev, demo and test stacks use Caddy's
   internal CA instead (`tls internal`, set in `compose.override.yaml`). Behind a TLS-terminating proxy set
   `SERVER_NAME=:80` and publish only port 80 to the proxy.
+- **Content-Security-Policy:** every page carries a strict policy (scripts and styles only from the app itself, no
+  inline code, no eval; images from the own origin and `https:` because card images come from the hosts in the card
+  data). Templates must not contain inline `<script>`, `<style>`, `style=` or `on*=`; see
+  [docs/architecture.md](docs/architecture.md#accounts-and-security).
 - **HSTS:** the production stack sends `Strict-Transport-Security: max-age=31536000` (no `includeSubDomains`, no
   `preload`); dev and demo do not. Once a browser has seen it, plain HTTP and certificate errors for your domain can no
   longer be clicked through for a year, so make sure HTTPS works before you expose the production stack. Set

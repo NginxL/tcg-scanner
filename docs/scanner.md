@@ -8,7 +8,18 @@ The match page identifies trading cards from a live camera feed using vector sim
 | Match API (`POST /api/match`, multipart field `image`) | `src/Controller/ApiMatchController.php` |
 | Confirm API (`POST /api/match/confirm`, JSON `{"findId": "..."}`) | `src/Controller/ApiMatchController.php` |
 
-All page logic lives in one inline `<script type="module">` block in `match.html.twig`; there is no Stimulus controller for this page. The only separate file is `assets/match.js` (Webpack Encore entry `match`), which bundles XState and exposes it as `window.XState` so the page does not load it from a CDN. With `?_test=1` in the URL the page also exposes the state machine as `window.tcgActor` for the browser E2E test.
+The page has no inline script or style (it runs under a strict Content-Security-Policy, see [architecture.md](architecture.md#accounts-and-security)). The code is the Webpack Encore entry `scan` (`assets/scan.js`, which also imports `assets/styles/scan.css`). The page is full screen and does not load the Tailwind build or Turbo; `match.html.twig` brings its own `<body>`.
+
+| File | Purpose |
+|---|---|
+| `assets/scan/scan_controller.js` | Stimulus controller `scan` on `<body>`: camera start, rendering of the status line, result and choices, the API calls, the demo sample strip. Elements are Stimulus targets (`data-scan-target`); the ids (`#status-indicator`, `#ui-layer`, `#display-name`, ...) stay because the E2E test and the CSS use them |
+| `assets/scan/machine.js` | The XState machine (states, transitions, timings). It has no DOM or network access: the controller passes hooks |
+| `assets/scan/config.js` | The tunable constants (table below) |
+| `assets/scan/api.js` | `callApi()` with CSRF header and the error labels (`ApiFailure`) |
+| `assets/scan/frames.js`, `detector.js` | Reading pixels from the video; background learning, card presence and motion |
+| `assets/scan/zoom.js` | Pinch-to-zoom |
+
+Values that Twig used to write into the script reach the controller as Stimulus values (`stimulus_controller()` in the template renders `data-scan-login-url-value`, `-match-url-value`, `-confirm-url-value`, `-csrf-token-value`, `-csrf-header-value` and `-demo-value` on `<body>`). In demo mode `<body>` also has the class `is-demo`, which the stylesheet uses for the sample strip. With `?_test=1` in the URL the controller exposes the state machine as `window.tcgActor` for the browser E2E test.
 
 ## Flow
 
@@ -24,7 +35,7 @@ camera opens
        one candidate    -> confirmed right away
        several          -> user picks one
   -> POST /api/match/confirm adds the card to the user's collection
-  -> progress bar (2.5 s), then "SAVED!", reset after 3 s
+  -> progress bar (2.5 s), then "SAVED!", after 3 s "REMOVE CARD" until the card has left the frame, then idle again
 ```
 
 Moving the card or taking it out of the frame at any point sends the machine back to `idle`. The card is already in the collection once `POST /api/match/confirm` has succeeded; the progress bar afterwards is only feedback and cannot undo the save. A failed match or confirm request shows a message in the status line for 2.5 s (`ERROR_DISPLAY`) and then returns to `idle`: `SERVICE ERROR` (HTTP 5xx, including 502 when Voyage or MongoDB fail, or no network), `TOO MANY REQUESTS` (HTTP 429) and `NO MATCH` (no candidate above the threshold). `DAILY LIMIT REACHED` (HTTP 503 with a `Retry-After` header: the instance's daily recognition budget is used up) is different: it is not cleared after 2.5 s but moves the machine to the final state `limitReached`, so the page stops sending images until it is reloaded. An expired session (HTTP 401 or a redirect to the login page) sends the browser to the login page. In demo mode the notice that only the sample cards are recognised is still shown below the scanner.
@@ -33,11 +44,15 @@ Without a camera, or after the permission prompt was declined, the status line s
 
 ## State machine
 
-The page is driven by an XState v5 machine with the states `idle`, `stabilizing`, `scanning`, `choosing`, `confirming`, `failed` (error message, then back to `idle`), `limitReached` (final), `success` and `confirmed`. Events: `SCAN_TICK` (card present), `CARD_REMOVED` (motion detected), `CARD_CHOSEN` (user picked a candidate), `CONFIRMED` (progress bar finished).
+The page is driven by an XState v5 machine with the states `idle`, `stabilizing`, `scanning`, `choosing`, `confirming`, `failed` (error message, then back to `idle`), `limitReached` (final), `success`, `confirmed` and `awaitingRemoval`. Events: `SCAN_TICK` (card present), `CARD_REMOVED` (motion detected), `CARD_CHOSEN` (user picked a candidate), `CONFIRMED` (progress bar finished), `CARD_GONE` (presence check: the card is no longer in the frame), `SAMPLE_PICKED` (demo).
+
+### Wait for removal
+
+`confirmed` goes to `awaitingRemoval` after `CONFIRMED_RESET`, and so does `failed` when the label was `NO MATCH` (after `ERROR_DISPLAY`); other failures (service error, rate limit) still go straight to `idle`, because the card may well be recognised on the next try. In `awaitingRemoval` the status line says `REMOVE CARD`, the result panel is hidden, and the background is not re-learned: the old (empty) background stays the reference. The poll that looks for cards (`SCAN_INTERVAL`) sends `CARD_GONE` as soon as one presence check finds no card, and motion (`CARD_REMOVED`) also ends the wait; both lead to `idle`, which calibrates again and then behaves as before. `choosing` needed no change: it already ends with `CARD_REMOVED`. `limitReached` stays final. Without a camera stream (demo without a camera) the machine skips the wait, and `SAMPLE_PICKED` is accepted in `awaitingRemoval` too, so tapping sample cards works repeatedly.
 
 ## Tunable constants
 
-Declared at the top of the script block.
+In `assets/scan/config.js`.
 
 | Constant | Default | Purpose |
 |---|---|---|
@@ -55,9 +70,9 @@ Declared at the top of the script block.
 ## Detection details
 
 - Presence and motion checks compare 64x64 downscaled frames of the scan frame area against a running-average background (per-channel difference above 25 for presence, above 30 for motion).
-- `captureFrame()` crops the scan frame area from the video at native resolution, scales it to 800 px width and exports a JPEG (quality 0.92).
+- `FrameSource.captureFrame()` crops the scan frame area from the video at native resolution, scales it to 800 px width and exports a JPEG (quality 0.92).
 - Pinch-to-zoom uses hardware zoom when the camera supports it and a CSS scale otherwise. Double-tap resets the zoom.
-- `DEBUG_LOG_ACTIVE` toggles the on-screen debug log.
+- `DEBUG_LOG_ACTIVE` (top of `scan_controller.js`) toggles the on-screen debug log.
 
 ## Server side
 

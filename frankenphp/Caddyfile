@@ -41,8 +41,13 @@
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
-		Content-Security-Policy "frame-ancestors 'none'"
 	}
+
+	# Content-Security-Policy: Symfony sets the policy of the application's pages and error pages
+	# (ContentSecurityPolicySubscriber). This is the fallback for the files Caddy serves itself (assets, images): they
+	# need nothing from other origins and are never framed. "?" keeps a policy that the response already has.
+	@staticFile file {path}
+	header @staticFile ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 
 	# Disable Topics tracking if not enabled explicitly: https://github.com/jkarlin/topics
 	header ?Permissions-Policy "browsing-topics=()"
