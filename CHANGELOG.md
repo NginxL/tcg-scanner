@@ -7,7 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-Upgrading: run `make sf-migrate` (one migration, see Changed). The migration keeps every collection row.
+## [0.3.0] - 2026-12-01
+
+Upgrading from 0.2.0: run `make start` (rebuilds the images and the frontend assets), `make vendor` and
+`make sf-migrate` (one migration, see Changed). The migration keeps every collection row.
 
 ### Security
 
