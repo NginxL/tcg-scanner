@@ -38,6 +38,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Community files: issue forms, a pull request template and a code of conduct (Contributor Covenant 2.1).
 - `POST /verify/resend` (form at `/verify/resend`, linked from the login page while registration is enabled) sends a new
   confirmation mail. It is limited to 5 requests per hour per client IP, and the answer is the same whether the
   address has an account, is verified or unknown.
