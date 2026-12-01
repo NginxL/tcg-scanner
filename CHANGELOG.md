@@ -23,6 +23,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- A scan no longer writes a `MatchQueryResult` document to MongoDB; nothing ever read it back. The collection
+  `MatchQueryResult` is not used any more and can be dropped by hand.
 - E-mail addresses are trimmed and stored lower-cased, and login ignores the case. A migration lower-cases existing
   addresses, except rows whose lower-cased address would collide with another row (they keep their spelling and have
   to be merged by hand). The migration cannot be reverted.

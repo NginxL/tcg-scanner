@@ -85,8 +85,7 @@ final readonly class DemoSeeder
             throw new DemoSeedFailedException(\sprintf('Cannot read the image of %s.', $card->findId()));
         }
 
-        $result = $this->cardMatcher->match(new MatchQuery(null, 'data:image/png;base64,' . base64_encode($bytes)));
-        $best = $result->rawMatches->first();
+        $best = $this->cardMatcher->match(new MatchQuery(null, 'data:image/png;base64,' . base64_encode($bytes)))[0] ?? null;
 
         return $best instanceof MatchCandidate && $best->tcgCard->findId === $card->findId() && $best->score >= self::MIN_SCORE;
     }

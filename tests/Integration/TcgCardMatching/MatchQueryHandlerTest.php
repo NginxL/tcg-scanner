@@ -39,7 +39,6 @@ final class MatchQueryHandlerTest extends KernelTestCase
 
         $db = $dm->getDocumentDatabase(TcgCard::class);
         $db->selectCollection('tcg_cards')->drop();
-        $db->selectCollection('match_query_results')->drop();
 
         // Allow Atlas Local to fully process the drop before starting a new index build
         sleep(2);
@@ -71,7 +70,6 @@ final class MatchQueryHandlerTest extends KernelTestCase
         $dm = self::getContainer()->get(DocumentManager::class);
         $db = $dm->getDocumentDatabase(TcgCard::class);
         $db->selectCollection('tcg_cards')->drop();
-        $db->selectCollection('match_query_results')->drop();
         self::ensureKernelShutdown();
 
         parent::tearDownAfterClass();
@@ -94,9 +92,9 @@ final class MatchQueryHandlerTest extends KernelTestCase
 
         $result = $handler(new MatchQuery('Cinder Fox test card', null));
 
-        self::assertFalse($result->rawMatches->isEmpty(), 'Expected at least one match candidate');
+        self::assertNotSame([], $result, 'Expected at least one match candidate');
 
-        $first = $result->rawMatches->first();
+        $first = $result[0];
         self::assertInstanceOf(MatchCandidate::class, $first);
         self::assertSame('TEST-001 RR', $first->tcgCard->findId);
         self::assertGreaterThan(0.5, $first->score, 'Expected high dot-product score for identical vectors');
