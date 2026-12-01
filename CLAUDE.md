@@ -59,15 +59,11 @@ Card data flows through three stages:
 2. **Vectorize** (`ai:store:vectorize`): Queries MongoDB for documents where `embeddingVector IS NULL` (filtered by `--regex` on `findId`), batches them in chunks of 500, calls the Voyage `voyage-multimodal-3.5` model, and writes vectors back to MongoDB via `findAndUpdate`.
 3. **Ensure indexes**: `$schemaManager->ensureIndexes()` + `createSearchIndexes()` must be called before the first vector search (done in the loader and in `ApiMatchController`). The MongoDB vector search index is named `default` on path `embeddingVector`.
 
-### Two card-matching approaches
+### Card matching
 
-| Approach | Entry point | How it works |
-|---|---|---|
-| **LLM analysis** | `CardAnalyzerService::analyzeImage()` | Sends image to Vertex AI (`gemini-2.5-flash-lite`), returns structured `CardRecognitionDto` (name, set\_code, card\_number, rarity, confidence scores). No DB lookup — caller must resolve the DTO to a card. |
-| **Vector search** | `MatchQueryHandler` | Vectorizes the query (text + optional image) via Voyage, runs MongoDB Atlas Vector Search (top-10, 200 candidates, dot-product), persists a `MatchQueryResult` document, returns `MatchCandidate[]` with scores. `ApiMatchController` auto-adds a card to the user's collection when score > 0.85. |
+Card identification uses vector search only (`MatchQueryHandler`): it vectorizes the query (text + optional image) via Voyage, runs MongoDB Atlas Vector Search (top-10, 200 candidates, dot-product), persists a `MatchQueryResult` document, and returns `MatchCandidate[]` with scores. `ApiMatchController` auto-adds a card to the user's collection when score > 0.85. LLM-based scanning was removed and is on the roadmap.
 
-`CardAnalyzerService` uses `#[Autowire(service: 'ai.platform.vertexai')]`.
-`MatchQueryHandler` uses the same platform alias for LLM calls but `#[Autowire(service: 'ai.vectorizer.voyage')]` for embeddings.
+`MatchQueryHandler` uses `#[Autowire(service: 'ai.vectorizer.voyage')]` for embeddings.
 
 ### AI bundle configuration
 
@@ -80,12 +76,12 @@ vectorizer:
     model: 'voyage-multimodal-3.5'
 ```
 
-The Vertex AI and Voyage platforms are wired in `config/packages/ai_vertex_ai_platform.yaml` and `config/packages/ai_voyage_platform.yaml`. `DoctrineODMStore` (`src/TcgCardMatching/Store/DoctrineODMStore.php`) implements `StoreInterface` and is wired in `services.yaml` with `$documentClass: 'App\Document\TcgCard'` (note: this is a stale class reference — the real document class is `App\Shared\TcgCard\Document\TcgCard`).
+The Voyage platform is wired in `config/packages/ai_voyage_platform.yaml`.
 
 ### Shared domain vs. feature domains
 
 - `src/Shared/TcgCard/` — entities, repositories, DTOs, and the MongoDB document that are shared across features.
-- `src/TcgCardMatching/` — the card-recognition feature: `CardAnalyzerService`, CQRS-style `MatchQuery`/`MatchQueryHandler`, `DoctrineODMStore`, `RequestedObject` value object, and MongoDB result documents.
+- `src/TcgCardMatching/` — the card-recognition feature: CQRS-style `MatchQuery`/`MatchQueryHandler`, `RequestedObject` value object, and MongoDB result documents.
 - `src/Import/` — data import: `TcgCardWeissSchwarzLoader` (only TCG game implemented), `LoadTcgCardsCommand`, `VectorizeCommand`, and market-price importer.
 - `src/User/` — user entity, registration, and email verification.
 

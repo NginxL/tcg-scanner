@@ -25,6 +25,3 @@ services:
     App\Shared\TcgCard\Repository\TcgGameRepositoryInterface: '@App\Shared\TcgCard\Repository\TcgGameRepository'
     App\User\Repository\UserRepositoryInterface: '@App\User\Repository\UserRepository'
 
-    App\TcgCardMatching\UseCase\ScanCardUseCase:
-        arguments:
-            $uploadsDir: '%kernel.project_dir%/public/uploads'
