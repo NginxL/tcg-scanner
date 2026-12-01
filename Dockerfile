@@ -32,7 +32,8 @@ COPY --link src/ src/
 RUN bun run build
 
 
-# Base FrankenPHP image
+
+# Base FrankenPHP image: what the application needs at runtime, and nothing else (it is the base of the production image)
 FROM frankenphp_upstream AS frankenphp_base
 
 WORKDIR /app
@@ -45,23 +46,68 @@ RUN set -eux; \
 	apt-get update; \
 	apt-get install -y --no-install-recommends \
 		file \
-		git \
-		postgresql-client \
 		curl \
 		ca-certificates \
 	; \
 	rm -rf /var/lib/apt/lists/*; \
 	install-php-extensions \
-		@composer \
 		apcu \
 		intl \
 		opcache \
 		zip \
 		gd \
-		imagick \
 		mongodb \
 		bcmath \
 	;
+
+ENV PHP_INI_SCAN_DIR=":$PHP_INI_DIR/app.conf.d"
+
+###> recipes ###
+###> doctrine/mongodb-odm-bundle ###
+# The mongodb extension is installed with the other extensions above (latest 2.x; composer.json needs ^2.5).
+###< doctrine/mongodb-odm-bundle ###
+###> doctrine/doctrine-bundle ###
+RUN install-php-extensions pdo_pgsql
+###< doctrine/doctrine-bundle ###
+###< recipes ###
+
+COPY --link frankenphp/conf.d/10-app.ini $PHP_INI_DIR/app.conf.d/
+COPY --link --chmod=755 frankenphp/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
+COPY --link frankenphp/Caddyfile /etc/frankenphp/Caddyfile
+
+ENTRYPOINT ["docker-entrypoint"]
+
+HEALTHCHECK --start-period=60s CMD curl http://localhost:2019/metrics --silent --show-error --fail --output /dev/null || exit 1
+CMD [ "frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile" ]
+
+# Build tooling (Composer, git): the base of the dev image and of the production build stage. Never shipped.
+FROM frankenphp_base AS frankenphp_tools
+
+# hadolint ignore=DL3008
+RUN set -eux; \
+	apt-get update; \
+	apt-get install -y --no-install-recommends git; \
+	rm -rf /var/lib/apt/lists/*; \
+	install-php-extensions @composer
+
+RUN git config --global --add safe.directory /app
+
+# https://getcomposer.org/doc/03-cli.md#composer-allow-superuser
+ENV COMPOSER_ALLOW_SUPERUSER=1
+
+# Dev FrankenPHP image
+FROM frankenphp_tools AS frankenphp_dev
+
+ENV APP_ENV=dev
+ENV XDEBUG_MODE=off
+ENV FRANKENPHP_WORKER_CONFIG=watch
+
+# Backup targets of the Makefile (pg_dump, psql) run in this image only.
+# hadolint ignore=DL3008
+RUN set -eux; \
+	apt-get update; \
+	apt-get install -y --no-install-recommends postgresql-client; \
+	rm -rf /var/lib/apt/lists/*
 
 # MongoDB database tools (mongodump/mongorestore for the backup targets). Pinned version and checksum per
 # architecture; MongoDB publishes no Debian build for arm64, the Ubuntu one is a static Go binary.
@@ -84,38 +130,6 @@ RUN set -eux; \
 	rm -rf /tmp/mongodb-tools.tgz /tmp/mongodb-tools.sha256 "/tmp/${dir}"; \
 	mongodump --version
 
-RUN git config --global --add safe.directory /app
-
-# https://getcomposer.org/doc/03-cli.md#composer-allow-superuser
-ENV COMPOSER_ALLOW_SUPERUSER=1
-
-ENV PHP_INI_SCAN_DIR=":$PHP_INI_DIR/app.conf.d"
-
-###> recipes ###
-###> doctrine/mongodb-odm-bundle ###
-# The mongodb extension is installed with the other extensions above (latest 2.x; composer.json needs ^2.5).
-###< doctrine/mongodb-odm-bundle ###
-###> doctrine/doctrine-bundle ###
-RUN install-php-extensions pdo_pgsql
-###< doctrine/doctrine-bundle ###
-###< recipes ###
-
-COPY --link frankenphp/conf.d/10-app.ini $PHP_INI_DIR/app.conf.d/
-COPY --link --chmod=755 frankenphp/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
-COPY --link frankenphp/Caddyfile /etc/frankenphp/Caddyfile
-
-ENTRYPOINT ["docker-entrypoint"]
-
-HEALTHCHECK --start-period=60s CMD curl http://localhost:2019/metrics --silent --show-error --fail --output /dev/null || exit 1
-CMD [ "frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile" ]
-
-# Dev FrankenPHP image
-FROM frankenphp_base AS frankenphp_dev
-
-ENV APP_ENV=dev
-ENV XDEBUG_MODE=off
-ENV FRANKENPHP_WORKER_CONFIG=watch
-
 RUN mv "$PHP_INI_DIR/php.ini-development" "$PHP_INI_DIR/php.ini"
 
 RUN set -eux; \
@@ -127,8 +141,9 @@ COPY --link frankenphp/conf.d/20-app.dev.ini $PHP_INI_DIR/app.conf.d/
 
 CMD [ "frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile", "--watch" ]
 
-# Prod FrankenPHP image
-FROM frankenphp_base AS frankenphp_prod
+# Production build stage: installs vendors, builds the autoloader and the compiled environment. Only /app is copied
+# into the production image, so Composer and git stay behind.
+FROM frankenphp_tools AS frankenphp_prod_build
 
 ENV APP_ENV=prod
 
@@ -156,7 +171,18 @@ RUN set -eux; \
 	if [ -f importmap.php ]; then \
 		php bin/console asset-map:compile; \
 	fi; \
-	chmod +x bin/console; sync;
+	chmod +x bin/console; sync
+
+# Prod FrankenPHP image
+FROM frankenphp_base AS frankenphp_prod
+
+ENV APP_ENV=prod
+
+RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+
+COPY --link frankenphp/conf.d/20-app.prod.ini $PHP_INI_DIR/app.conf.d/
+
+COPY --link --from=frankenphp_prod_build /app /app
 
 # Run as an unprivileged user (FrankenPHP's non-root recipe, https://frankenphp.dev/docs/docker/#running-as-a-non-root-user).
 # The application files stay owned by root and read-only for the app user; only the Caddy state and var/ are writable.

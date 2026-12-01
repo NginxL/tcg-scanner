@@ -24,7 +24,8 @@ make test c='--testsuite="Project Test Suite"'  # unit, functional and integrati
 APP_ENV=test make up && make test c='--testsuite=E2E'; make up   # browser tests, then back to the dev environment
 ```
 
-`make test` creates and migrates the test database itself. The browser tests need the `php` container in the test
+`make test` starts the Selenium browser (Compose profile `e2e`, not part of a plain `make up`) and creates and
+migrates the test database itself. The browser tests need the `php` container in the test
 environment, because the browser and the tests share one database. A plain `make test` runs both suites and only
 passes in that state.
 

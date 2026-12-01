@@ -60,7 +60,8 @@ Four jobs (`.github/workflows/ci.yaml`):
 
 - **Tests & Static Analysis** runs against the Docker stack and reports all failures together: `composer validate`,
   `composer audit`, PHPStan, ECS, Rector dry-run, Twig/YAML/container lint, schema validation, PHPUnit (unit,
-  integration, functional) and the E2E browser tests.
+  integration, functional) and the E2E browser tests. The stack is started with `--profile e2e`, which adds the Selenium
+  browser (`make test` does the same locally).
 - **Release gate (static)**: `bin/release-check.sh static` (dependency audits, tracked-file deny list, forbidden
   strings, gitleaks over the full history, actionlint and zizmor).
 - **Production image smoke test**: `bin/release-check.sh prod` builds the production image, starts the production

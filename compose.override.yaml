@@ -91,7 +91,10 @@ services:
       MP_SMTP_AUTH_ACCEPT_ANY: 1
       MP_SMTP_AUTH_ALLOW_INSECURE: 1
 
+  # Chromium for the E2E browser tests (Panther). Not started by "up": it lives in the "e2e" profile, which "make test"
+  # and CI activate (docker compose --profile e2e up --wait selenium).
   selenium:
+    profiles: [e2e]
     image: selenium/standalone-chromium:156.0-20261124@sha256:63b48b7cfab51ae3604bd11f83d62146961f707bebbce4f98ac542e0be29b645
     shm_size: 2gb
     environment:

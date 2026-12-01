@@ -132,7 +132,7 @@ make_fresh_clone() {
 
 check_composer_audit() {
 	local name="composer audit" out
-	if ! docker build --quiet --target frankenphp_base -t "${AUDIT_IMAGE}" "${ROOT}" >"${TMP}/audit-build.log" 2>&1; then
+	if ! docker build --quiet --target frankenphp_tools -t "${AUDIT_IMAGE}" "${ROOT}" >"${TMP}/audit-build.log" 2>&1; then
 		record FAIL "${name}" "could not build the php image: $(tail -n 1 "${TMP}/audit-build.log")"
 		return
 	fi
@@ -273,7 +273,7 @@ IMAGE_DENY='^\./(\.git|\.github|\.claude|tests|docs|demo|node_modules|backup|fil
 SECRET_SHAPES='pa-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|-----BEGIN|xox[bap]-|[A-Fa-f0-9]{32,}|[A-Za-z0-9+/_-]{40,}'
 
 check_prod_image() {
-	local name="prod image contents" image="${GATE_IMAGES_PREFIX}app-php:prod" files hits env_out problems="" key
+	local name="prod image contents" image="${GATE_IMAGES_PREFIX}app-php:prod" files hits env_out problems="" key tools
 	if ! make_fresh_clone; then
 		record FAIL "${name}" "could not clone ${ROOT}"
 		return 1
@@ -295,6 +295,14 @@ check_prod_image() {
 	if [ -n "${hits}" ]; then
 		problems+="denied paths in /app: ${hits}; "
 	fi
+	# Dev and build tooling stays out of the production image (the Dockerfile keeps it in the dev and build stages).
+	if ! tools="$(docker run --rm --entrypoint sh "${image}" -c 'for t in git composer pg_dump psql mongodump mongorestore; do command -v "$t"; done; true')"; then
+		record FAIL "${name}" "could not look for dev tooling in ${image}"
+		return 1
+	fi
+	if [ -n "${tools}" ]; then
+		problems+="dev tooling in the image: $(printf '%s' "${tools}" | tr '\n' ' '); "
+	fi
 	for key in APP_SECRET VOYAGE_API_KEY; do
 		if ! printf '%s\n' "${env_out}" | grep -qx "${key}="; then
 			problems+="${key} is missing or not empty in .env.local.php; "
@@ -304,7 +312,7 @@ check_prod_image() {
 		problems+="a value in .env.local.php looks like a real key: $(printf '%s\n' "${env_out}" | grep -E -e "=.*(${SECRET_SHAPES})" | cut -d= -f1 | tr '\n' ' '); "
 	fi
 	if [ -z "${problems}" ]; then
-		record PASS "${name}" "$(printf '%s\n' "${files}" | wc -l | tr -d ' ') paths in /app, none denied; APP_SECRET and VOYAGE_API_KEY empty, no key-like values"
+		record PASS "${name}" "$(printf '%s\n' "${files}" | wc -l | tr -d ' ') paths in /app, none denied; no git, composer, pg_dump or mongodump; APP_SECRET and VOYAGE_API_KEY empty, no key-like values"
 		return 0
 	fi
 	record FAIL "${name}" "${problems}"
