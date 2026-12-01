@@ -18,7 +18,7 @@
 {% for type, messages in app.flashes %}
     {% for message in messages %}
         <div class="toast toast-top toast-center z-50" x-data="{ show: true }" x-show="show">
-            <div class="alert alert-{{ type == 'error' ? 'error' : (type == 'success' ? 'success' : (type == 'warning' ? 'warning' : 'info')) }} shadow-lg">
+            <div class="alert alert-{{ type in ['error', 'verify_email_error'] ? 'error' : (type == 'success' ? 'success' : (type == 'warning' ? 'warning' : 'info')) }} shadow-lg">
                 <span>{{ message }}</span>
                 <button class="btn btn-ghost btn-xs" onclick="this.closest('.toast').remove()">✕</button>
             </div>

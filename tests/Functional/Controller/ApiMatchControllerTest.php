@@ -7,14 +7,21 @@ namespace App\Tests\Functional\Controller;
 use App\Controller\ApiMatchController;
 use App\Shared\TcgCard\Document\TcgCard as TcgCardDocument;
 use App\Shared\TcgCard\Entity\TcgCard as TcgCardEntity;
+use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
 use App\Shared\TcgCard\ValueObject\CardNumber;
 use App\Shared\TcgCard\ValueObject\Rarity;
+use App\TcgCardMatching\CardMatcherInterface;
+use App\TcgCardMatching\Document\MatchQueryResult;
+use App\TcgCardMatching\Query\MatchQuery;
+use App\TcgCardMatching\UseCase\ConfirmMatchUseCase;
+use App\TcgCardMatching\UseCase\MatchCardUseCase;
 use App\Tests\Stub\FixedVectorizer;
 use App\User\Entity\User;
 use App\User\ValueObject\Email;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -27,6 +34,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class ApiMatchControllerTest extends WebTestCase
 {
     private const string TEST_EMAIL = 'functional-test@example.com';
+
+    private const string OTHER_EMAIL = 'functional-test-other@example.com';
 
     private const string FIND_ID = 'TEST-001 RR';
 
@@ -268,6 +277,37 @@ final class ApiMatchControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(400);
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidConfirmBodyProvider(): iterable
+    {
+        yield 'array findId' => ['{"findId":["a"]}'];
+        yield 'integer findId' => ['{"findId":5}'];
+        yield 'null findId' => ['{"findId":null}'];
+        yield 'not an object' => ['"text"'];
+        yield 'invalid json' => ['{'];
+    }
+
+    #[DataProvider('invalidConfirmBodyProvider')]
+    public function testConfirmEndpointReturns400ForInvalidFindId(string $body): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request(
+            \Symfony\Component\HttpFoundation\Request::METHOD_POST,
+            '/api/match/confirm',
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            $body
+        );
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertResponseHeaderSame('content-type', 'application/json');
+    }
+
     public function testConfirmEndpointReturns404ForUnknownFindId(): void
     {
         $client = $this->createAuthenticatedClient();
@@ -294,6 +334,201 @@ final class ApiMatchControllerTest extends WebTestCase
         $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match/confirm');
 
         self::assertResponseRedirects('/login');
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int}>
+     */
+    public static function invalidUploadProvider(): iterable
+    {
+        yield 'html disguised as jpeg' => ['<html><script>alert(1)</script></html>', 'card.jpg', 415];
+        yield 'svg' => ['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'card.svg', 415];
+        yield 'php script' => ['<?php echo 1;', 'card.php', 415];
+        yield 'oversized jpeg' => [self::jpegBytes() . str_repeat("\0", 5 * 1024 * 1024), 'card.jpg', 413];
+    }
+
+    #[DataProvider('invalidUploadProvider')]
+    public function testInvalidUploadIsRejectedWithJsonError(string $bytes, string $filename, int $expectedStatus): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createUpload($bytes, $filename),
+        ]);
+
+        /** @var array<string, mixed> $data */
+        $data = json_decode((string) $client->getResponse()->getContent(), true);
+        self::assertSame($expectedStatus, $client->getResponse()->getStatusCode(), (string) $client->getResponse()->getContent());
+        self::assertResponseHeaderSame('content-type', 'application/json');
+        self::assertArrayHasKey('error', $data);
+    }
+
+    public function testPngUploadIsAccepted(): void
+    {
+        $path = sys_get_temp_dir() . '/tcg_func_' . uniqid() . '.png';
+        $img = imagecreatetruecolor(1, 1);
+        \assert($img instanceof \GdImage);
+        imagepng($img, $path);
+        imagedestroy($img);
+
+        $client = $this->createAuthenticatedClient();
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => new UploadedFile($path, 'card.png', 'image/png', null, true),
+        ]);
+
+        self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * The upload must be analysed and discarded: nothing but references and metadata is stored per match.
+     */
+    public function testUploadedImageIsNotPersisted(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        /** @var DocumentManager $dm */
+        $dm = self::getContainer()->get(DocumentManager::class);
+        $collection = $dm->getDocumentDatabase(TcgCardDocument::class)->selectCollection($dm->getClassMetadata(MatchQueryResult::class)->getCollection());
+        $collection->deleteMany([]);
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+        self::assertResponseIsSuccessful();
+
+        $stored = $collection->find()->toArray();
+        self::assertNotSame([], $stored, 'a match result document is expected');
+        foreach ($stored as $document) {
+            $json = (string) json_encode($document);
+            /** @var array<string, mixed> $fields */
+            $fields = json_decode($json, true);
+            self::assertStringNotContainsString('data:image', $json);
+            self::assertStringNotContainsString('base64', $json);
+            self::assertSame([], array_diff(array_keys($fields), ['_id', 'objectDescription', 'createdAt', 'matches']));
+            self::assertSame('', $fields['objectDescription'] ?? null);
+        }
+    }
+
+    /**
+     * Quota is per user: user A exhausting the limit must not block user B sharing the same client IP.
+     */
+    public function testRateLimitIsKeyedByUserNotByIp(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        // Keep the kernel (and with it the in-memory limiter state) between requests
+        $client->disableReboot();
+
+        for ($i = 0; $i < 20; ++$i) {
+            $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+                'image' => $this->createTestJpeg(),
+            ]);
+            self::assertResponseIsSuccessful();
+        }
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+        self::assertResponseStatusCodeSame(429);
+
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        assert($em instanceof EntityManagerInterface);
+        $other = new User();
+        $other->setEmail(new Email(self::OTHER_EMAIL));
+        $other->setPassword('x');
+        $other->setIsVerified(true);
+        $em->persist($other);
+        $em->flush();
+
+        try {
+            $client->loginUser($other);
+            $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+                'image' => $this->createTestJpeg(),
+            ], [
+                'REMOTE_ADDR' => '127.0.0.1',
+            ]);
+            self::assertResponseIsSuccessful('a second user from the same IP has its own quota');
+        } finally {
+            $em->clear();
+            $persisted = $em->getRepository(User::class)->findOneBy([
+                'email' => self::OTHER_EMAIL,
+            ]);
+            if ($persisted instanceof User) {
+                $em->remove($persisted);
+                $em->flush();
+            }
+        }
+    }
+
+    public function testMatchFailureDoesNotLeakInternalDetails(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $matcher = new class() implements CardMatcherInterface {
+            public function match(MatchQuery $query): MatchQueryResult
+            {
+                throw new \RuntimeException('mongodb://root:s3cr3t@mongodb:27017 refused connection');
+            }
+        };
+        $dm = self::getContainer()->get(DocumentManager::class);
+        assert($dm instanceof DocumentManager);
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, self::createStub(TcgCardRepositoryInterface::class), $dm));
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+
+        $this->assertGenericServerError($client);
+    }
+
+    public function testConfirmFailureDoesNotLeakInternalDetails(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $repository = self::createStub(TcgCardRepositoryInterface::class);
+        $repository->method('findOneBy')->willThrowException(new \RuntimeException('SQLSTATE[08006] host=database password=s3cr3t'));
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        assert($em instanceof EntityManagerInterface);
+        self::getContainer()->set(ConfirmMatchUseCase::class, new ConfirmMatchUseCase($repository, $em));
+
+        $client->request(
+            \Symfony\Component\HttpFoundation\Request::METHOD_POST,
+            '/api/match/confirm',
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            '{"findId":"TEST-001 RR"}'
+        );
+
+        $this->assertGenericServerError($client);
+    }
+
+    private function assertGenericServerError(KernelBrowser $client): void
+    {
+        self::assertResponseStatusCodeSame(500);
+        self::assertResponseHeaderSame('content-type', 'application/json');
+        $content = (string) $client->getResponse()->getContent();
+        self::assertSame('{"error":"Internal server error"}', $content);
+        self::assertStringNotContainsString('s3cr3t', $content);
+    }
+
+    private static function jpegBytes(): string
+    {
+        $img = imagecreatetruecolor(1, 1);
+        \assert($img instanceof \GdImage);
+        ob_start();
+        imagejpeg($img);
+        $bytes = (string) ob_get_clean();
+        imagedestroy($img);
+
+        return $bytes;
+    }
+
+    private function createUpload(string $bytes, string $filename): UploadedFile
+    {
+        $path = sys_get_temp_dir() . '/tcg_func_' . uniqid() . '_' . $filename;
+        file_put_contents($path, $bytes);
+
+        return new UploadedFile($path, $filename, 'image/jpeg', null, true);
     }
 
     /**
@@ -333,15 +568,17 @@ final class ApiMatchControllerTest extends WebTestCase
      */
     private static function cleanPostgres(EntityManagerInterface $em): void
     {
-        /** @var User|null $user */
-        $user = $em->getRepository(User::class)->findOneBy([
-            'email' => self::TEST_EMAIL,
-        ]);
-        if ($user instanceof User) {
-            $user->getCards()->clear();
-            $em->flush();
-            $em->remove($user);
-            $em->flush();
+        foreach ([self::TEST_EMAIL, self::OTHER_EMAIL] as $email) {
+            /** @var User|null $user */
+            $user = $em->getRepository(User::class)->findOneBy([
+                'email' => $email,
+            ]);
+            if ($user instanceof User) {
+                $user->getCards()->clear();
+                $em->flush();
+                $em->remove($user);
+                $em->flush();
+            }
         }
 
         $card = $em->getRepository(TcgCardEntity::class)->findOneBy([

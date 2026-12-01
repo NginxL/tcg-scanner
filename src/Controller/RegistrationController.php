@@ -13,6 +13,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mime\Address;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use SymfonyCasts\Bundle\VerifyEmail\Exception\VerifyEmailExceptionInterface;
 
@@ -27,13 +28,25 @@ class RegistrationController extends AbstractController
         #[Autowire('%app.mailer_from%')]
         private readonly string $mailerFrom,
         #[Autowire('%app.name%')]
-        private readonly string $appName
+        private readonly string $appName,
+        #[Autowire('%env(bool:REGISTRATION_ENABLED)%')]
+        private readonly bool $registrationEnabled,
+        #[Autowire(service: 'limiter.registration')]
+        private readonly RateLimiterFactoryInterface $registrationLimiter,
     ) {
     }
 
     #[Route('/register', name: 'app_register')]
     public function register(Request $request): Response
     {
+        if (! $this->registrationEnabled) {
+            throw $this->createNotFoundException();
+        }
+
+        if ($request->isMethod(Request::METHOD_POST) && ! $this->registrationLimiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
+            return new Response('Zu viele Registrierungsversuche. Bitte versuche es später erneut.', Response::HTTP_TOO_MANY_REQUESTS);
+        }
+
         $user = new User();
         $form = $this->createForm(RegistrationFormType::class, $user);
         $form->handleRequest($request);
@@ -59,9 +72,9 @@ class RegistrationController extends AbstractController
                     ->htmlTemplate('registration/confirmation_email.html.twig')
             );
 
-            // do anything else you need here, like send an email
+            $this->addFlash('success', 'Bitte bestätige deine E-Mail-Adresse über den Link in der Bestätigungsmail, bevor du dich anmeldest.');
 
-            return $this->redirectToRoute('app_home');
+            return $this->redirectToRoute('app_login');
         }
 
         return $this->render('registration/register.html.twig', [
@@ -72,19 +85,13 @@ class RegistrationController extends AbstractController
     #[Route('/verify/email', name: 'app_verify_email')]
     public function verifyUserEmail(Request $request): Response
     {
-        $id = $request->query->get('id');
-
-        if ($id === null) {
-            return $this->redirectToRoute('app_register');
-        }
-
-        $user = $this->userRepository->find($id);
+        // Failures go to the login page: /register is 404 while registration is disabled.
+        $id = filter_var($request->query->get('id'), FILTER_VALIDATE_INT);
+        $user = $id === false ? null : $this->userRepository->find($id);
 
         if (! $user instanceof User) {
-            return $this->redirectToRoute('app_register');
+            return $this->redirectToRoute('app_login');
         }
-
-        /** @var User $user */
 
         // validate email confirmation link, sets User::isVerified=true and persists
         try {
@@ -92,7 +99,7 @@ class RegistrationController extends AbstractController
         } catch (VerifyEmailExceptionInterface $exception) {
             $this->addFlash('verify_email_error', $this->translator->trans($exception->getReason(), [], 'VerifyEmailBundle'));
 
-            return $this->redirectToRoute('app_register');
+            return $this->redirectToRoute('app_login');
         }
 
         $this->addFlash('success', 'Your email address has been verified.');

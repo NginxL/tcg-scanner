@@ -190,11 +190,14 @@
         </div>
     </div>
 
+    {{ encore_entry_script_tags('match') }}
     <script type="module">
-        import { setup, createActor, fromPromise, assign } from "https://esm.sh/xstate@5.18.2";
+        // xstate is bundled by Webpack Encore (assets/match.js) and exposed as window.XState.
+        // Module scripts and deferred Encore scripts execute in document order.
+        const { setup, createActor, fromPromise, assign } = window.XState;
 
         // --- ON-SCREEN LOGGER ---
-        const DEBUG_LOG_ACTIVE = true;
+        const DEBUG_LOG_ACTIVE = false;
         const debugLog = document.getElementById('debug-log');
         const MAX_LOG_LINES = 20;
         function log(msg, level = 'default') {
@@ -489,7 +492,13 @@
                         const btn = document.createElement('button');
                         btn.className = 'choice-btn';
                         btn.dataset.findId = c.tcgCard.findId;
-                        btn.innerHTML = `<span class="choice-name">${c.tcgCard.name}</span><span class="choice-score">${Math.round(c.score * 100)}%</span>`;
+                        const nameEl = document.createElement('span');
+                        nameEl.className = 'choice-name';
+                        nameEl.textContent = c.tcgCard.name;
+                        const scoreEl = document.createElement('span');
+                        scoreEl.className = 'choice-score';
+                        scoreEl.textContent = `${Math.round(c.score * 100)}%`;
+                        btn.append(nameEl, scoreEl);
                         btn.addEventListener('click', () => {
                             actor.send({ type: 'CARD_CHOSEN', findId: c.tcgCard.findId });
                         });

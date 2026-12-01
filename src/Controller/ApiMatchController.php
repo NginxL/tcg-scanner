@@ -15,17 +15,29 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Validator\Constraints\File;
+use Symfony\Component\Validator\Constraints\Image as ImageConstraint;
+use Symfony\Component\Validator\ConstraintViolationInterface;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 final class ApiMatchController extends AbstractController
 {
+    private const string MAX_UPLOAD_SIZE = '5Mi';
+
+    /**
+     * @var list<string>
+     */
+    private const array ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
     public function __construct(
         private readonly MatchCardUseCase $matchCardUseCase,
         private readonly ConfirmMatchUseCase $confirmMatchUseCase,
+        private readonly ValidatorInterface $validator,
         #[Autowire(service: 'limiter.api_match')]
-        private readonly RateLimiterFactory $apiMatchLimiter,
+        private readonly RateLimiterFactoryInterface $apiMatchLimiter,
     ) {
     }
 
@@ -33,8 +45,9 @@ final class ApiMatchController extends AbstractController
     #[IsGranted('ROLE_USER')]
     public function index(Request $request): JsonResponse
     {
-        $limiter = $this->apiMatchLimiter->create($request->getClientIp() ?? 'anonymous');
-        if ($limiter->consume()->isAccepted() === false) {
+        // Keyed by the authenticated user, not the client IP: behind a proxy / NAT the IP is shared or spoofable.
+        $limiter = $this->apiMatchLimiter->create($this->getUser()?->getUserIdentifier() ?? 'anonymous');
+        if (! $limiter->consume()->isAccepted()) {
             return $this->json([
                 'error' => 'Rate limit exceeded',
             ], Response::HTTP_TOO_MANY_REQUESTS);
@@ -42,9 +55,19 @@ final class ApiMatchController extends AbstractController
 
         $image = $request->files->get('image');
         if (! $image instanceof UploadedFile) {
-            return $this->json([], Response::HTTP_BAD_REQUEST);
+            return $this->json([
+                'error' => 'An image file is required',
+            ], Response::HTTP_BAD_REQUEST);
         }
 
+        $violation = $this->findUploadViolation($image);
+        if ($violation instanceof ConstraintViolationInterface) {
+            return $this->json([
+                'error' => (string) $violation->getMessage(),
+            ], $this->statusForViolation($violation));
+        }
+
+        // The upload is analysed straight from PHP's temp path and is never stored.
         $matchResult = ($this->matchCardUseCase)(Image::fromFile($image->getPathname()));
 
         return new JsonResponse([
@@ -61,11 +84,10 @@ final class ApiMatchController extends AbstractController
             throw $this->createAccessDeniedException();
         }
 
-        /** @var array{findId?: string} $body */
-        $body = json_decode((string) $request->getContent(), true) ?? [];
-        $findId = $body['findId'] ?? '';
+        $body = json_decode((string) $request->getContent(), true);
+        $findId = \is_array($body) ? ($body['findId'] ?? null) : null;
 
-        if ($findId === '') {
+        if (! \is_string($findId) || $findId === '') {
             return $this->json([
                 'error' => 'findId is required',
             ], Response::HTTP_BAD_REQUEST);
@@ -80,5 +102,28 @@ final class ApiMatchController extends AbstractController
         }
 
         return new JsonResponse($confirmResult->toArray());
+    }
+
+    private function findUploadViolation(UploadedFile $image): ?ConstraintViolationInterface
+    {
+        $violations = $this->validator->validate($image, new ImageConstraint(
+            maxSize: self::MAX_UPLOAD_SIZE,
+            mimeTypes: self::ALLOWED_MIME_TYPES,
+            maxSizeMessage: 'The image is too large (max. 5 MB).',
+            mimeTypesMessage: 'Only JPEG, PNG and WebP images are accepted.',
+            uploadIniSizeErrorMessage: 'The image is too large (max. 5 MB).',
+        ));
+
+        return $violations->count() > 0 ? $violations->get(0) : null;
+    }
+
+    private function statusForViolation(ConstraintViolationInterface $violation): int
+    {
+        return match ($violation->getCode()) {
+            // PHP itself flags uploads above upload_max_filesize with UPLOAD_ERR_INI_SIZE before our constraint runs
+            File::TOO_LARGE_ERROR, (string) \UPLOAD_ERR_INI_SIZE, (string) \UPLOAD_ERR_FORM_SIZE => Response::HTTP_REQUEST_ENTITY_TOO_LARGE,
+            File::INVALID_MIME_TYPE_ERROR => Response::HTTP_UNSUPPORTED_MEDIA_TYPE,
+            default => Response::HTTP_UNPROCESSABLE_ENTITY,
+        };
     }
 }

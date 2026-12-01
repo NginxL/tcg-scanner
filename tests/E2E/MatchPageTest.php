@@ -93,8 +93,8 @@ final class MatchPageTest extends PantherTestCase
         $client = $this->createAuthenticatedClient();
         $client->request('GET', '/match?_test=1');
 
-        // Initial status
-        self::assertSelectorTextContains('#status-indicator', 'INITIALISIERE');
+        // The server-rendered initial status ("INITIALISIERE...") is not asserted here: with the bundled
+        // state machine the camera can be ready before the first WebDriver read, which made that check racy.
 
         // getUserMedia is called on the HTTPS origin; the profile pref + fake-ui flag
         // auto-grant the permission so the stream resolves without a prompt.

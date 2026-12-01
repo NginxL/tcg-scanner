@@ -17,6 +17,8 @@ services:
       # See https://xdebug.org/docs/all_settings#mode
       XDEBUG_MODE: "${XDEBUG_MODE:-off}"
       APP_ENV: "${APP_ENV:-dev}"
+      # Dev mail is caught by mailpit (UI on the mailer service port 8025)
+      MAILER_DSN: smtp://mailer:1025
     extra_hosts:
       # Ensure that host.docker.internal is correctly defined on Linux
       - host.docker.internal:host-gateway
@@ -24,13 +26,13 @@ services:
 ###> doctrine/doctrine-bundle ###
   database:
     ports:
-      - "5432:5432"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:5432:5432"
 ###< doctrine/doctrine-bundle ###
 
 ###> doctrine/mongodb-odm-bundle ###
   mongodb:
     ports:
-      - "27017:27017"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:27017:27017"
 ###< doctrine/mongodb-odm-bundle ###
 
 ###> symfony/mailer ###
@@ -39,8 +41,8 @@ services:
     volumes:
       - mailpit-data:/data
     ports:
-      - "1025"
-      - "8025"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}::1025"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}::8025"
     environment:
       MP_MAX_MESSAGES: 5000
       MP_DATABASE: /data/mailpit.db
@@ -53,7 +55,7 @@ services:
     environment:
       SE_NODE_MAX_SESSIONS: 2
     ports:
-      - "4444:4444"
+      - "${DEV_BIND_ADDRESS:-127.0.0.1}:4444:4444"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:4444/wd/hub/status"]
       interval: 5s
