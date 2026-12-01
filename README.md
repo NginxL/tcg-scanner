@@ -23,7 +23,7 @@ Recorded in demo mode with invented sample cards; recognition is simulated there
 [ci]: https://github.com/tony-stark-eth/tcg-scanner/actions/workflows/ci.yaml
 [ci-badge]: https://github.com/tony-stark-eth/tcg-scanner/actions/workflows/ci.yaml/badge.svg
 
-## Try it in two minutes
+## Try it without an API key
 
 Docker with Compose and `make` are all you need. No API key, no card data.
 
@@ -41,36 +41,47 @@ demo@example.com / demo-password-2026
 ```
 
 Card recognition in demo mode is simulated. The twelve sample cards of the invented game "Orrery Tactics" are
-bundled with the repository, and only those are recognised. On the scan page, tap a sample card to "scan" it. The demo
-makes no outbound calls and needs no Voyage key. It uses its own Postgres and MongoDB databases. `make up` brings the
-normal environment back; `make demo-smoke` checks a running demo.
+bundled with the repository, and only those are recognised. On the scan page, tap a sample card to "scan" it; the
+card then shows up in your collection. The menu in the top right corner of the scan page leads to the collection
+(`/collection`) and the card browser (`/browse`). The demo makes no
+outbound calls and needs no Voyage key. It uses its own Postgres and MongoDB databases. `make up` brings the normal
+environment back; `make demo-smoke` checks a running demo.
 
 The demo has a published password and simulated data. It is meant for localhost only: do not expose it to a network.
 
-The first run builds the images and takes a few minutes. If a port is taken, choose others, for example:
+The first run builds the images and takes several minutes. If a port is taken, choose others, for example:
 
 ```bash
 HTTP_PORT=8080 HTTPS_PORT=8443 HTTP3_PORT=8443 POSTGRES_PORT=15432 MONGODB_PORT=27117 make demo
 ```
+
+To keep such ports for later `make` calls, put the variables into `.env.local` instead. On Linux the containers
+create `vendor/`, `var/` and `node_modules/` as root, so deleting the clone later needs `sudo`.
 
 ## Run it with real data
 
 Prerequisites: Docker with Compose and `make`. Nothing else is needed on the host.
 
 ```bash
-make start
+make .env.local   # creates .env.local (never committed) with a random APP_SECRET
 ```
 
-This builds the images and the frontend assets and starts the stack. On the first run it creates `.env.local`
-(never committed) with a random `APP_SECRET`. Put your own secrets into that file; `.env` only holds defaults:
+Put your own secrets into that file; `.env` only holds defaults:
 
 ```
 VOYAGE_API_KEY=...        # needed to create embeddings and to match; see https://www.voyageai.com
-# MAILER_DSN=smtp://...   # only if you enable self-registration
+```
+
+Then build the images and the frontend assets and start the stack:
+
+```bash
+make start
 ```
 
 The dev stack is then reachable at <https://localhost> (HTTPS is needed for the camera). Migrations and the MongoDB
-indexes, including the vector search index, are applied when the `php` container starts.
+indexes, including the vector search index, are applied when the `php` container starts. If you change `.env.local`
+while the stack is running, restart it with `make down && make up`: the running app does not pick up a new key by
+itself, and scans would fail without a visible reason.
 
 **Create a user.** Self-registration is off by default.
 
@@ -79,7 +90,9 @@ make sf c="app:user:create you@example.com"   # asks for a password, at least 12
 make sf c="app:user:verify you@example.com"   # only for accounts that exist but are not verified yet
 ```
 
-Set `REGISTRATION_ENABLED=1` to open `/register`; that needs a working `MAILER_DSN` (the dev stack uses mailpit).
+Set `REGISTRATION_ENABLED=1` to open `/register`. The verification mail needs a mail transport. The dev stack sends
+all mail to mailpit and ignores `MAILER_DSN`; `docker compose port mailer 8025` prints the address of its web UI.
+The production compose file takes `MAILER_DSN` and `MAILER_FROM` from the environment.
 
 **Import cards.** Card data is not part of this repository and you have to bring your own. Only the Weiss Schwarz
 loader exists. The directory names below are those of the community databases
@@ -93,8 +106,9 @@ make sf-import-ws-jp     # app:load-tcg-cards --root files/WeissSchwarz-JP-DB --
 make sf-import-ws-en     # app:load-tcg-cards --root files/WeissSchwarz-ENG-DB --language=en
 ```
 
-Each file is a JSON array with one object per card. The loader (`TcgCardWeissSchwarzLoader`) reads the keys `code`,
-`rarity`, `name`, `image` (absolute URL), `set` and `expansion` and ignores the rest:
+Each file is a JSON array with one object per card. The loader (`TcgCardWeissSchwarzLoader`) needs the keys `code`,
+`rarity`, `name`, `image` (absolute URL), `set` and `expansion`. It also stores the whole object as JSON next to the
+card, so every other field of your file (card texts, for example) ends up in your database too:
 
 ```json
 [
@@ -115,9 +129,23 @@ Each file is a JSON array with one object per card. The loader (`TcgCardWeissSch
 make sf c="ai:store:vectorize --regex='.*'"   # all cards; a narrower regex on the findId limits the batch
 ```
 
-Chunks of 500 are sent per request and the command can be re-run: it only touches cards without a vector.
+Cards are sent in chunks of 50 per request (`--chunk-size=N` changes that). If a chunk fails, the command reports it,
+continues with the next one and exits non-zero. It can be re-run: it only touches cards without a vector.
 
 **Match.** Open `/match`, allow camera access and hold a card in front of the camera.
+
+**Use it from a phone.** The dev stack listens on `127.0.0.1` only. To reach it from a phone on a network you trust,
+put `APP_BIND_ADDRESS=0.0.0.0` into `.env.local` and run `make down && make up`. Caddy answers for `localhost` and for
+names ending in `.local`, so if your computer is reachable as `my-computer.local` (mDNS: Bonjour, Avahi), open
+`https://my-computer.local` on the phone and accept the certificate warning (the certificate comes from Caddy's
+internal CA). For any other host name, add it to `SERVER_NAME` in `.env.local`:
+
+```
+SERVER_NAME="localhost, my-computer"
+```
+
+A bare IP address does not work: Caddy has no certificate for it. The camera only works over HTTPS. Remember that this
+is the dev stack with debug tools.
 
 ## Configuration
 
@@ -157,7 +185,8 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
   `MONGODB_DB`, and aborts if one is missing. Compose reads them from the shell or `--env-file`, not from
   `.env.local`. Database passwords end up in URLs and must be URL-safe or percent-encoded. The app is published on all
   interfaces unless `PROD_BIND_ADDRESS` says otherwise (for example `127.0.0.1` with a proxy on the same host). The
-  container runs as an unprivileged user; Caddy volumes from an older root-run container need a one-time `chown`. Postgres and MongoDB are not published.
+  container runs as an unprivileged user; Caddy volumes from an older root-run container need a one-time `chown`.
+  Postgres and MongoDB are not published.
 - **MongoDB:** the stack uses the `mongodb-atlas-local` image because the vector search index needs Atlas Search. A
   plain `mongod` will not work.
 
@@ -196,8 +225,9 @@ make release-check mode=static                  # release gate: static, prod, de
 make help                                       # every target
 ```
 
-The browser tests (suite `E2E`) drive the scan page through the `selenium` service. They need the `php` container
-itself in the test environment, because the browser and the tests must share one database:
+`make test` creates and migrates the test database first. The browser tests (suite `E2E`) drive the scan page
+through the `selenium` service. They need the `php` container itself in the test environment, because the browser
+and the tests must share one database:
 
 ```bash
 APP_ENV=test make up && make test c='--testsuite=E2E'; make up
@@ -212,6 +242,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions and the pull request chec
 - One game loader only (Weiss Schwarz). `CardLoaderInterface` is the extension point for others.
 - Matching is vector search only; there is no re-ranking and no fallback when no candidate scores above 0.85. An
   LLM-based scan existed once, was removed and is on the roadmap.
+- A single candidate above the threshold is added to the collection without a confirmation tap, and the collection
+  page has no remove action yet. A collection holds each card once: scanning a second copy changes nothing.
 - No hosted instance: you run it yourself. The setup is single-node (one app container, one Postgres, one MongoDB).
 - Recognition quality depends on the image data you embed and on lighting and camera. There are no accuracy numbers.
 - The project has not been security-audited. See [SECURITY.md](SECURITY.md) for reporting problems.
@@ -249,9 +281,24 @@ Intentions, not promises:
 ## Trademarks and card data
 
 This is an unofficial fan project. It is not affiliated with or endorsed by Bushiroad or any other card game
-publisher. Card names, texts and images belong to their owners. The repository ships no card images or card data,
-except the invented cards of the demo. You are responsible for the data you import and for having the right to use it.
+publisher. Weiß Schwarz is a trademark of Bushiroad Inc. Card names, texts and images belong to their owners. The
+repository ships no card images or card data, except the invented cards of the demo. You are responsible for the data
+you import and for having the right to use it. Voyage AI and MongoDB are named only to describe what the software
+works with.
 
 ## License
 
 [MIT](LICENSE), copyright 2026 Kevin Mauel.
+
+## Credits and third-party notices
+
+- The Docker setup (`Dockerfile`, `compose*.yaml`, `frankenphp/`, parts of the `Makefile`) is derived from
+  [Symfony Docker](https://github.com/dunglas/symfony-docker) by Kévin Dunglas, co-maintained by Maxime Helias,
+  available under the MIT License.
+- `assets/controllers/csrf_protection_controller.js` and several files under `config/` come from
+  [Symfony recipes](https://github.com/symfony/recipes), copyright (c) 2017-present Fabien Potencier, MIT License.
+- The inline SVG icons in the templates are from [Heroicons](https://github.com/tailwindlabs/heroicons), copyright (c)
+  Tailwind Labs, Inc., MIT License.
+
+The MIT License text in [LICENSE](LICENSE) applies to these parts as well, under their respective copyright holders.
+The PHP and JavaScript dependencies are installed by Composer and Bun and carry their own licences.

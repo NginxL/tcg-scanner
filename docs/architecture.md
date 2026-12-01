@@ -40,7 +40,7 @@ Every card exists twice. `findId` (`<card number> <rarity>`, built by `FindId::f
 
 | Store | Class | Holds |
 |---|---|---|
-| PostgreSQL | `Shared/TcgCard/Entity/TcgCard` (with `TcgSet`, `TcgGame`) | name, card number, rarity, set code, language, image URL, the source JSON row; unique on card number and rarity |
+| PostgreSQL | `Shared/TcgCard/Entity/TcgCard` (with `TcgSet`, `TcgGame`) | name, card number, rarity, image URL, the source JSON row; unique on card number and rarity. The columns set code and language exist but only the demo seeder fills them (the Weiss Schwarz loader keeps both on `TcgSet` and `TcgGame`) |
 | MongoDB `tcg_cards` | `Shared/TcgCard/Document/TcgCard` | `findId` (unique), a short `summary` text, `imageUrls`, `embeddingVector` (1024 floats) |
 
 MongoDB is only used for similarity search; PostgreSQL stays the source of truth for everything the UI shows. A search
@@ -181,6 +181,7 @@ not registered. `demo/` and `.env.demo` are not part of the production image.
 | Location | Kind | Needs |
 |---|---|---|
 | `tests/Shared`, `tests/User` | unit tests | nothing |
+| `tests/Demo` | unit tests for the demo catalogue and vectorizer, and a kernel test of the `demo` environment's wiring | nothing |
 | `tests/Functional` | controller and console tests (`WebTestCase`) | PostgreSQL, MongoDB |
 | `tests/Integration` | vector search against a real index, with a fixed vectorizer (`tests/Stub`) | MongoDB Atlas Local |
 | `tests/Architecture` | phpat rules, executed by PHPStan, not by PHPUnit | |
@@ -208,6 +209,6 @@ Infection runs locally (`make infection`).
   catalog does not list it yet.
 - Only Weiss Schwarz can be imported (`TcgCardWeissSchwarzLoader`); `CardLoaderInterface` is the extension point.
 - Matching is vector search only. An LLM-based scan existed once, was removed, and is on the roadmap.
-- The `/match` page UI is in German and needs a camera with `getUserMedia` (HTTPS, hence Caddy's internal certificate).
+- The `/match` page needs a camera with `getUserMedia` (HTTPS, hence Caddy's internal certificate in dev).
 - Match quality depends entirely on the imported embeddings; there is no re-ranking and no fallback when none score
   above 0.85.
