@@ -1,10 +1,15 @@
 {
     "type": "project",
-    "license": "proprietary",
+    "license": "MIT",
     "minimum-stability": "stable",
     "prefer-stable": true,
     "name": "tony-stark-eth/tcg-scanner",
-    "description": "tcg-scanner",
+    "description": "Self-hosted trading card scanner: identify cards from a photo with image embeddings and vector search, and track your collection.",
+    "homepage": "https://github.com/tony-stark-eth/tcg-scanner",
+    "support": {
+        "issues": "https://github.com/tony-stark-eth/tcg-scanner/issues",
+        "source": "https://github.com/tony-stark-eth/tcg-scanner"
+    },
     "require": {
         "php": ">=8.4",
         "ext-ctype": "*",
