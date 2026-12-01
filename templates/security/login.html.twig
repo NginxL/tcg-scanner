@@ -1,7 +1,7 @@
 
 {% extends 'base.html.twig' %}
 
-{% block title %}Anmelden · TCG Scanner{% endblock %}
+{% block title %}Log in · TCG Scanner{% endblock %}
 
 {% block content %}
     <div class="min-h-[80vh] flex items-center justify-center py-8">
@@ -16,8 +16,8 @@
                                   d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0z" />
                         </svg>
                     </div>
-                    <h1 class="text-2xl font-bold">Willkommen zurück</h1>
-                    <p class="text-base-content/60 text-sm mt-1">Melde dich bei TCG Scanner an</p>
+                    <h1 class="text-2xl font-bold">Welcome back</h1>
+                    <p class="text-base-content/60 text-sm mt-1">Log in to TCG Scanner</p>
                 </div>
 
                 {# Error #}
@@ -36,7 +36,7 @@
 
                     <div class="form-control gap-1">
                         <label class="label pb-0" for="username">
-                            <span class="label-text font-medium">E-Mail</span>
+                            <span class="label-text font-medium">Email</span>
                         </label>
                         <input
                             type="email"
@@ -44,7 +44,7 @@
                             id="username"
                             value="{{ last_username }}"
                             class="input input-bordered w-full"
-                            placeholder="deine@email.de"
+                            placeholder="you@example.com"
                             autocomplete="email"
                             required
                             autofocus
@@ -53,7 +53,7 @@
 
                     <div class="form-control gap-1">
                         <label class="label pb-0" for="password">
-                            <span class="label-text font-medium">Passwort</span>
+                            <span class="label-text font-medium">Password</span>
                         </label>
                         <input
                             type="password"
@@ -68,20 +68,20 @@
 
                     <label class="label cursor-pointer justify-start gap-3">
                         <input type="checkbox" name="_remember_me" class="checkbox checkbox-primary checkbox-sm">
-                        <span class="label-text">Angemeldet bleiben</span>
+                        <span class="label-text">Remember me</span>
                     </label>
 
                     <button type="submit" class="btn btn-primary w-full mt-2">
-                        Anmelden
+                        Log in
                     </button>
                 </form>
 
                 {% if registration_enabled %}
-                    <div class="divider text-xs text-base-content/40">oder</div>
+                    <div class="divider text-xs text-base-content/40">or</div>
 
                     <p class="text-center text-sm text-base-content/60">
-                        Noch kein Konto?
-                        <a href="{{ path('app_register') }}" class="link link-primary font-medium">Jetzt registrieren</a>
+                        No account yet?
+                        <a href="{{ path('app_register') }}" class="link link-primary font-medium">Sign up</a>
                     </p>
                 {% endif %}
 

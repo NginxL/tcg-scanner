@@ -44,7 +44,7 @@ class RegistrationController extends AbstractController
         }
 
         if ($request->isMethod(Request::METHOD_POST) && ! $this->registrationLimiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            return new Response('Zu viele Registrierungsversuche. Bitte versuche es später erneut.', Response::HTTP_TOO_MANY_REQUESTS);
+            return new Response('Too many registration attempts. Please try again later.', Response::HTTP_TOO_MANY_REQUESTS);
         }
 
         $user = new User();
@@ -68,11 +68,11 @@ class RegistrationController extends AbstractController
                 new TemplatedEmail()
                     ->from(new Address($this->mailerFrom, $this->appName))
                     ->to($user->getEmail()?->value() ?? '')
-                    ->subject('Please Confirm your Email')
+                    ->subject('Please confirm your email')
                     ->htmlTemplate('registration/confirmation_email.html.twig')
             );
 
-            $this->addFlash('success', 'Bitte bestätige deine E-Mail-Adresse über den Link in der Bestätigungsmail, bevor du dich anmeldest.');
+            $this->addFlash('success', 'Please confirm your email address using the link in the confirmation email before logging in.');
 
             return $this->redirectToRoute('app_login');
         }

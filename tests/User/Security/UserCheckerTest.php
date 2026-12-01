@@ -16,7 +16,7 @@ final class UserCheckerTest extends TestCase
     public function testUnverifiedUserIsRejectedWithClearMessage(): void
     {
         $this->expectException(CustomUserMessageAccountStatusException::class);
-        $this->expectExceptionMessage('E-Mail-Adresse');
+        $this->expectExceptionMessage('email address');
 
         new UserChecker()->checkPostAuth(new User()->setIsVerified(false));
     }

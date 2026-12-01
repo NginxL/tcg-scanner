@@ -1,19 +1,19 @@
 {# templates/collection/index.html.twig #}
 {% extends 'base.html.twig' %}
 
-{% block title %}Meine Sammlung{% endblock %}
+{% block title %}My Collection{% endblock %}
 
 {% block content %}
     <div class="space-y-8" data-controller="card-filter">
         <div class="flex flex-col md:flex-row justify-between items-center gap-4 bg-base-100 p-6 rounded-2xl shadow-sm border border-base-300">
             <div>
                 <h1 class="text-3xl font-extrabold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
-                    Meine Sammlung
+                    My Collection
                 </h1>
-                <p class="text-sm opacity-60">{{ cards|length }} Karten insgesamt</p>
+                <p class="text-sm opacity-60">{{ cards|length }} {{ cards|length == 1 ? 'card' : 'cards' }} in total</p>
             </div>
 
-            {# Suchformular mit Stimulus-Anbindung #}
+            {# Search form wired to Stimulus #}
             <form
                 action="{{ path('app_collection') }}"
                 data-card-filter-target="form"
@@ -24,7 +24,7 @@
                     <input
                         type="text"
                         name="q"
-                        placeholder="Suche in deiner Sammlung..."
+                        placeholder="Search your collection..."
                         class="input input-bordered w-full pr-10"
                         data-card-filter-target="input"
                         data-action="input->card-filter#search"
@@ -37,15 +37,15 @@
             </form>
         </div>
 
-        {# Turbo Frame für die Kartenliste #}
+        {# Turbo Frame for the card list #}
         <turbo-frame id="collection_frame">
             {% if cards is empty %}
                 <div class="hero bg-base-100 rounded-3xl border border-dashed border-base-300 py-12">
                     <div class="hero-content text-center">
                         <div class="max-w-md">
                             <div class="text-5xl mb-4">📭</div>
-                            <h2 class="text-xl font-bold">Keine Karten gefunden</h2>
-                            <p class="py-2 opacity-60">Versuche es mit einem anderen Suchbegriff oder füge neue Karten hinzu.</p>
+                            <h2 class="text-xl font-bold">No cards found</h2>
+                            <p class="py-2 opacity-60">Try a different search term or add new cards.</p>
                         </div>
                     </div>
                 </div>

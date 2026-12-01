@@ -31,7 +31,7 @@ final class UserChecker implements UserCheckerInterface
         }
 
         if (! $user->isVerified()) {
-            throw new CustomUserMessageAccountStatusException('Bitte bestätige zuerst deine E-Mail-Adresse über den Link in der Bestätigungsmail.');
+            throw new CustomUserMessageAccountStatusException('Please confirm your email address first using the link in the confirmation email.');
         }
     }
 }

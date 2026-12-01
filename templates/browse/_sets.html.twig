@@ -9,7 +9,7 @@
                 type="button"
                 class="btn btn-ghost btn-sm btn-circle"
                 onclick="history.back()"
-                title="Zurück"
+                title="Back"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
@@ -17,7 +17,7 @@
             </button>
             <div>
                 <h2 class="text-2xl font-bold">{{ game.name }} — Sets</h2>
-                <p class="text-base-content/60 text-sm">{{ sets|length }} {{ sets|length == 1 ? 'Set' : 'Sets' }} verfügbar</p>
+                <p class="text-base-content/60 text-sm">{{ sets|length }} {{ sets|length == 1 ? 'Set' : 'Sets' }} available</p>
             </div>
         </div>
 
@@ -39,7 +39,7 @@
                         data-browse-label-param="{{ set.name }}"
                     {% else %}
                         disabled
-                        title="Keine Karten vorhanden"
+                        title="No cards available"
                     {% endif %}
                 >
                     <figure class="aspect-[3/4] overflow-hidden rounded-t-2xl">
@@ -56,16 +56,16 @@
                         <div class="flex gap-1 flex-wrap justify-center mt-1">
                             <span class="badge badge-ghost badge-xs font-mono">{{ set.code }}</span>
                             {% if hascards %}
-                                <span class="badge badge-secondary badge-xs">{{ set.cards|length }} Karten</span>
+                                <span class="badge badge-secondary badge-xs">{{ set.cards|length }} cards</span>
                             {% else %}
-                                <span class="badge badge-ghost badge-xs opacity-50">Keine Karten</span>
+                                <span class="badge badge-ghost badge-xs opacity-50">No cards</span>
                             {% endif %}
                         </div>
                     </div>
                 </button>
             {% else %}
                 <div class="col-span-full alert alert-warning">
-                    <span>Dieses Spiel hat noch keine Sets.</span>
+                    <span>This game has no sets yet.</span>
                 </div>
             {% endfor %}
         </div>
