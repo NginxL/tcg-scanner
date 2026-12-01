@@ -19,9 +19,13 @@ See the [README](README.md) for configuration and for importing card data.
 Run the same checks as CI:
 
 ```bash
-make quality   # ECS, PHPStan (level max) and Rector dry-run
-make test      # PHPUnit
+make quality                                    # ECS, PHPStan (level max) and Rector dry-run
+make test c='--testsuite="Project Test Suite"'  # unit, functional and integration tests
+APP_ENV=test make up && make test c='--testsuite=E2E'; make up   # browser tests, then back to the dev environment
 ```
+
+The browser tests need the `php` container in the test environment, because the browser and the tests share one
+database. A plain `make test` runs both suites and only passes in that state.
 
 - Add or update tests for behaviour you change. Security fixes need a test that fails without the fix.
 - Keep pull requests focused: one topic per pull request.
