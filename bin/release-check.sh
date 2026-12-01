@@ -7,7 +7,7 @@
 #   static  no containers except tool images: dependency audits, tracked-file deny list, forbidden strings, gitleaks
 #   prod    builds the production image from a fresh clone of HEAD, inspects it, starts the production stack under a
 #           gate project name with dummy secrets and probes it over HTTPS
-#   demo    runs "make demo" in the fresh clone and then bin/demo-smoke.sh; SKIP while bin/demo-smoke.sh is missing
+#   demo    runs "make demo" in the fresh clone with empty API keys and then bin/demo-smoke.sh against it
 #   all     static + prod + demo
 #
 # Host dependencies: bash, git, Docker with the Compose plugin. Everything else runs in containers.
@@ -438,13 +438,15 @@ check_demo() {
 		record FAIL "${name}" "bin/demo-smoke.sh is not in HEAD (commit it, or set RELEASE_CHECK_WORKTREE=1)"
 		return
 	fi
+	# The production check may have left its stack behind: its volumes hold other credentials than the demo uses.
+	gate_compose down --volumes --remove-orphans >/dev/null 2>&1
 	STACK_STARTED=1
 	if (
 		cd "${CLONE}" || exit 1
 		export COMPOSE_PROJECT_NAME="${GATE_PROJECT}" IMAGES_PREFIX="${GATE_IMAGES_PREFIX}"
 		export HTTP_PORT="${GATE_HTTP_PORT}" HTTPS_PORT="${GATE_HTTPS_PORT}" HTTP3_PORT="${GATE_HTTPS_PORT}"
 		export VOYAGE_API_KEY="" GOOGLE_API_KEY="" ANTHROPIC_API_KEY="" OPENAI_API_KEY=""
-		make demo && bash bin/demo-smoke.sh
+		make demo && bash bin/demo-smoke.sh "https://localhost:${GATE_HTTPS_PORT}"
 	) >"${log}" 2>&1; then
 		record PASS "${name}" "make demo with empty API keys and bin/demo-smoke.sh succeeded"
 	else
