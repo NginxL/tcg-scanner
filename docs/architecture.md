@@ -115,8 +115,31 @@ What the client does with the result is in [scanner.md](scanner.md): one candida
 candidates are shown and the user picks one, none returns to idle.
 
 `POST /api/match/confirm` takes JSON `{"findId": "..."}`, looks the card up in Postgres (404 if unknown) and adds it to
-the user's collection (`user_tcg_card`). The endpoint does not check that the `findId` came out of an earlier match.
-There is no server-side score check or auto-add; confirmation is always an explicit client call.
+the user's collection (`user_tcg_card`): a card that is not in it yet gets quantity 1, otherwise the quantity grows by
+one. The response is `{"tcgCard": {"name", "findId", "quantity"}}`. The endpoint does not check that the `findId` came
+out of an earlier match. There is no server-side score check or auto-add; confirmation is always an explicit client
+call.
+
+## Collection
+
+`User/Entity/CollectionEntry` is one row of `user_tcg_card`: user, card, `quantity` (at least 1, also a database
+check) and `addedAt` (UTC, set when the card was first added). The primary key is still `(user_id, tcg_card_id)` and
+both foreign keys delete the row with the user or the card. Rows are written only through
+`CollectionEntryRepositoryInterface`, with single statements: `add()` is an upsert (`ON CONFLICT DO UPDATE SET
+quantity = quantity + 1`), `increase()` and `decrease()` are `UPDATE ... RETURNING`, and every statement is keyed by
+the user id, so nobody can touch another user's rows or add a card through the "increase" button.
+
+`/collection` (GET) takes `q` (substring of name or card number, case-insensitive, `%` and `_` match literally), `game`,
+`set`, `rarity` (all combined with AND) and `page` (24 per page). The filter is a `CollectionFilter` value object that
+ignores anything unusable. The query runs in the database (`findPage()`: one count, one page of entries joined to their
+cards); the set and game filters use an `EXISTS` subquery on `TcgSet::$cards`, so a card that is listed in two sets is
+still shown once. `totals()` (header) and `filterOptions()` (choices: only games, sets and rarities in this user's
+collection) are one query each: six queries per page view, independent of the size of the collection
+(`CollectionControllerTest::testQueryCountDoesNotGrowWithTheCollection`).
+
+The buttons are `POST /collection/card/{id}/increase|decrease|remove` with the stateless CSRF token id `collection`
+(a request from another origin gets 403). They answer with a redirect to `/collection` with the validated search,
+filter and page parameters of the form; a card the user does not own is left alone and answered the same way.
 
 ## Accounts and security
 
@@ -146,7 +169,8 @@ There is no server-side score check or auto-add; confirmation is always an expli
   same-origin (`Sec-Fetch-Site`, else `Origin`/`Referer`) or carries the double-submit cookie. `POST /api/match` and
   `POST /api/match/confirm` additionally require the token id `api_match` in the `X-CSRF-Token` header (the scan page
   embeds it and its `fetch` helper sends it); otherwise they answer 403 with a JSON error, before the rate limiter and
-  before any work. Logout is `POST /logout` only (`logout.enable_csrf`); `GET /logout` is a 405. Form token fields carry no
+  before any work. The buttons of the collection page use the token id `collection` the same way (the field is a
+  placeholder, the check is the origin check). Logout is `POST /logout` only (`logout.enable_csrf`); `GET /logout` is a 405. Form token fields carry no
   `data-controller="csrf-protection"` (`framework.form.csrf_protection.field_attr: {}`), so browsers never add the
   double-submit cookie: the manager remembers per session which strategy it has seen and would later refuse the logout
   form and the API calls, which send no cookie. Scripts must stay on one strategy too: `bin/demo-smoke.sh` logs in
@@ -210,7 +234,8 @@ src/
   Import/              TcgCard/ (loader, reader, service, commands), Console/ (index command), MarketPrice/ (entity only)
   Shared/TcgCard/      Entity/, Document/, Repository/, ValueObject/ (FindId, CardNumber, Rarity), Doctrine/ (DBAL types)
   Shared/Http/         ApiExceptionSubscriber
-  User/                Entity, Console/, Form/, Security/ (UserChecker, EmailVerifier), Validator/, ValueObject/Email
+  User/                Entity (User, CollectionEntry), Collection/ (filter, page, totals), Repository/, Console/, Form/,
+                       Security/ (UserChecker, EmailVerifier), Validator/, ValueObject/Email
   Demo/                demo mode only (`#[When('demo')]`): catalog and seeder of the sample cards, DemoVectorizer,
                        OutboundRequestBlocker, image controller
 config/packages/       one file per bundle; ai.yaml and ai_voyage_platform.yaml wire Voyage, http_client.yaml

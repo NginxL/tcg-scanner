@@ -9,6 +9,7 @@ use App\Shared\TcgCard\Entity\TcgCard as TcgCardEntity;
 use App\Shared\TcgCard\ValueObject\CardNumber;
 use App\Shared\TcgCard\ValueObject\Rarity;
 use App\Tests\Stub\FixedVectorizer;
+use App\Tests\Support\Sql;
 use App\User\Entity\User;
 use App\User\ValueObject\Email;
 use Doctrine\ODM\MongoDB\DocumentManager;
@@ -423,14 +424,22 @@ final class MatchPageTest extends PantherTestCase
         $displayInfo = trim($displayInfoRaw2);
         self::assertStringContainsString('Confirmed', $displayInfo);
 
-        // Assert the card was added to the user's collection exactly once (no duplicates).
-        // The controller's addCard() call is guarded by contains() in User::addCard().
+        // Every confirmed scan counts: one entry for the card, with at least the two copies of the scans above. The
+        // page may add more on its own: the fake camera keeps the card in view, and the page scans it again after
+        // CONFIRMED_RESET.
         self::$em->clear();
         $user = self::$em->getRepository(User::class)->findOneBy([
             'email' => self::$testEmail,
         ]);
         self::assertNotNull($user);
-        self::assertCount(1, $user->getCards(), 'Card must appear in the collection exactly once after two scans');
+        $copies = self::$em->getConnection()->fetchFirstColumn(
+            'SELECT quantity FROM user_tcg_card WHERE user_id = :user',
+            [
+                'user' => $user->getId(),
+            ],
+        );
+        self::assertCount(1, $copies, 'The card is one collection entry, not one row per scan');
+        self::assertGreaterThanOrEqual(2, Sql::int($copies[0]), 'Each of the two scans added a copy');
     }
 
     // --- Wait for removal: a handled card that stays in the frame is not scanned again ---

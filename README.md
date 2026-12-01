@@ -252,8 +252,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions and the pull request chec
 - One game loader only (Weiss Schwarz). `CardLoaderInterface` is the extension point for others.
 - Matching is vector search only; there is no re-ranking and no fallback when no candidate scores above 0.85. An
   LLM-based scan existed once, was removed and is on the roadmap.
-- A single candidate above the threshold is added to the collection without a confirmation tap, and the collection
-  page has no remove action yet. A collection holds each card once: scanning a second copy changes nothing.
+- A single candidate above the threshold is added to the collection without a confirmation tap, and the scan page has
+  no undo yet. Scanning a card you already own adds a copy; copies and cards are removed on the collection page.
 - No hosted instance: you run it yourself. The setup is single-node (one app container, one Postgres, one MongoDB).
 - Recognition quality depends on the image data you embed and on lighting and camera. There are no accuracy numbers.
 - The project has not been security-audited. See [SECURITY.md](SECURITY.md) for reporting problems.
@@ -274,7 +274,8 @@ Intentions, not promises:
   machine.
 - **Not stored:** the uploaded image is read from PHP's temporary file and is never saved by this app.
 - **Stored in PostgreSQL:** accounts (email, password hash, roles, verified flag), the cards, sets and games you
-  imported, and each user's collection (a link between user and card).
+  imported, and each user's collection (one row per user and card with the number of copies and the time the card was first
+  added).
 - **Stored in MongoDB:** the card documents with their embeddings, and a short-lived match result per request
   (references to the matched cards and a timestamp), which a TTL index deletes after one hour.
 - **Card images are not copied.** The app stores only the image URL from the data you import. Your browser loads

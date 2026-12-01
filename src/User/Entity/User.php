@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace App\User\Entity;
 
-use App\Shared\TcgCard\Entity\TcgCard;
 use App\User\Repository\UserRepository;
 use App\User\ValueObject\Email;
-use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -44,18 +41,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private bool $isVerified = false;
 
     /**
-     * @var Collection<int, TcgCard>
-     */
-    #[ORM\ManyToMany(targetEntity: TcgCard::class)]
-    #[ORM\JoinTable(name: 'user_tcg_card')]
-    private Collection $cards;
-
-    public function __construct()
-    {
-        $this->cards = new ArrayCollection();
-    }
-
-    /**
      * Ensure the session doesn't contain actual password hashes by CRC32C-hashing them, as supported since Symfony 7.3.
      *
      * @return array<string, mixed>
@@ -82,28 +67,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->roles = $data['roles'] ?? [];
         $this->password = $data['password'] ?? '';
         $this->isVerified = $data['isVerified'] ?? false;
-    }
-
-    /**
-     * @return Collection<int, TcgCard>
-     */
-    public function getCards(): Collection
-    {
-        return $this->cards;
-    }
-
-    public function addCard(TcgCard $card): static
-    {
-        if (! $this->cards->contains($card)) {
-            $this->cards->add($card);
-        }
-        return $this;
-    }
-
-    public function removeCard(TcgCard $card): static
-    {
-        $this->cards->removeElement($card);
-        return $this;
     }
 
     public function getId(): ?int

@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+Upgrading: run `make sf-migrate` (one migration, see Changed). The migration keeps every collection row.
+
 ### Security
 
 - Every response of the application carries a strict `Content-Security-Policy`: `default-src 'self'`, scripts and
@@ -16,8 +18,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   files get `default-src 'none'` from Caddy. Production error pages are rendered by an own template, because
   Symfony's default error page has an inline style. See [docs/architecture.md](docs/architecture.md#accounts-and-security).
 
+### Added
+
+- Quantities in the collection: scanning (or confirming) a card that is already in the collection adds a copy. The
+  collection page shows the number of copies on each tile, has buttons to add a copy, remove a copy (the last copy
+  removes the card) and remove the card, and the header shows the number of distinct cards and of copies. The buttons
+  are POST requests with a stateless CSRF token (token id `collection`); afterwards you are back on the same page with
+  the same search and filters.
+- Search and filters on the collection page: text over card name and card number (case-insensitive, substring), game,
+  set and rarity, combined with AND, as GET parameters (`q`, `game`, `set`, `rarity`, `page`) so the URL can be
+  shared. The choices list only games, sets and rarities that occur in the collection. The list is paginated (24 cards
+  per page).
+- `POST /api/match/confirm` also returns the new `quantity` in `tcgCard`; nothing else in the response changed.
+
 ### Changed
 
+- The collection is an entity (`CollectionEntry`) instead of a many-to-many link. Migration
+  `Version20261202090000` keeps the table `user_tcg_card` and all its rows, adds `quantity` (existing rows get 1) and
+  `added_at` (UTC, the time of the migration for existing rows) and a check `quantity >= 1`, and drops the unique index
+  `uniq_user_tcg_card` where it exists (a duplicate of the primary key left by a migration that no longer exists, so
+  `doctrine:schema:validate` is in sync again). Rolling the migration back loses the quantities and the times.
+- Quantity changes are single SQL statements (upsert and `UPDATE ... RETURNING`), so two scans of the same card at the
+  same moment cannot lose a copy.
 - After a card was saved, or was not recognised ("NO MATCH"), the scan page waits until the card has left the frame
   before it scans again (status `REMOVE CARD`). Before, a card that stayed in view was sent again every few seconds:
   a paid recognition call each time and, once the card was saved, another copy. Without a camera (demo) tapping a sample
@@ -30,9 +52,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- The Stimulus controllers of the app entry (`browse`, and the new `dismiss`) were never started: `require.context`
-  in `assets/stimulus_bootstrap.js` is not available in an ES module, so `app.js` stopped with "require is not
-  defined" and Turbo did not load either. It uses `import.meta.webpackContext` now.
+- The card browser and Turbo work again. Since 0.2.0 the script `app.js` stopped with `require is not defined`
+  (`require.context` in `assets/stimulus_bootstrap.js` is not available in an ES module build), so no Stimulus
+  controller started: clicking a game or a set in the card browser did nothing. The scan page was not affected.
+
 
 ## [0.2.0] - 2026-12-01
 
