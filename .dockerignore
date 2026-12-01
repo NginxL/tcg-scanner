@@ -21,6 +21,8 @@
 !webpack.config.js
 
 # Never ship these, even though their parent directory is listed above.
+# public/build comes from the assets_build stage only, so a host build can never leak into an image.
+public/build/
 config/secrets/prod/prod.decrypt.private.php
 public/bundles/
 public/uploads/

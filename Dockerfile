@@ -1,11 +1,35 @@
 #syntax=docker/dockerfile:1
 
-# Versions
-FROM dunglas/frankenphp:1-php8.4 AS frankenphp_upstream
+# Versions (tag + digest; Renovate keeps both up to date)
+FROM dunglas/frankenphp:1-php8.4@sha256:61ea4bb945e3a85826e28df012cbcea3ef7f0d73c993f6c700b872e99c0f9f4b AS frankenphp_upstream
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS bun_upstream
 
 # The different stages of this Dockerfile are meant to be built into separate images
 # https://docs.docker.com/develop/develop-images/multistage-build/#stop-at-a-specific-build-stage
 # https://docs.docker.com/compose/compose-file/#target
+
+
+# Frontend toolchain. Also the dev "assets" Compose service (project bind-mounted, see compose.override.yaml).
+FROM bun_upstream AS assets_base
+
+WORKDIR /app
+
+
+# Production asset build (Webpack Encore). It needs nothing from vendor/: assets/controllers.json is empty and
+# package.json has no "file:vendor/..." dependencies. If Symfony UX packages are added, copy vendor/ (or the
+# needed packages) into this stage first.
+FROM assets_base AS assets_build
+
+COPY --link package.json bun.lock ./
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+	bun install --frozen-lockfile
+
+# Tailwind scans the project for class names, so templates and sources are part of the build input.
+COPY --link webpack.config.js postcss.config.mjs ./
+COPY --link assets/ assets/
+COPY --link templates/ templates/
+COPY --link src/ src/
+RUN bun run build
 
 
 # Base FrankenPHP image
@@ -26,10 +50,6 @@ RUN set -eux; \
 		curl \
 		ca-certificates \
 	; \
-	curl -fsSL https://fastdl.mongodb.org/tools/db/mongodb-database-tools-debian12-x86_64-100.9.4.tgz -o mongodb-tools.tgz; \
-	tar -zxf mongodb-tools.tgz; \
-	cp mongodb-database-tools-debian12-x86_64-100.9.4/bin/* /usr/local/bin/; \
-	rm -rf mongodb-tools.tgz mongodb-database-tools-debian12-x86_64-100.9.4; \
 	rm -rf /var/lib/apt/lists/*; \
 	install-php-extensions \
 		@composer \
@@ -37,11 +57,32 @@ RUN set -eux; \
 		intl \
 		opcache \
 		zip \
-        gd \
-        imagick \
-        mongodb \
-        bcmath \
+		gd \
+		imagick \
+		mongodb \
+		bcmath \
 	;
+
+# MongoDB database tools (mongodump/mongorestore for the backup targets). Pinned version and checksum per
+# architecture; MongoDB publishes no Debian build for arm64, the Ubuntu one is a static Go binary.
+ARG TARGETARCH
+ARG MONGODB_TOOLS_VERSION=100.9.4
+ARG MONGODB_TOOLS_SHA256_AMD64=f7563a232989f7dec41c9527972fdd195445e7bdc62360005c66ec37cdc9f62c
+ARG MONGODB_TOOLS_SHA256_ARM64=1541163c55510bb1e578b0cae2b7d66446470cd251f8934959738d47ba20daff
+RUN set -eux; \
+	case "${TARGETARCH}" in \
+		amd64) platform=debian12-x86_64; sha256="${MONGODB_TOOLS_SHA256_AMD64}" ;; \
+		arm64) platform=ubuntu2204-arm64; sha256="${MONGODB_TOOLS_SHA256_ARM64}" ;; \
+		*) echo "Unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+	esac; \
+	dir="mongodb-database-tools-${platform}-${MONGODB_TOOLS_VERSION}"; \
+	curl -fsSL -o /tmp/mongodb-tools.tgz "https://fastdl.mongodb.org/tools/db/${dir}.tgz"; \
+	echo "${sha256}  /tmp/mongodb-tools.tgz" > /tmp/mongodb-tools.sha256; \
+	sha256sum -c /tmp/mongodb-tools.sha256; \
+	tar -xzf /tmp/mongodb-tools.tgz -C /tmp; \
+	install -m 0755 "/tmp/${dir}/bin/mongodump" "/tmp/${dir}/bin/mongorestore" /usr/local/bin/; \
+	rm -rf /tmp/mongodb-tools.tgz /tmp/mongodb-tools.sha256 "/tmp/${dir}"; \
+	mongodump --version
 
 RUN git config --global --add safe.directory /app
 
@@ -51,22 +92,6 @@ ENV COMPOSER_ALLOW_SUPERUSER=1
 ENV PHP_INI_SCAN_DIR=":$PHP_INI_DIR/app.conf.d"
 
 ###> recipes ###
-###> symfony/panther ###
-# Chromium and ChromeDriver
-ENV PANTHER_NO_SANDBOX=1
-# Not mandatory, but recommended
-ENV PANTHER_CHROME_ARGUMENTS='--disable-dev-shm-usage'
-# hadolint ignore=DL3008
-RUN apt-get update && apt-get install -y --no-install-recommends chromium chromium-driver && rm -rf /var/lib/apt/lists/*
-
-# Firefox and geckodriver
-#ARG GECKODRIVER_VERSION=0.34.0
-# hadolint ignore=DL3008
-#RUN apt-get update && apt-get install -y --no-install-recommends firefox && rm -rf /var/lib/apt/lists/*
-#RUN wget -q https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-aarch64.tar.gz; \
-#	tar -zxf geckodriver-v$GECKODRIVER_VERSION-aarch64.tar.gz -C /usr/bin; \
-#	rm geckodriver-v$GECKODRIVER_VERSION-aarch64.tar.gz
-###< symfony/panther ###
 ###> doctrine/mongodb-odm-bundle ###
 RUN install-php-extensions mongodb-^2.4
 ###< doctrine/mongodb-odm-bundle ###
@@ -116,8 +141,12 @@ COPY --link composer.* symfony.* ./
 RUN set -eux; \
 	composer install --no-cache --prefer-dist --no-dev --no-autoloader --no-scripts --no-progress
 
-# copy sources
-COPY --link --exclude=frankenphp/ . ./
+# copy sources (public/build is excluded from the build context, see .dockerignore). The frontend tooling files only
+# serve the assets_build stage; assets/ stays because StimulusBundle reads assets/controllers.json.
+COPY --link --exclude=frankenphp/ --exclude=bun.lock --exclude=package.json --exclude=postcss.config.mjs --exclude=webpack.config.js . ./
+
+# built frontend assets (Encore runs in strict mode: every page fails without them)
+COPY --link --from=assets_build /app/public/build public/build
 
 RUN set -eux; \
 	mkdir -p var/cache var/log var/share; \

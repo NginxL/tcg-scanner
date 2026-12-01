@@ -111,27 +111,26 @@ flowchart LR
 
 ## Setup
 
-1. Create `.env.local` (never committed) and set the required values there. `.env` holds the defaults and contains no secrets.
+1. `make start` creates `.env.local` (never committed) with a random `APP_SECRET` when it does not exist, and never
+   touches an existing one. Put your own values there. `.env` holds the defaults and contains no secrets.
 
-Required variables:
+Variables you will want to set in `.env.local`:
 
 ```
-APP_SECRET=<random string>
-
-# Voyage AI
+# Voyage AI (needed for embeddings and card matching)
 VOYAGE_API_KEY=your-voyage-key
-
-# Databases (defaults work with Docker Compose)
-DATABASE_URL="postgresql://app:!ChangeMe!@database:5432/app?serverVersion=16&charset=utf8"
-MONGODB_URI=mongodb://root:root@mongodb:27017/?directConnection=true
-MONGODB_DB=symfony
 ```
 
-2. Build and start the containers:
+The database settings need no changes with Docker Compose.
+
+2. Build the images and the frontend assets, then start the containers (Docker and `make` are the only host
+   dependencies; the frontend is built in a bun container):
 
 ```bash
 make start
 ```
+
+   The MongoDB indexes, including the vector search index, are created when the `php` container starts.
 
 3. Run database migrations:
 
@@ -172,6 +171,10 @@ make sh              # Shell into the PHP container
 make test            # Run PHPUnit
 make cc              # Clear Symfony cache
 make sf c="<cmd>"    # Run any bin/console command
+make assets          # Build the frontend assets once (bun container, production build)
+make assets-watch    # Rebuild the frontend assets on every change (development build)
+make sf-mongo-indexes # (Re)create the MongoDB indexes and the vector search index
+make help            # List every target
 ```
 
 ### Code quality
@@ -190,10 +193,12 @@ make infection       # Infection mutation testing (XDEBUG_MODE=coverage)
 
 ```bash
 make export-postgres  # Dump Postgres to backup/postgres_backup.sql
-make import-postgres  # Restore Postgres from that file
+make import-postgres CONFIRM=yes  # Restore Postgres from that file (drops and recreates the tables)
 make export-mongo     # Dump MongoDB to backup/mongo_backup/
-make import-mongo     # Restore MongoDB from that directory
+make import-mongo CONFIRM=yes     # Restore MongoDB from that directory (drops the collections in the dump)
 ```
+
+Destructive targets (`import-postgres`, `import-mongo`, `sf-setup-database`) refuse to run without `CONFIRM=yes`.
 
 ## Application routes
 
@@ -228,6 +233,12 @@ All routes require login except the ones marked "No" (default-deny `access_contr
   and must be URL-safe (or percent-encoded).
 - **Development stack:** `make start` runs the dev image with the Symfony profiler and debug mode enabled. Do not make
   it reachable from untrusted networks.
+- **Bind addresses and ports:** in dev the app ports are published on `127.0.0.1` only (`APP_BIND_ADDRESS`, default
+  `127.0.0.1`); set `APP_BIND_ADDRESS=0.0.0.0` in `.env.local` for LAN access on a trusted network. Postgres, MongoDB,
+  Selenium and mailpit follow `DEV_BIND_ADDRESS` (default `127.0.0.1`). `compose.prod.yaml` publishes the app on all
+  interfaces. Every published port is configurable: `HTTP_PORT`, `HTTPS_PORT`, `HTTP3_PORT`, `POSTGRES_PORT`,
+  `MONGODB_PORT`, `SELENIUM_PORT`. To run a second clone next to a running stack, give it its own
+  `COMPOSE_PROJECT_NAME` and different ports.
 
 ## Architecture
 

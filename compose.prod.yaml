@@ -4,6 +4,7 @@
 # instead of silently falling back to the development defaults from compose.yaml.
 services:
   php:
+    image: ${IMAGES_PREFIX:-}app-php:prod
     build:
       context: .
       target: frankenphp_prod
@@ -15,6 +16,20 @@ services:
       MONGODB_DB: ${MONGODB_DB:?Set MONGODB_DB}
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-0}
       MAILER_DSN: ${MAILER_DSN:-null://null}
+    # All interfaces: in production the app is what you expose (usually behind a reverse proxy).
+    ports:
+      - name: http
+        target: 80
+        published: ${HTTP_PORT:-80}
+        protocol: tcp
+      - name: https
+        target: 443
+        published: ${HTTPS_PORT:-443}
+        protocol: tcp
+      - name: http3
+        target: 443
+        published: ${HTTP3_PORT:-443}
+        protocol: udp
   database:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
