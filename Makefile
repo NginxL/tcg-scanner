@@ -1,13 +1,15 @@
-# Configuration for backup destinations
+# Configuration for backup destinations (paths inside the php container, the project is mounted at /app in dev)
 PG_BACKUP_FILE ?= backup/postgres_backup.sql
 MONGO_BACKUP_DIR ?= backup/mongo_backup
 
-DATABASE_URL=postgresql://app:!ChangeMe!@database:5432/app
-MONGODB_URI=mongodb://root:root@mongodb:27017/?directConnection=true
-
 # Executables (local)
-# Compose reads .env by default; .env.local (uncommitted) may override ports and host names.
-DOCKER_COMP = docker compose --env-file .env $(if $(wildcard .env.local),--env-file .env.local)
+# Compose reads .env by default; .env.local (uncommitted, created by "make .env.local") overrides it.
+# $(shell) instead of $(wildcard): the file may be created earlier in the same make run.
+DOCKER_COMP = docker compose --env-file .env $(shell [ -f .env.local ] && echo '--env-file .env.local')
+
+# The assets service writes into the bind mount as the host user (see compose.override.yaml)
+export HOST_UID := $(shell id -u)
+export HOST_GID := $(shell id -g)
 
 # Docker containers
 PHP_CONT = $(DOCKER_COMP) exec php
@@ -17,22 +19,41 @@ PHP      = $(PHP_CONT) php
 COMPOSER = $(PHP_CONT) composer
 SYMFONY  = $(PHP) bin/console
 
+# Guard for destructive targets: $(call confirm,<what will be deleted>)
+define confirm
+	@if [ "$(CONFIRM)" != "yes" ]; then \
+		echo "Refusing to run '$@': $(1)"; \
+		echo "Run it again with CONFIRM=yes to proceed, for example: make $@ CONFIRM=yes"; \
+		exit 1; \
+	fi
+endef
+
 # Misc
 .DEFAULT_GOAL = help
-.PHONY        : help build up start down logs sh composer vendor sf cc test phpstan ecs ecs-fix rector rector-fix infection quality
+.PHONY        : help build up start down logs sh bash test assets assets-watch \
+                phpstan ecs ecs-fix rector rector-fix infection quality \
+                composer vendor sf cc sf-migrate sf-mongo-indexes sf-money-update sf-setup-database \
+                sf-import-ws-jp sf-import-ws-en \
+                export-postgres import-postgres export-mongo import-mongo
 
-## —— 🎵 🐳 The Symfony Docker Makefile 🐳 🎵 ——————————————————————————————————
+## —— Help ——————————————————————————————————————————————————————————————————————
 help: ## Outputs this help screen
 	@grep -E '(^[a-zA-Z0-9\./_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}{printf "\033[32m%-30s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
 
-## —— Docker 🐳 ————————————————————————————————————————————————————————————————
-build: ## Builds the Docker images
-	@$(DOCKER_COMP) build --pull --no-cache
+## —— Setup ———————————————————————————————————————————————————————————————————
+# Created once, never overwritten: a fresh clone gets its own random APP_SECRET.
+.env.local:
+	@umask 077; printf 'APP_SECRET=%s\n' "$$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" > .env.local
+	@echo "Created .env.local with a generated APP_SECRET."
 
-up: ## Start the docker hub in detached mode (no logs)
+## —— Docker ———————————————————————————————————————————————————————————————————
+build: .env.local ## Builds the Docker images (pulls newer base images, uses the layer cache)
+	@$(DOCKER_COMP) --profile tools build --pull
+
+up: .env.local ## Start the docker hub in detached mode (no logs)
 	@$(DOCKER_COMP) up --detach
 
-start: build up ## Build and start the containers
+start: build assets up ## Build the images and frontend assets, then start the containers
 
 down: ## Stop the docker hub
 	@$(DOCKER_COMP) down --remove-orphans
@@ -50,8 +71,14 @@ test: ## Start tests with phpunit, pass the parameter "c=" to add options to php
 	@$(eval c ?=)
 	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/phpunit $(c)
 
+## —— Frontend assets ——————————————————————————————————————————————————————————
+assets: ## Build the frontend assets once (production build into public/build, runs in the bun container)
+	@$(DOCKER_COMP) --profile tools run --rm assets
 
-## —— Code Quality 🔍 —————————————————————————————————————————————————————————
+assets-watch: ## Rebuild the frontend assets (development build) whenever a file changes
+	@$(DOCKER_COMP) --profile tools run --rm assets sh -c "bun install --frozen-lockfile && bun run watch"
+
+## —— Code Quality ————————————————————————————————————————————————————————————
 phpstan: ## Run PHPStan static analysis
 	@$(DOCKER_COMP) exec php php -d memory_limit=512M vendor/bin/phpstan analyse --no-progress
 
@@ -72,16 +99,16 @@ infection: ## Run Infection mutation testing (requires Xdebug coverage)
 
 quality: ecs phpstan rector ## Run all code quality checks (ECS + PHPStan + Rector dry-run)
 
-## —— Composer 🧙 ——————————————————————————————————————————————————————————————
+## —— Composer ————————————————————————————————————————————————————————————————
 composer: ## Run composer, pass the parameter "c=" to run a given command, example: make composer c='req symfony/orm-pack'
 	@$(eval c ?=)
 	@$(COMPOSER) $(c)
 
 vendor: ## Install vendors according to the current composer.lock file
-vendor: c=install --prefer-dist --no-dev --no-progress --no-scripts --no-interaction
+vendor: c=install --prefer-dist --no-progress --no-interaction
 vendor: composer
 
-## —— Symfony 🎵 ———————————————————————————————————————————————————————————————
+## —— Symfony ——————————————————————————————————————————————————————————————————
 sf: ## List all Symfony commands or pass the parameter "c=" to run a given command, example: make sf c=about
 	@$(eval c ?=)
 	@$(SYMFONY) $(c)
@@ -89,46 +116,51 @@ sf: ## List all Symfony commands or pass the parameter "c=" to run a given comma
 cc: c=c:c ## Clear the cache
 cc: sf
 
-sf-migrate:
+sf-migrate: ## Run the Doctrine migrations
 	@$(SYMFONY) doctrine:migrations:migrate
-sf-money-update:
+
+sf-mongo-indexes: ## Create the MongoDB indexes and the vector search index (idempotent; also runs at container start)
+	@$(SYMFONY) doctrine:mongodb:schema:create --collection --index --search-index --no-interaction
+
+sf-money-update: ## Fetch the current currency exchange ratios
 	@$(SYMFONY) tbbc:money:ratio-fetch
-sf-setup-database:
+
+sf-setup-database: ## DESTRUCTIVE: drop and recreate the Postgres schema and the MongoDB collections (needs CONFIRM=yes)
+	$(call confirm,this DROPS every table of the Postgres database and every MongoDB collection of the app, including all cards and users)
 	@$(SYMFONY) doctrine:schema:drop --force
 	@$(SYMFONY) doctrine:schema:create
 	@$(SYMFONY) doctrine:mongodb:schema:drop
 	@$(SYMFONY) doctrine:mongodb:schema:create
-sf-import-ws-jp:
+
+sf-import-ws-jp: ## Import the Weiss Schwarz JP cards from files/WeissSchwarz-JP-DB
 	@$(DOCKER_COMP) exec php php -d memory_limit=-1 bin/console app:load-tcg-cards --root files/WeissSchwarz-JP-DB --language=jp
-sf-import-ws-en:
+
+sf-import-ws-en: ## Import the Weiss Schwarz EN cards from files/WeissSchwarz-ENG-DB
 	@$(DOCKER_COMP) exec php php -d memory_limit=-1 bin/console app:load-tcg-cards --root files/WeissSchwarz-ENG-DB --language=en
 
-# --- PostgreSQL Commands ---
-
-.PHONY: export-postgres
-export-postgres: ## Export the PostgreSQL database to a file inside the container
+## —— PostgreSQL ——————————————————————————————————————————————————————————————
+# The commands use the DATABASE_URL of the php container. pg_dump and psql reject Symfony's
+# "?serverVersion=...&charset=..." query string, hence the ${DATABASE_URL%%\?*}.
+export-postgres: ## Export the PostgreSQL database to a file inside the php container (PG_BACKUP_FILE)
 	@echo "Exporting PostgreSQL database..."
-	$(DOCKER_COMP) exec php mkdir -p backup
-	$(DOCKER_COMP) exec -e DATABASE_URL="$(DATABASE_URL)" php sh -c 'pg_dump "$$DATABASE_URL" --clean --if-exists --no-owner --no-privileges -f $(PG_BACKUP_FILE)'
-	@echo "✅ PostgreSQL export complete: $(PG_BACKUP_FILE)"
+	@$(DOCKER_COMP) exec php sh -c 'mkdir -p "$$(dirname $(PG_BACKUP_FILE))" && pg_dump "$${DATABASE_URL%%\?*}" --clean --if-exists --no-owner --no-privileges -f $(PG_BACKUP_FILE)'
+	@echo "PostgreSQL export complete: $(PG_BACKUP_FILE)"
 
-.PHONY: import-postgres
-import-postgres: ## Import the PostgreSQL database from a file inside the container
+import-postgres: ## DESTRUCTIVE: restore the PostgreSQL database from PG_BACKUP_FILE (needs CONFIRM=yes)
+	$(call confirm,the dump drops and recreates the tables of the PostgreSQL database and replaces their rows with the content of $(PG_BACKUP_FILE))
 	@echo "Importing PostgreSQL database from $(PG_BACKUP_FILE)..."
-	@$(DOCKER_COMP) exec -e DATABASE_URL="$(DATABASE_URL)" php sh -c 'psql "$$DATABASE_URL" -f $(PG_BACKUP_FILE)'
-	@echo "✅ PostgreSQL import complete."
+	@$(DOCKER_COMP) exec php sh -c 'psql "$${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -f $(PG_BACKUP_FILE)'
+	@echo "PostgreSQL import complete."
 
-# --- MongoDB Atlas Commands ---
-
-.PHONY: export-mongo
-export-mongo: ## Export the MongoDB database to a directory inside the container
+## —— MongoDB ——————————————————————————————————————————————————————————————————
+# The commands use the MONGODB_URI of the php container.
+export-mongo: ## Export the MongoDB database to a directory inside the php container (MONGO_BACKUP_DIR)
 	@echo "Exporting MongoDB database..."
-	@$(DOCKER_COMP) exec php mkdir -p backup
-	@$(DOCKER_COMP) exec -e MONGODB_URI="$(MONGODB_URI)" php sh -c 'mongodump --uri="$$MONGODB_URI" --out=$(MONGO_BACKUP_DIR)'
-	@echo "✅ MongoDB export complete. Data saved to: $(MONGO_BACKUP_DIR)/"
+	@$(DOCKER_COMP) exec php sh -c 'mkdir -p "$(MONGO_BACKUP_DIR)" && mongodump --uri="$$MONGODB_URI" --out="$(MONGO_BACKUP_DIR)"'
+	@echo "MongoDB export complete. Data saved to: $(MONGO_BACKUP_DIR)/"
 
-.PHONY: import-mongo
-import-mongo: ## Import the MongoDB database from a directory inside the container
+import-mongo: ## DESTRUCTIVE: restore MongoDB from MONGO_BACKUP_DIR dropping the existing collections (needs CONFIRM=yes)
+	$(call confirm,mongorestore --drop first DROPS every MongoDB collection that is present in $(MONGO_BACKUP_DIR) and replaces it with the dump)
 	@echo "Importing MongoDB database from $(MONGO_BACKUP_DIR)..."
-	@$(DOCKER_COMP) exec -e MONGODB_URI="$(MONGODB_URI)" php sh -c 'mongorestore --uri="$$MONGODB_URI" --drop $(MONGO_BACKUP_DIR)'
-	@echo "✅ MongoDB import complete."
+	@$(DOCKER_COMP) exec php sh -c 'mongorestore --uri="$$MONGODB_URI" --drop "$(MONGO_BACKUP_DIR)"'
+	@echo "MongoDB import complete."

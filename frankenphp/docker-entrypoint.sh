@@ -32,6 +32,24 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 		fi
 	fi
 
+	# MongoDB indexes, including the vector search index that card matching needs. Tolerant: MongoDB (Atlas
+	# local) can take a while to come up, and the app must still start without it. Run
+	# "make sf-mongo-indexes" later if the attempts below run out. Idempotent.
+	if [ -n "${MONGODB_URI:-}" ]; then
+		echo 'Ensuring MongoDB indexes...'
+		ATTEMPTS_LEFT_TO_REACH_MONGODB=30
+		until MONGODB_ERROR=$(php bin/console doctrine:mongodb:schema:create --collection --index --search-index --no-interaction 2>&1); do
+			ATTEMPTS_LEFT_TO_REACH_MONGODB=$((ATTEMPTS_LEFT_TO_REACH_MONGODB - 1))
+			if [ $ATTEMPTS_LEFT_TO_REACH_MONGODB -eq 0 ]; then
+				echo 'WARNING: could not create the MongoDB indexes, continuing without them. Run "make sf-mongo-indexes" once MongoDB is up.'
+				echo "$MONGODB_ERROR"
+				break
+			fi
+			echo "Still waiting for MongoDB... $ATTEMPTS_LEFT_TO_REACH_MONGODB attempts left."
+			sleep 2
+		done
+	fi
+
 	echo 'PHP app ready!'
 fi
 

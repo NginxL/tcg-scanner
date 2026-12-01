@@ -53,13 +53,9 @@ jobs:
       - name: Create local environment overrides
         run: echo "APP_SECRET=$(openssl rand -hex 32)" > .env.local
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
       - name: Build frontend assets
-        run: |
-          bun install --frozen-lockfile
-          bun run build
+        # Same bun container as "make assets"; runs as the runner user so the files in the checkout stay writable.
+        run: HOST_UID="$(id -u)" HOST_GID="$(id -g)" docker compose --profile tools run --rm assets
 
       - name: Start services
         run: docker compose up --wait --no-build
@@ -137,3 +133,73 @@ jobs:
             echo "One or more checks failed."
             exit 1
           fi
+
+  prod-image:
+    name: Production image smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Dummy secrets: compose.prod.yaml aborts when one is missing. Nothing here is a real credential.
+      APP_SECRET: ci-only-secret-0123456789abcdef0123456789abcdef
+      VOYAGE_API_KEY: ci-dummy-key
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ci-dummy-password
+      POSTGRES_DB: app
+      MONGODB_USERNAME: root
+      MONGODB_PASSWORD: ci-dummy-password
+      MONGODB_DB: app
+      HTTP_PORT: "18080"
+      HTTPS_PORT: "18443"
+      HTTP3_PORT: "18443"
+      COMPOSE_FILE: compose.yaml:compose.prod.yaml
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build production image
+        uses: docker/bake-action@v6
+        with:
+          pull: true
+          load: true
+          source: .
+          targets: php
+          files: |
+            compose.yaml
+            compose.prod.yaml
+          set: |
+            *.cache-from=type=gha,scope=prod-${{github.ref}}
+            *.cache-from=type=gha,scope=prod-refs/heads/master
+            *.cache-to=type=gha,scope=prod-${{github.ref}},mode=max
+
+      - name: Start the production stack
+        run: docker compose up --detach --wait --no-build --wait-timeout 300
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Check /login and the built assets
+        run: |
+          set -eu
+          base="https://localhost:${HTTPS_PORT}"
+          status="$(curl -sk -o login.html -w '%{http_code}' "${base}/login")"
+          test "${status}" = "200" || { echo "/login returned ${status}"; exit 1; }
+          assets="$(grep -Eo '/build/[^"]+\.(css|js)' login.html | sort -u)"
+          test -n "${assets}" || { echo "/login references no built asset"; exit 1; }
+          for asset in ${assets}; do
+            status="$(curl -sk -o asset.out -w '%{http_code}' "${base}${asset}")"
+            size="$(wc -c < asset.out)"
+            echo "${asset}: HTTP ${status}, ${size} bytes"
+            test "${status}" = "200" && test "${size}" -gt 0 || exit 1
+          done
+          echo "${assets}" | grep -q '\.css$' || { echo "no built stylesheet referenced"; exit 1; }
+          echo "${assets}" | grep -q '\.js$' || { echo "no built script referenced"; exit 1; }
+
+      - name: Stop the production stack
+        if: always()
+        run: docker compose down --volumes
