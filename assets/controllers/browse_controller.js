@@ -7,6 +7,8 @@ export default class extends Controller {
     static values = {
         gameLabel: String,
         setLabel: String,
+        // Text of the first breadcrumb item (translated by the template)
+        allGamesLabel: { type: String, default: 'All Games' },
     };
 
     connect() {
@@ -23,16 +25,20 @@ export default class extends Controller {
         window.history.back();
     }
 
-    // Opens the detail dialog of a card (the dialog is rendered next to the card in the card grid)
-    openCard({ params: { modalId } }) {
-        document.getElementById(modalId)?.showModal();
+    // Opens the detail dialog of a card (the dialog is rendered next to the card in the card grid). The tile is a
+    // button, so this works by keyboard; when the dialog closes, the focus goes back to the tile.
+    openCard({ currentTarget, params: { modalId } }) {
+        const dialog = document.getElementById(modalId);
+        if (!dialog) return;
+        dialog.addEventListener('close', () => currentTarget.focus(), { once: true });
+        dialog.showModal();
     }
 
     loadSets({ params: { url, label } }) {
         this.gameLabelValue = label;
         this._loadFrame(url);
         this._updateBreadcrumb([
-            { label: 'All Games', action: () => this._reset() },
+            { label: this.allGamesLabelValue, action: () => this._reset() },
             { label },
         ]);
     }
@@ -41,7 +47,7 @@ export default class extends Controller {
         this.setLabelValue = label;
         this._loadFrame(url);
         this._updateBreadcrumb([
-            { label: 'All Games', action: () => this._reset() },
+            { label: this.allGamesLabelValue, action: () => this._reset() },
             { label: this.gameLabelValue },
             { label },
         ]);

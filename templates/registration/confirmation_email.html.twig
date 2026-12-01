@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ locale }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Confirm your email · TCG Scanner</title>
+    <title>{{ 'mail.confirm.title'|trans }} · TCG Scanner</title>
     <style>
         /* Inline styles for email clients */
         body {
@@ -147,35 +147,35 @@
                 </svg>
             </div>
             <h1>TCG Scanner</h1>
-            <p>Scan and manage your trading cards</p>
+            <p>{{ 'mail.confirm.tagline'|trans }}</p>
         </div>
 
         {# Body #}
         <div class="body">
-            <span class="badge">✉ Email confirmation</span>
+            <span class="badge">{{ 'mail.confirm.badge'|trans }}</span>
 
-            <p class="greeting">Hey {{ email.to[0].address }} 👋</p>
+            <p class="greeting">{{ 'mail.confirm.greeting'|trans({address: email.to[0].address}) }}</p>
 
             <p class="text">
-                Welcome to <strong style="color: #e2e8f0;">TCG Scanner</strong>!<br>
-                You are one click away from scanning cards and managing your trading card game collection.
+                <strong style="color: #e2e8f0;">{{ 'mail.confirm.welcome'|trans }}</strong><br>
+                {{ 'mail.confirm.intro'|trans }}
             </p>
 
             <div class="expiry-notice">
                 <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                This link is valid for <strong>24 hours</strong>.
+                {{ 'mail.confirm.validity'|trans({hours: 24}) }}
             </div>
 
             <a href="{{ signedUrl }}" class="btn">
-                ✓ &nbsp;Confirm email address
+                ✓ &nbsp;{{ 'mail.confirm.button'|trans }}
             </a>
 
             <hr class="divider">
 
             <div class="fallback">
-                <p style="margin: 0 0 8px;">If the button does not work, copy this link into your browser:</p>
+                <p style="margin: 0 0 8px;">{{ 'mail.confirm.fallback'|trans }}</p>
                 <a href="{{ signedUrl }}">{{ signedUrl }}</a>
             </div>
         </div>
@@ -183,10 +183,10 @@
         {# Footer #}
         <div class="footer">
             <p>
-                You received this email because someone registered at TCG Scanner with this address.<br>
-                If this was not you, you can ignore this email.
+                {{ 'mail.confirm.footer'|trans }}<br>
+                {{ 'mail.confirm.ignore'|trans }}
             </p>
-            <p style="margin-top: 8px;">© {{ "now"|date("Y") }} TCG Scanner</p>
+            <p style="margin-top: 8px;">{{ 'layout.footer'|trans({year: "now"|date("Y")}) }}</p>
         </div>
 
     </div>

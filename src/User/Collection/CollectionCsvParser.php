@@ -33,7 +33,7 @@ final readonly class CollectionCsvParser
     {
         $records = $this->records($this->readText($path));
         if (! $records->valid() || $records->current() === [null]) {
-            throw new InvalidCollectionCsvException('The file is empty.');
+            throw new InvalidCollectionCsvException('The file is empty.', 'csv.error.empty');
         }
         $columns = CollectionCsvColumns::fromHeader($records->current());
         $records->next();
@@ -65,11 +65,14 @@ final readonly class CollectionCsvParser
     {
         $size = filesize($path);
         if ($size === false || $size > self::MAX_BYTES) {
-            throw new InvalidCollectionCsvException(sprintf('The file is larger than %d MB.', self::MAX_BYTES / 1024 / 1024));
+            $megabytes = self::MAX_BYTES / 1024 / 1024;
+            throw new InvalidCollectionCsvException(sprintf('The file is larger than %d MB.', $megabytes), 'csv.error.too_large', [
+                'mb' => (string) $megabytes,
+            ]);
         }
         $text = (string) file_get_contents($path);
         if (str_contains($text, "\0") || ! mb_check_encoding($text, 'UTF-8')) {
-            throw new InvalidCollectionCsvException('The file is not UTF-8 text. Save it as "CSV UTF-8" and try again.');
+            throw new InvalidCollectionCsvException('The file is not UTF-8 text. Save it as "CSV UTF-8" and try again.', 'csv.error.not_utf8');
         }
 
         return str_starts_with($text, self::BOM) ? substr($text, \strlen(self::BOM)) : $text;
@@ -88,7 +91,9 @@ final readonly class CollectionCsvParser
             $row = $records->key();
             $cells = $records->current();
             if ($row > self::MAX_ROWS + 1) {
-                throw new InvalidCollectionCsvException(sprintf('The file has more than %d rows.', self::MAX_ROWS));
+                throw new InvalidCollectionCsvException(sprintf('The file has more than %d rows.', self::MAX_ROWS), 'csv.error.too_many_rows', [
+                    'max' => (string) self::MAX_ROWS,
+                ]);
             }
             if ($cells === [null]) {
                 continue; // blank line

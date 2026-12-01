@@ -14,7 +14,7 @@ make start           # Build images and frontend assets, start the stack
 make up / make down  # Start / stop the containers
 make sh              # Shell in the php container
 make test            # PHPUnit; pass options with c="tests/path/FooTest.php"
-make quality         # ECS + PHPStan + Rector dry-run (same checks as CI)
+make quality         # ECS + PHPStan + Rector dry-run + translation lint (same checks as CI)
 make sf c="<cmd>"    # Run any bin/console command
 make sf-migrate      # Run Doctrine migrations
 make sf-mongo-indexes  # (Re)create the MongoDB indexes and the vector search index

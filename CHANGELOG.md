@@ -20,6 +20,22 @@ Upgrading: run `make sf-migrate` (one migration, see Changed). The migration kee
 
 ### Added
 
+- The whole interface is available in German and English. The language follows the browser (`Accept-Language`);
+  anything that is not German is shown in English. The language buttons `EN` and `DE` in the navbar choose a language
+  and remember it in a cookie, which overrides the browser language. Pages, flash messages, form labels and validation
+  messages, the import report of the CSV transfer, the two registration e-mails (in the language of the request that
+  caused them), the error page and the texts of the scan page (status line, buttons) are translated through Symfony
+  Translation (`translations/`). `<html lang>` and the `Content-Language` header follow the language, the responses
+  vary by `Accept-Language` and `Cookie`. See [docs/architecture.md](docs/architecture.md#languages).
+- `make lint-translations` (part of `make quality`, and a CI step) checks the translation catalogues; a unit test
+  compares the German and the English keys, their parameters and their use in the code, and another one rejects
+  text in a template that does not go through a translation key.
+- Accessibility: the cards of the card browser are buttons (keyboard access, visible focus, the card name as
+  accessible name, the name shown on focus, focus back on the tile when the dialog closes), the sign-up, login and
+  resend forms connect labels, hints and errors to their fields (`aria-describedby`, `aria-invalid`) and state the
+  password rule before the user fails it, flash messages are announced (`role="status"` or `role="alert"`), the
+  language and menu buttons have names, and every page has a skip link to the main content.
+
 - Quantities in the collection: scanning (or confirming) a card that is already in the collection adds a copy. The
   collection page shows the number of copies on each tile, has buttons to add a copy, remove a copy (the last copy
   removes the card) and remove the card, and the header shows the number of distinct cards and of copies. The buttons

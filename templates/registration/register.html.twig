@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Sign up · TCG Scanner{% endblock %}
+{% block title %}{{ 'register.title'|trans }} · TCG Scanner{% endblock %}
 
 {% block content %}
     <div class="min-h-[80vh] flex items-center justify-center py-8">
@@ -15,13 +15,13 @@
                                   d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
                         </svg>
                     </div>
-                    <h1 class="text-2xl font-bold">Create account</h1>
-                    <p class="text-base-content/60 text-sm mt-1">Start scanning and managing your cards</p>
+                    <h1 class="text-2xl font-bold">{{ 'register.heading'|trans }}</h1>
+                    <p class="text-base-content/60 text-sm mt-1">{{ 'register.subtitle'|trans }}</p>
                 </div>
 
                 {# Form errors #}
                 {% if registrationForm.vars.errors|length %}
-                    <div class="alert alert-error">
+                    <div class="alert alert-error" role="alert">
                         <ul class="list-disc list-inside text-sm">
                             {% for error in registrationForm.vars.errors %}
                                 <li>{{ error.message }}</li>
@@ -33,41 +33,30 @@
                 {# Form #}
                 {{ form_start(registrationForm, { attr: { class: 'flex flex-col gap-4', novalidate: 'novalidate' } }) }}
 
-                <fieldset class="fieldset">
-                    <legend class="fieldset-legend">Email</legend>
-                    {{ form_widget(registrationForm.email, {
-                        attr: { class: 'input input-bordered w-full', placeholder: 'john.doe@example.com' }
-                    }) }}
-                    {% if registrationForm.email.vars.errors|length %}
-                        <p class="fieldset-label text-error text-xs">
-                            {{ form_errors(registrationForm.email) }}
-                        </p>
-                    {% endif %}
-                </fieldset>
+                {% include 'shared/_form_field.html.twig' with {
+                    field: registrationForm.email,
+                    label: 'register.email'|trans,
+                    placeholder: 'john.doe@example.com',
+                } only %}
 
-                <fieldset class="fieldset">
-                    <legend class="fieldset-legend">Password</legend>
-                    {{ form_widget(registrationForm.plainPassword, {
-                        attr: { class: 'input input-bordered w-full', placeholder: '••••••••' }
-                    }) }}
-                    {% if registrationForm.plainPassword.vars.errors|length %}
-                        <p class="fieldset-label text-error text-xs">
-                            {{ form_errors(registrationForm.plainPassword) }}
-                        </p>
-                    {% endif %}
-                </fieldset>
+                {% include 'shared/_form_field.html.twig' with {
+                    field: registrationForm.plainPassword,
+                    label: 'register.password'|trans,
+                    placeholder: '••••••••',
+                    hint: 'register.password_hint'|trans({min: constant('App\\User\\Validator\\StrongPassword::MIN_LENGTH')}),
+                } only %}
 
                 <button type="submit" class="btn btn-primary w-full mt-2">
-                    Create account
+                    {{ 'register.submit'|trans }}
                 </button>
 
                 {{ form_end(registrationForm) }}
 
-                <div class="divider text-xs text-base-content/40">or</div>
+                <div class="divider text-xs text-base-content/40">{{ 'login.or'|trans }}</div>
 
                 <p class="text-center text-sm text-base-content/60">
-                    Already have an account?
-                    <a href="{{ path('app_login') }}" class="link link-primary font-medium">Log in</a>
+                    {{ 'register.have_account'|trans }}
+                    <a href="{{ path('app_login') }}" class="link link-primary font-medium">{{ 'register.login'|trans }}</a>
                 </p>
 
             </div>

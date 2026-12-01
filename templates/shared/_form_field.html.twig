@@ -1,0 +1,26 @@
+{# One labelled form field with its errors and an optional hint, all connected to the input for assistive technology:
+   label[for], aria-describedby (hint and errors), aria-invalid. Parameters: field (FormView), label, placeholder,
+   hint (optional, already translated). A false attribute value leaves the attribute out. #}
+{% set errors_id = field.vars.id ~ '_errors' %}
+{% set hint_id = field.vars.id ~ '_hint' %}
+{% set has_errors = field.vars.errors|length > 0 %}
+{% set described_by = [hint is defined and hint is not null ? hint_id : null, has_errors ? errors_id : null]|filter(id => id is not null)|join(' ') %}
+<div class="fieldset">
+    {{ form_label(field, label, {label_attr: {class: 'fieldset-legend'}, translation_domain: false}) }}
+    {{ form_widget(field, {
+        attr: {
+            class: 'input input-bordered w-full',
+            placeholder: placeholder ?? false,
+            'aria-describedby': described_by != '' ? described_by : false,
+            'aria-invalid': has_errors ? 'true' : false,
+        }
+    }) }}
+    {% if hint is defined and hint is not null %}
+        <p id="{{ hint_id }}" class="fieldset-label text-xs">{{ hint }}</p>
+    {% endif %}
+    {% if has_errors %}
+        <div id="{{ errors_id }}" class="fieldset-label text-error text-xs">
+            {{ form_errors(field) }}
+        </div>
+    {% endif %}
+</div>

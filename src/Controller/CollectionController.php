@@ -14,6 +14,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class CollectionController extends AbstractController
 {
@@ -25,6 +26,7 @@ final class CollectionController extends AbstractController
 
     public function __construct(
         private readonly CollectionEntryRepositoryInterface $collection,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -52,7 +54,10 @@ final class CollectionController extends AbstractController
         $this->denyUnlessTokenIsValid($request);
         $quantity = $this->collection->increase($this->currentUser(), $card);
         if ($quantity > 0) {
-            $this->addFlash('success', sprintf('Added a copy of %s. You now own %d.', $card->getName(), $quantity));
+            $this->addFlash('success', $this->translator->trans('collection.flash.added', [
+                'name' => $card->getName(),
+                'quantity' => $quantity,
+            ]));
         }
 
         return $this->backAfterChange($request, $card);
@@ -69,8 +74,13 @@ final class CollectionController extends AbstractController
         if ($this->collection->quantityOf($user, $card) > 0) {
             $quantity = $this->collection->decrease($user, $card);
             $this->addFlash('success', $quantity > 0
-                ? sprintf('Removed a copy of %s. You now own %d.', $card->getName(), $quantity)
-                : sprintf('Removed %s from your collection.', $card->getName()));
+                ? $this->translator->trans('collection.flash.decreased', [
+                    'name' => $card->getName(),
+                    'quantity' => $quantity,
+                ])
+                : $this->translator->trans('collection.flash.removed', [
+                    'name' => $card->getName(),
+                ]));
         }
 
         return $this->backAfterChange($request, $card);
@@ -86,7 +96,9 @@ final class CollectionController extends AbstractController
         $user = $this->currentUser();
         if ($this->collection->quantityOf($user, $card) > 0) {
             $this->collection->remove($user, $card);
-            $this->addFlash('success', sprintf('Removed %s from your collection.', $card->getName()));
+            $this->addFlash('success', $this->translator->trans('collection.flash.removed', [
+                'name' => $card->getName(),
+            ]));
         }
 
         return $this->backAfterChange($request, $card);

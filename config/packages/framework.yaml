@@ -2,6 +2,13 @@
 framework:
     secret: '%env(APP_SECRET)%'
 
+    # Languages of the interface (translations/). The language follows the Accept-Language header of the browser,
+    # anything else falls back to English; the choice in the navbar overrides it (see App\Shared\Locale).
+    default_locale: en
+    enabled_locales: ['en', 'de']
+    set_locale_from_accept_language: true
+    set_content_language_from_locale: true
+
     # Note that the session will be started ONLY if you read or write from it.
     session:
         cookie_secure: auto

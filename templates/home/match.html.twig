@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}TCG Scanner - Match{% endblock %}
+{% block title %}{{ 'scan.title'|trans }}{% endblock %}
 
 {% block stylesheets %}
     {# Always a full page load: the scan page has its own script and stylesheet and must not be swapped in by Turbo #}
@@ -19,33 +19,55 @@
     csrfToken: csrf_token(constant('App\\Controller\\ApiMatchController::CSRF_TOKEN_ID')),
     csrfHeader: constant('App\\Controller\\ApiMatchController::CSRF_HEADER'),
     demo: demo_mode,
+    messages: {
+        calibrating: 'scan.js.status.calibrating'|trans,
+        place_card: 'scan.js.status.place_card'|trans,
+        hold_still: 'scan.js.status.hold_still'|trans,
+        matching: 'scan.js.status.matching'|trans,
+        card_found: 'scan.js.status.card_found'|trans,
+        saved: 'scan.js.status.saved'|trans,
+        select_card: 'scan.js.status.select_card'|trans,
+        remove_card: 'scan.js.status.remove_card'|trans,
+        taking_back: 'scan.js.status.taking_back'|trans,
+        copy_taken_back: 'scan.js.status.copy_taken_back'|trans,
+        copy_taken_back_pick: 'scan.js.status.copy_taken_back_pick'|trans,
+        camera_error: 'scan.js.status.camera_error'|trans,
+        no_camera_demo: 'scan.js.status.no_camera_demo'|trans,
+        service_error: 'scan.js.status.service_error'|trans,
+        too_many: 'scan.js.status.too_many'|trans,
+        daily_limit: 'scan.js.status.daily_limit'|trans,
+        no_match: 'scan.js.status.no_match'|trans,
+        session_expired: 'scan.js.status.session_expired'|trans,
+        result_info: 'scan.js.result_info'|trans({findId: '{findId}'}),
+        sample_load_failed: 'scan.js.sample_load_failed'|trans,
+    },
 }) }}>
     <div id="scanner-container">
         {% if demo_mode %}
             {% include 'shared/_demo_banner.html.twig' with {overlay: true} only %}
         {% endif %}
-        <div id="status-indicator" data-scan-target="status" role="status" aria-live="polite">INITIALIZING...</div>
+        <div id="status-indicator" data-scan-target="status" role="status" aria-live="polite">{{ 'scan.js.status.initializing'|trans }}</div>
         <details id="scan-menu">
-            <summary aria-label="Menu">
+            <summary aria-label="{{ 'scan.menu.label'|trans }}">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
                 </svg>
             </summary>
             <ul>
-                <li><a href="{{ path('app_collection') }}">My collection</a></li>
-                <li><a href="{{ path('app_browse_index') }}">Card browser</a></li>
+                <li><a href="{{ path('app_collection') }}">{{ 'scan.menu.collection'|trans }}</a></li>
+                <li><a href="{{ path('app_browse_index') }}">{{ 'scan.menu.browser'|trans }}</a></li>
                 <li>
                     <form method="post" action="{{ path('app_logout') }}">
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
-                        <button type="submit" class="logout">Log out</button>
+                        <button type="submit" class="logout">{{ 'scan.menu.logout'|trans }}</button>
                     </form>
                 </li>
             </ul>
         </details>
         {# After a confirmed card, as long as it is in the frame: take the copy back (Undo) or correct the match #}
-        <div id="undo-bar" data-scan-target="undoBar" role="group" aria-label="Correct the saved card" hidden>
-            <button type="button" id="undo-btn" data-action="click->scan#undo">Undo</button>
-            <button type="button" id="wrong-card-btn" data-scan-target="wrongButton" data-action="click->scan#wrongCard" hidden>Wrong card</button>
+        <div id="undo-bar" data-scan-target="undoBar" role="group" aria-label="{{ 'scan.undo.group'|trans }}" hidden>
+            <button type="button" id="undo-btn" data-action="click->scan#undo">{{ 'scan.undo.undo'|trans }}</button>
+            <button type="button" id="wrong-card-btn" data-scan-target="wrongButton" data-action="click->scan#wrongCard" hidden>{{ 'scan.undo.wrong'|trans }}</button>
         </div>
         <div id="debug-log" data-scan-target="debugLog"></div>
         <div id="zoom-indicator" data-scan-target="zoom">🔍 1.0×</div>
@@ -67,8 +89,8 @@
 
             <!-- shown in 'success'/'confirmed' state -->
             <div id="card-result" data-scan-target="result">
-                <div class="card-title" id="display-name" data-scan-target="name">Card recognized!</div>
-                <div class="card-meta" id="display-info" data-scan-target="info">Looking up details...</div>
+                <div class="card-title" id="display-name" data-scan-target="name">{{ 'scan.result.recognized'|trans }}</div>
+                <div class="card-meta" id="display-info" data-scan-target="info">{{ 'scan.result.lookup'|trans }}</div>
                 <div class="progress-container">
                     <div id="progress-bar" data-scan-target="progress"></div>
                 </div>
@@ -77,7 +99,7 @@
 
         {% if demo_mode %}
             <div id="demo-samples" role="group" aria-labelledby="demo-samples-title">
-                <p id="demo-samples-title">Demo mode: tap a sample card to scan it</p>
+                <p id="demo-samples-title">{{ 'scan.demo.title'|trans }}</p>
                 <p id="demo-hint" data-scan-target="demoHint" role="status"></p>
                 <div id="demo-sample-row">
                     {% for sample in demo_samples %}

@@ -37,10 +37,16 @@ final readonly class CollectionCsvColumns
                 'quantity' => $quantity,
             ], static fn (?int $position): bool => $position === null));
 
-            throw new InvalidCollectionCsvException(sprintf(
-                'The file is not a collection export: the header row has no %s column. Use a file created by "Export CSV".',
-                implode(' and no ', $missing),
-            ));
+            throw new InvalidCollectionCsvException(
+                sprintf(
+                    'The file is not a collection export: the header row has no %s column. Use a file created by "Export CSV".',
+                    implode(' and no ', $missing),
+                ),
+                'csv.error.header_missing',
+                [
+                    'missing' => \count($missing) === 2 ? 'both' : implode('', $missing),
+                ],
+            );
         }
 
         return new self($findId, $quantity, $positions['added_at'] ?? null);

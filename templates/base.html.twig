@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dim">
+<html lang="{{ app.request?.locale ?? 'en' }}" data-theme="dim">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,6 +16,8 @@
 {% block body %}
 <body class="min-h-screen bg-base-200 flex flex-col">
 
+<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-content">{{ 'layout.skip_link'|trans }}</a>
+
 {% if demo_mode %}
     {% include 'shared/_demo_banner.html.twig' %}
 {% endif %}
@@ -25,24 +27,26 @@
 {# Flash Messages #}
 {% for type, messages in app.flashes %}
     {% for message in messages %}
+        {% set is_error = type in ['error', 'verify_email_error'] %}
         <div class="toast toast-top toast-center z-50" data-controller="dismiss">
-            <div class="alert alert-{{ type in ['error', 'verify_email_error'] ? 'error' : (type == 'success' ? 'success' : (type == 'warning' ? 'warning' : 'info')) }} shadow-lg">
+            <div class="alert alert-{{ is_error ? 'error' : (type == 'success' ? 'success' : (type == 'warning' ? 'warning' : 'info')) }} shadow-lg"
+                 role="{{ is_error ? 'alert' : 'status' }}">
                 <span>{{ message }}</span>
-                <button class="btn btn-ghost btn-xs" aria-label="Close" data-action="dismiss#close">✕</button>
+                <button type="button" class="btn btn-ghost btn-xs" aria-label="{{ 'layout.flash.close'|trans }}" data-action="dismiss#close"><span aria-hidden="true">✕</span></button>
             </div>
         </div>
     {% endfor %}
 {% endfor %}
 
 {# Main Content #}
-<main class="flex-1 container mx-auto px-4 py-8 max-w-6xl">
+<main id="main" tabindex="-1" class="flex-1 container mx-auto px-4 py-8 max-w-6xl">
     {% block content %}{% endblock %}
 </main>
 
 {# Footer #}
 <footer class="footer footer-center bg-base-100 text-base-content p-6 mt-auto border-t border-base-300">
     <div>
-        <p class="text-sm opacity-60">© {{ "now"|date("Y") }} TCG Scanner</p>
+        <p class="text-sm opacity-60">{{ 'layout.footer'|trans({year: "now"|date("Y")}) }}</p>
     </div>
 </footer>
 

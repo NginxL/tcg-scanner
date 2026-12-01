@@ -22,6 +22,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Download and upload of the whole collection as a CSV file. Always the collection of the logged-in user.
@@ -37,6 +38,7 @@ final class CollectionTransferController extends AbstractController
         private readonly ClockInterface $clock,
         #[Autowire(service: 'limiter.collection_import')]
         private readonly RateLimiterFactoryInterface $importLimiter,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -72,7 +74,7 @@ final class CollectionTransferController extends AbstractController
 
         $user = $this->currentUser();
         if (! $this->importLimiter->create($user->getUserIdentifier())->consume()->isAccepted()) {
-            $this->addFlash('error', 'Too many imports. Please wait a minute and try again.');
+            $this->addFlash('error', $this->translator->trans('csv.flash.too_many'));
 
             return $this->redirectToRoute('app_collection');
         }
@@ -85,7 +87,7 @@ final class CollectionTransferController extends AbstractController
     private function importUpload(User $user, mixed $file): void
     {
         if (! $file instanceof UploadedFile || ! $file->isValid()) {
-            $this->addFlash('error', 'No file was uploaded, or it is larger than the server accepts. Choose a CSV file of at most 2 MB.');
+            $this->addFlash('error', $this->translator->trans('csv.flash.no_file'));
 
             return;
         }
@@ -93,7 +95,9 @@ final class CollectionTransferController extends AbstractController
         try {
             $result = $this->importer->import($user, $file->getPathname());
         } catch (InvalidCollectionCsvException $exception) {
-            $this->addFlash('error', 'Nothing was imported. ' . $exception->getMessage());
+            $this->addFlash('error', $this->translator->trans('csv.flash.failed', [
+                'reason' => $this->translator->trans($exception->translationKey, $exception->translationParameters),
+            ]));
 
             return;
         }
@@ -105,20 +109,29 @@ final class CollectionTransferController extends AbstractController
     {
         $counts = $result->counts;
         $skipped = $result->skipped->count();
-        $this->addFlash($skipped === 0 ? 'success' : 'warning', sprintf(
-            'Import finished: %d added, %d changed, %d unchanged, %d skipped.',
-            $counts->created,
-            $counts->updated,
-            $counts->unchanged,
-            $skipped,
-        ));
+        $this->addFlash($skipped === 0 ? 'success' : 'warning', $this->translator->trans('csv.flash.finished', [
+            'created' => $counts->created,
+            'updated' => $counts->updated,
+            'unchanged' => $counts->unchanged,
+            'skipped' => $skipped,
+        ]));
         if ($skipped > 0) {
-            $this->addFlash('warning', sprintf(
-                'Skipped rows (%s): %s',
-                $skipped > \count($result->skipped->listed()) ? 'first ' . \count($result->skipped->listed()) . ' of ' . $skipped : (string) $skipped,
-                implode('; ', array_map(static fn (SkippedRow $row): string => sprintf('row %d: %s', $row->row, $row->reason), $result->skipped->listed())),
-            ));
+            $listed = $result->skipped->listed();
+            $this->addFlash('warning', $this->translator->trans('csv.flash.skipped', [
+                'truncated' => $skipped > \count($listed) ? 'yes' : 'no',
+                'listed' => \count($listed),
+                'total' => $skipped,
+                'rows' => implode('; ', array_map($this->describeSkippedRow(...), $listed)),
+            ]));
         }
+    }
+
+    private function describeSkippedRow(SkippedRow $row): string
+    {
+        return $this->translator->trans('csv.flash.skipped_row', [
+            'row' => (string) $row->row,
+            'reason' => $this->translator->trans($row->translationKey(), $row->translationParameters()),
+        ]);
     }
 
     private function currentUser(): User

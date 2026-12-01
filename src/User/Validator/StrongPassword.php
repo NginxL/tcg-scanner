@@ -25,17 +25,17 @@ final class StrongPassword extends Compound
     protected function getConstraints(array $options): array
     {
         return [
-            new NotBlank(message: 'Please enter a password.'),
+            new NotBlank(message: 'password.blank'),
             new Length(
                 min: self::MIN_LENGTH,
                 // max length allowed by Symfony for security reasons
                 max: 4096,
-                minMessage: 'The password must be at least {{ limit }} characters long.',
+                minMessage: 'password.too_short',
             ),
             // The HIBP lookup is disabled in the test environment (framework.validation.not_compromised_password).
             // skipOnError: an unreachable HIBP API must not lock out registration or user creation.
             new NotCompromisedPassword(
-                message: 'This password has appeared in a data breach. Please choose a different one.',
+                message: 'password.compromised',
                 skipOnError: true,
             ),
         ];

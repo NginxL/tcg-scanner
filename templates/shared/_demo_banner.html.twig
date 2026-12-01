@@ -1,4 +1,4 @@
 {# Demo environment only (demo_mode). overlay: true lays the banner over a full-screen page such as the scanner. #}
 <div role="status" data-demo-banner class="demo-banner{{ overlay|default(false) ? ' demo-banner--overlay' : '' }}">
-    Demo mode: card recognition is simulated
+    {{ 'demo.banner'|trans }}
 </div>

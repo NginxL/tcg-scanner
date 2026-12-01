@@ -1,0 +1,12 @@
+{# Language choice (see App\Shared\Locale\LocaleController): a plain POST form, works without JavaScript. The current
+   page is the way back ("return"). #}
+{% set current_locale = app.request?.locale ?? 'en' %}
+<form method="post" action="{{ path('app_language') }}" role="group" aria-label="{{ 'language.group'|trans }}" class="join">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('locale') }}">
+    <input type="hidden" name="return" value="{{ app.request?.requestUri ?? '/' }}">
+    {% for code in ['en', 'de'] %}
+        <button type="submit" name="_locale" value="{{ code }}" lang="{{ code }}"
+                class="btn btn-ghost btn-xs join-item{{ current_locale == code ? ' btn-active' : '' }}"
+                aria-label="{{ ('language.name.' ~ code)|trans }}"{{ current_locale == code ? ' aria-current="true"' : '' }}>{{ code|upper }}</button>
+    {% endfor %}
+</form>

@@ -19,7 +19,7 @@ See the [README](README.md) for configuration and for importing card data.
 Run the same checks as CI:
 
 ```bash
-make quality                                    # ECS, PHPStan (level max) and Rector dry-run
+make quality                                    # ECS, PHPStan (level max), Rector dry-run, translation lint
 make test c='--testsuite="Project Test Suite"'  # unit, functional and integration tests
 APP_ENV=test make up && make test c='--testsuite=E2E'; make up   # browser tests, then back to the dev environment
 ```
@@ -49,6 +49,27 @@ both say which rules the tools enforce and which are guidelines. The short versi
 - Code is organised by domain (`src/TcgCardMatching/`, `src/Import/`, `src/User/`, `src/Shared/`), not by framework
   layer.
 - Prefer an existing Symfony or Doctrine component, and its interface, over a custom implementation.
+
+## Texts and languages
+
+Everything a person reads in the browser goes through Symfony Translation; the catalogues are in `translations/`, one
+file per domain and language (`messages+intl-icu.en.yaml`, `messages+intl-icu.de.yaml`, `validators.*.yaml`,
+`security.*.yaml`). English is the default and the fallback.
+
+- Add a text: choose a key in lower case with dots, by page (`collection.filter.rarity`, never an English sentence),
+  put it in **both** `messages+intl-icu.*.yaml` files, and use it with `{{ 'collection.filter.rarity'|trans }}` in a
+  template or `$translator->trans('...')` in PHP. A text with a number or a plural uses the ICU format
+  (`{count, plural, one {# card} other {# cards}}`). Texts of the scan page's script are in `scan.js.*`: the template
+  hands them to the Stimulus controller (`messages` value) and the script asks for them by their short key.
+- Do not write text into a template: `NoHardCodedTextTest` fails on it. Constraint messages of our own go to the
+  `validators` domain and are keys (`password.blank`), not sentences.
+- Not translated: console commands, logs, CSV column names and file format, machine-readable API fields and error
+  codes, route names, `data-*` hooks, documentation.
+- Add a language: add the code to `enabled_locales` in `config/packages/framework.yaml`, copy the catalogues to the
+  new code (all domains), add `language.name.<code>` and the button in `templates/shared/_language_switch.html.twig`,
+  and add the language to the German/English assertions of `tests/Functional/Locale`.
+- `make lint-translations` (part of `make quality`) checks the files; `TranslationCatalogueTest` checks that every
+  language has the same keys and the same parameters and that no key is unused or missing.
 
 ## Card data and artwork
 
