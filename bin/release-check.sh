@@ -125,8 +125,9 @@ check_composer_audit() {
 		record FAIL "${name}" "could not build the php image: $(tail -n 1 "${TMP}/audit-build.log")"
 		return
 	fi
+	# Mounted outside /app: the image declares a volume at /app/var, which cannot be created inside a read-only mount.
 	if out="$(docker run --rm -u "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer -e COMPOSER_CACHE_DIR=/tmp/composer/cache \
-		-v "${ROOT}:/app:ro" -w /app "${AUDIT_IMAGE}" composer audit --locked --no-interaction 2>&1)"; then
+		-v "${ROOT}:/audit:ro" -w /audit "${AUDIT_IMAGE}" composer audit --locked --no-interaction 2>&1)"; then
 		record PASS "${name}" "no known vulnerabilities in composer.lock"
 	else
 		record FAIL "${name}" "composer audit --locked reported problems: $(printf '%s' "${out}" | head -n 6 | tr '\n' ' ')"
