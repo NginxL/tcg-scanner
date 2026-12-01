@@ -1,9 +1,27 @@
 ---
 # Production environment override
+# Every secret is mandatory: "docker compose" aborts with the given message when one is missing,
+# instead of silently falling back to the development defaults from compose.yaml.
 services:
   php:
     build:
       context: .
       target: frankenphp_prod
     environment:
-      APP_SECRET: ${APP_SECRET}
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET to a long random string}
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:?Set VOYAGE_API_KEY}
+      DATABASE_URL: postgresql://${POSTGRES_USER:?Set POSTGRES_USER}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB:?Set POSTGRES_DB}?serverVersion=${POSTGRES_VERSION:-16}&charset=${POSTGRES_CHARSET:-utf8}
+      MONGODB_URI: mongodb://${MONGODB_USERNAME:?Set MONGODB_USERNAME}:${MONGODB_PASSWORD:?Set MONGODB_PASSWORD}@mongodb:27017/?directConnection=true
+      MONGODB_DB: ${MONGODB_DB:?Set MONGODB_DB}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-0}
+      MAILER_DSN: ${MAILER_DSN:-null://null}
+  database:
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+  mongodb:
+    environment:
+      - MONGODB_INITDB_DATABASE=${MONGODB_DB:?Set MONGODB_DB}
+      - MONGODB_INITDB_ROOT_USERNAME=${MONGODB_USERNAME:?Set MONGODB_USERNAME}
+      - MONGODB_INITDB_ROOT_PASSWORD=${MONGODB_PASSWORD:?Set MONGODB_PASSWORD}

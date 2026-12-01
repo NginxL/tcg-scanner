@@ -76,12 +76,14 @@
                     </button>
                 </form>
 
-                <div class="divider text-xs text-base-content/40">oder</div>
+                {% if registration_enabled %}
+                    <div class="divider text-xs text-base-content/40">oder</div>
 
-                <p class="text-center text-sm text-base-content/60">
-                    Noch kein Konto?
-                    <a href="{{ path('app_register') }}" class="link link-primary font-medium">Jetzt registrieren</a>
-                </p>
+                    <p class="text-center text-sm text-base-content/60">
+                        Noch kein Konto?
+                        <a href="{{ path('app_register') }}" class="link link-primary font-medium">Jetzt registrieren</a>
+                    </p>
+                {% endif %}
 
             </div>
         </div>

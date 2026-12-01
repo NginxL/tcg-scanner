@@ -1,6 +1,20 @@
 framework:
     rate_limiter:
+        # /api/match: keyed by the authenticated user identifier (see ApiMatchController)
         api_match:
             policy: sliding_window
             limit: 20
             interval: '1 minute'
+        # /register: keyed by client IP, POST only (see RegistrationController)
+        registration:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
+
+when@test:
+    framework:
+        rate_limiter:
+            api_match:
+                storage_service: test.rate_limiter_storage
+            registration:
+                storage_service: test.rate_limiter_storage

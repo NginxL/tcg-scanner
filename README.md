@@ -197,17 +197,37 @@ make import-mongo     # Restore MongoDB from that directory
 
 ## Application routes
 
+All routes require login except the ones marked "No" (default-deny `access_control` in `config/packages/security.yaml`).
+
 | Route | Method | Auth | Description |
 |---|---|---|---|
-| `/` | GET | No | Home / landing |
-| `/api/match` | POST | Yes | Vector-search match endpoint (multipart `image`) |
+| `/` | GET | Yes | Redirects to `/match` |
+| `/match` | GET | Yes | Camera scan page |
+| `/api/match` | POST | Yes | Vector-search match endpoint (multipart `image`: JPEG/PNG/WebP, max 5 MB) |
 | `/api/match/confirm` | POST | Yes | Confirm and add a matched card to collection |
-| `/browse` | GET | No | Browse games, sets, and cards |
+| `/browse` | GET | Yes | Browse games, sets, and cards |
 | `/collection` | GET | Yes | User's personal card collection |
-| `/register` | GET/POST | No | Registration with email verification |
-| `/login` | GET/POST | No | Login |
+| `/register` | GET/POST | No | Registration with email verification; returns 404 unless `REGISTRATION_ENABLED=1` |
+| `/verify/email` | GET | No | Target of the verification link in the confirmation mail |
+| `/login` | GET/POST | No | Login (unverified accounts are rejected; 5 failed attempts per 15 minutes) |
 
-**Rate limiting:** `/api/match` (20 req/min) per IP — sliding window.
+**Rate limiting:** `/api/match` (20 req/min) per logged-in user, sliding window. `/register` POSTs (5/hour) per client IP.
+
+## Accounts and deployment
+
+- **First user:** self-registration is off by default. Create a (verified) user with
+  `make sf c="app:user:create you@example.com"` (asks for the password; at least 12 characters). Use
+  `make sf c="app:user:verify you@example.com"` to verify an existing account manually.
+- **Registration:** set `REGISTRATION_ENABLED=1` to enable `/register`. This needs a real `MAILER_DSN`, otherwise the
+  verification mails are dropped and new users cannot log in. The dev stack delivers mail to mailpit.
+- **Reverse proxy:** set `CADDY_TRUSTED_PROXIES` (space-separated CIDRs of the proxies in front of Caddy). Without it all
+  clients behind a proxy share one IP for the login and registration limits.
+- **Production compose:** `docker compose -f compose.yaml -f compose.prod.yaml up -d` requires `APP_SECRET`,
+  `VOYAGE_API_KEY`, `POSTGRES_USER/PASSWORD/DB`, `MONGODB_USERNAME/PASSWORD/DB` and aborts if one is missing. Docker
+  Compose reads them from the shell or `--env-file`, not from `.env.local`. Database passwords end up in URLs
+  and must be URL-safe (or percent-encoded).
+- **Development stack:** `make start` runs the dev image with the Symfony profiler and debug mode enabled. Do not make
+  it reachable from untrusted networks.
 
 ## Architecture
 

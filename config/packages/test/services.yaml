@@ -9,3 +9,10 @@ services:
     # Expose for KernelTestCase container access
     App\TcgCardMatching\Query\MatchQueryHandler:
         public: true
+
+    # Rate limiter state kept in memory and deliberately NOT tagged kernel.reset: it survives
+    # KernelBrowser::disableReboot() (which resets autoconfigured services such as array cache pools)
+    # yet starts empty for every freshly booted kernel, so no counters leak between test runs.
+    test.rate_limiter_storage:
+        class: Symfony\Component\RateLimiter\Storage\InMemoryStorage
+        autoconfigure: false

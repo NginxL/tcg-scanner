@@ -51,7 +51,9 @@
             </div>
         {% else %}
             <a href="{{ path('app_login') }}" class="btn btn-ghost btn-sm">Anmelden</a>
-            <a href="{{ path('app_register') }}" class="btn btn-primary btn-sm">Registrieren</a>
+            {% if registration_enabled %}
+                <a href="{{ path('app_register') }}" class="btn btn-primary btn-sm">Registrieren</a>
+            {% endif %}
         {% endif %}
     </div>
 </nav>

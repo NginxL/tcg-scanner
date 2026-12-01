@@ -13,8 +13,10 @@
 	}
 
 	servers {
-    	trusted_proxies static 0.0.0.0/0
-    }
+		# Only these proxies may set X-Forwarded-* headers. Default: loopback only.
+		# Behind a reverse proxy / load balancer opt in explicitly, e.g. CADDY_TRUSTED_PROXIES="10.0.0.0/8 172.16.0.0/12"
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}
+	}
 }
 
 {$CADDY_EXTRA_CONFIG}
@@ -29,6 +31,18 @@
 
 	{$CADDY_SERVER_EXTRA_DIRECTIVES}
 	tls internal
+
+	# Upload limit: 5 MB image + multipart overhead, in line with post_max_size (6M) in conf.d/10-app.ini
+	request_body {
+		max_size 6MB
+	}
+
+	# Security headers on every response, including static files and error responses.
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Content-Security-Policy "frame-ancestors 'none'"
+	}
 
 	# Disable Topics tracking if not enabled explicitly: https://github.com/jkarlin/topics
 	header ?Permissions-Policy "browsing-topics=()"
