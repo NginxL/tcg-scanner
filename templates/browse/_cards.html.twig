@@ -6,7 +6,7 @@
                 <h2 class="text-2xl font-bold">{{ set.name }}</h2>
                 <p class="text-base-content/60 text-sm">
                     <span class="font-mono">{{ set.code }}</span> ·
-                    {{ cards|length }} {{ cards|length == 1 ? 'Karte' : 'Karten' }}
+                    {{ cards|length }} {{ cards|length == 1 ? 'card' : 'cards' }}
                 </p>
             </div>
         </div>
@@ -58,7 +58,7 @@
                             {% if card.confidenceOverall %}
                                 <div class="space-y-1">
                                     <div class="flex justify-between text-xs text-base-content/60">
-                                        <span>Scan-Konfidenz</span>
+                                        <span>Scan confidence</span>
                                         <span>{{ (card.confidenceOverall * 100)|round }}%</span>
                                     </div>
                                     <progress
@@ -71,7 +71,7 @@
                         </div>
                         <div class="modal-action px-5 pb-5 pt-0">
                             <form method="dialog">
-                                <button class="btn btn-ghost btn-sm">Schließen</button>
+                                <button class="btn btn-ghost btn-sm">Close</button>
                             </form>
                         </div>
                     </div>
@@ -81,7 +81,7 @@
                 </dialog>
             {% else %}
                 <div class="col-span-full alert">
-                    <span>Dieses Set hat noch keine Karten.</span>
+                    <span>This set has no cards yet.</span>
                 </div>
             {% endfor %}
         </div>

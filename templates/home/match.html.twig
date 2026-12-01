@@ -87,7 +87,7 @@
             white-space: nowrap;
         }
 
-        /* Zoom Indikator — immer sichtbar, pulsiert beim Ändern */
+        /* Zoom indicator — always visible, pulses on change */
         #zoom-indicator {
             position: absolute;
             bottom: calc(env(safe-area-inset-bottom, 0px) + 130px);
@@ -102,11 +102,11 @@
             z-index: 50;
             pointer-events: none;
             transition: opacity 0.3s, transform 0.15s;
-            opacity: 0.5; /* Immer leicht sichtbar */
+            opacity: 0.5; /* Always slightly visible */
         }
         #zoom-indicator.active {
             opacity: 1;
-            transform: translateX(-50%) scale(1.1); /* Kurz größer beim Ändern */
+            transform: translateX(-50%) scale(1.1); /* Briefly larger on change */
         }
         /* On-Screen Debug Log */
         #debug-log {
@@ -185,7 +185,7 @@
         {% if demo_mode %}
             {% include 'shared/_demo_banner.html.twig' with {overlay: true} only %}
         {% endif %}
-        <div id="status-indicator">INITIALISIERE...</div>
+        <div id="status-indicator">INITIALIZING...</div>
         <div id="debug-log"></div>
         <div id="zoom-indicator">🔍 1.0×</div>
 
@@ -206,8 +206,8 @@
 
             <!-- shown in 'success'/'confirmed' state -->
             <div id="card-result">
-                <div class="card-title" id="display-name">Karte erkannt!</div>
-                <div class="card-meta" id="display-info">Suche Details...</div>
+                <div class="card-title" id="display-name">Card recognized!</div>
+                <div class="card-meta" id="display-info">Looking up details...</div>
                 <div class="progress-container">
                     <div id="progress-bar"></div>
                 </div>
@@ -246,14 +246,14 @@
             }
             const line = document.createElement('div');
             line.className = `debug-line ${level}`;
-            line.innerText = `${new Date().toLocaleTimeString('de')} ${msg}`;
+            line.innerText = `${new Date().toLocaleTimeString('en-GB')} ${msg}`;
             debugLog.appendChild(line);
-            // Älteste Zeile entfernen wenn zu viele
+            // Drop the oldest line when there are too many
             if (debugLog.children.length > MAX_LOG_LINES) {
                 debugLog.removeChild(debugLog.firstChild);
             }
             debugLog.scrollTop = debugLog.scrollHeight;
-            // Auch native console für Desktop-Debugging
+            // Also log to the native console for desktop debugging
             if (level === 'error') console.error(msg);
             else if (level === 'warn') console.warn(msg);
             else console.info(msg);
@@ -301,7 +301,7 @@
             currentZoom = Math.min(Math.max(zoom, minZoom), maxZoom);
             zoomIndicator.innerText = `🔍 ${currentZoom.toFixed(1)}×`;
 
-            // Kurz "aufleuchten" beim Ändern
+            // Flash briefly on change
             zoomIndicator.classList.add('active');
             clearTimeout(zoomPulseTimeout);
             zoomPulseTimeout = setTimeout(() => zoomIndicator.classList.remove('active'), 400);
@@ -345,12 +345,12 @@
             }
         });
 
-        // --- HINTERGRUND LERNEN ---
+        // --- BACKGROUND LEARNING ---
         function startLearningBackground() {
             if (video.videoWidth === 0) { setTimeout(startLearningBackground, 200); return; }
             isLearningBg    = true;
             backgroundModel = null;
-            statusEl.innerText = "KALIBRIERE...";
+            statusEl.innerText = "CALIBRATING...";
             const startTime = Date.now();
             const learn = () => {
                 if (!isLearningBg) return;
@@ -369,7 +369,7 @@
                     setTimeout(learn, 100);
                 } else {
                     isLearningBg = false;
-                    statusEl.innerText = "KARTE IN DEN RAHMEN LEGEN...";
+                    statusEl.innerText = "PLACE CARD IN FRAME...";
                 }
             };
             learn();
@@ -377,15 +377,15 @@
 
         // --- FRAME UTILITIES ---
         // --- FRAME UTILITIES ---
-        // Ein einziges OffscreenCanvas für alle Frame-Vergleiche wiederverwenden
-        // → kein createElement('canvas') mehr bei jedem Aufruf, kein GC-Druck
+        // Reuse a single OffscreenCanvas for all frame comparisons
+        // → no createElement('canvas') per call, no GC pressure
         const COMPARE_SIZE = 64;
         const offscreenCompare = ('OffscreenCanvas' in window)
             ? new OffscreenCanvas(COMPARE_SIZE, COMPARE_SIZE)
             : (() => { const c = document.createElement('canvas'); c.width = c.height = COMPARE_SIZE; return c; })();
         const offscreenCompareCtx = offscreenCompare.getContext('2d', { willReadFrequently: true });
 
-        // Separates Canvas für captureFrame (höhere Auflösung, nur beim echten Scan)
+        // Separate canvas for captureFrame (higher resolution, only on a real scan)
         const offscreenCapture = ('OffscreenCanvas' in window)
             ? new OffscreenCanvas(800, 800)
             : (() => { const c = document.createElement('canvas'); c.width = 800; c.height = 800; return c; })();
@@ -420,7 +420,7 @@
             const cropH      = frameRect.height * scaleY;
             const targetH    = Math.round(800 * (cropH / cropW));
 
-            // Canvas-Größe nur anpassen wenn nötig
+            // Only resize the canvas when needed
             if (offscreenCapture.width !== 800 || offscreenCapture.height !== targetH) {
                 offscreenCapture.width  = 800;
                 offscreenCapture.height = targetH;
@@ -431,7 +431,7 @@
             if (offscreenCapture instanceof OffscreenCanvas) {
                 return offscreenCapture.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
             }
-            // Fallback für Browser ohne OffscreenCanvas
+            // Fallback for browsers without OffscreenCanvas
             return new Promise(res => offscreenCapture.toBlob(res, 'image/jpeg', 0.92));
         }
 
@@ -504,10 +504,10 @@
                     document.getElementById('choices-list').classList.remove('visible');
                     document.getElementById('ui-layer').classList.add('visible');
                     document.getElementById('display-name').innerText = tcgCard.name;
-                    document.getElementById('display-info').innerText = `ID: ${tcgCard.findId} | Bestätigt`;
-                    statusEl.innerText = "KARTE GEFUNDEN - HALTEN...";
+                    document.getElementById('display-info').innerText = `ID: ${tcgCard.findId} | Confirmed`;
+                    statusEl.innerText = "CARD FOUND - HOLD...";
                     if ("vibrate" in navigator) {
-                        navigator.vibrate(500); // Vibriere wenn Match gefunden
+                        navigator.vibrate(500); // Vibrate when a match is found
                     }
                     let start = null;
                     const animate = (ts) => {
@@ -522,7 +522,7 @@
                     };
                     requestAnimationFrame(animate);
                 },
-                showConfirmed: () => { statusEl.innerText = "✅ GESPEICHERT!"; },
+                showConfirmed: () => { statusEl.innerText = "✅ SAVED!"; },
                 showChoices: ({ event }) => {
                     const candidates = event.output.candidates;
                     const list = document.getElementById('choices-list');
@@ -546,7 +546,7 @@
                     list.classList.add('visible');
                     document.getElementById('card-result').style.display = 'none';
                     document.getElementById('ui-layer').classList.add('visible');
-                    statusEl.innerText = 'KARTE WÄHLEN...';
+                    statusEl.innerText = 'SELECT CARD...';
                 }
             },
             guards: {
@@ -596,12 +596,12 @@
                     },
                 },
                 stabilizing: {
-                    entry: () => { statusEl.innerText = "STILLHALTEN..."; },
+                    entry: () => { statusEl.innerText = "HOLD STILL..."; },
                     on:    { CARD_REMOVED: 'idle' },
                     after: { [STABILIZE_DELAY]: 'scanning' }
                 },
                 scanning: {
-                    entry: () => { statusEl.innerText = "ABGLEICH..."; isScanning = true; },
+                    entry: () => { statusEl.innerText = "MATCHING..."; isScanning = true; },
                     invoke: {
                         src: 'doScan',
                         input: ({ context }) => ({ sampleBlob: context.sampleBlob }),
@@ -719,7 +719,7 @@
                     });
                     await startCamera(stream);
                 } catch (err) {
-                    statusEl.innerText = "❌ KAMERA FEHLER";
+                    statusEl.innerText = "❌ CAMERA ERROR";
                     console.error(err);
                 }
             }

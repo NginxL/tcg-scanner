@@ -112,13 +112,13 @@ final class SecurityTest extends WebTestCase
         $this->setRegistrationEnabled('1');
         $client = self::createClient();
         $crawler = $client->request(Request::METHOD_GET, '/register');
-        $form = $crawler->selectButton('Konto erstellen')->form();
+        $form = $crawler->selectButton('Create account')->form();
         $form['registration_form[email]'] = 'security-new@example.com';
         $form['registration_form[plainPassword]'] = 'elevenchars';
         $client->submit($form);
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('body', 'mindestens 12 Zeichen');
+        self::assertSelectorTextContains('body', 'at least 12 characters');
         self::assertNull($this->findUser('security-new@example.com'));
     }
 
@@ -187,7 +187,7 @@ final class SecurityTest extends WebTestCase
         $this->submitLogin($client, self::UNVERIFIED_EMAIL, self::PASSWORD);
         self::assertResponseRedirects('/login');
         $client->followRedirect();
-        self::assertSelectorTextContains('.alert-error', 'bestätige');
+        self::assertSelectorTextContains('.alert-error', 'confirm your email address');
 
         $client->request(Request::METHOD_GET, '/collection');
         self::assertResponseRedirects('/login');
@@ -216,7 +216,7 @@ final class SecurityTest extends WebTestCase
     private function submitLogin(KernelBrowser $client, string $email, string $password): void
     {
         $crawler = $client->request(Request::METHOD_GET, '/login');
-        $form = $crawler->selectButton('Anmelden')->form([
+        $form = $crawler->selectButton('Log in')->form([
             '_username' => $email,
             '_password' => $password,
         ]);

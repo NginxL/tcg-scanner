@@ -93,20 +93,20 @@ final class MatchPageTest extends PantherTestCase
         $client = $this->createAuthenticatedClient();
         $client->request('GET', '/match?_test=1');
 
-        // The server-rendered initial status ("INITIALISIERE...") is not asserted here: with the bundled
+        // The server-rendered initial status ("INITIALIZING...") is not asserted here: with the bundled
         // state machine the camera can be ready before the first WebDriver read, which made that check racy.
 
         // getUserMedia is called on the HTTPS origin; the profile pref + fake-ui flag
         // auto-grant the permission so the stream resolves without a prompt.
-        // Wait up to 5 s for the status to advance past INITIALISIERE.
+        // Wait up to 5 s for the status to advance past INITIALIZING.
         $client->getWebDriver()->wait(5)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() !== 'INITIALISIERE...'
+                ->getText() !== 'INITIALIZING...'
         );
 
         $status = $client->getCrawler()->filter('#status-indicator')->text();
-        self::assertNotSame('INITIALISIERE...', $status);
+        self::assertNotSame('INITIALIZING...', $status);
     }
 
     public function testScanTriggerProducesMatchResult(): void
@@ -137,7 +137,7 @@ final class MatchPageTest extends PantherTestCase
         $displayInfoRaw = $client->executeScript("return document.getElementById('display-info').textContent");
         assert(is_string($displayInfoRaw));
         $displayInfo = trim($displayInfoRaw);
-        self::assertStringContainsString('Bestätigt', $displayInfo);
+        self::assertStringContainsString('Confirmed', $displayInfo);
     }
 
     // --- Phase 2: API error and low-score paths ---
@@ -157,12 +157,12 @@ final class MatchPageTest extends PantherTestCase
         $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
 
         // After stabilise delay (1.2 s) + error propagation the machine returns to idle.
-        // idle.entry calls resetUI() → startLearningBackground() → status = "KALIBRIERE..."
+        // idle.entry calls resetUI() → startLearningBackground() → status = "CALIBRATING..."
         // We wait up to 5 s for the machine to leave the scanning state.
         $client->getWebDriver()->wait(5)->until(
             static fn (RemoteWebDriver $d): bool => ! in_array(
                 $d->findElement(WebDriverBy::id('status-indicator'))->getText(), // @phpstan-ignore shipmonk.checkedExceptionInCallable
-                ['STILLHALTEN...', 'ABGLEICH...'],
+                ['HOLD STILL...', 'MATCHING...'],
                 true
             )
         );
@@ -196,7 +196,7 @@ final class MatchPageTest extends PantherTestCase
         $client->getWebDriver()->wait(5)->until(
             static fn (RemoteWebDriver $d): bool => ! in_array(
                 $d->findElement(WebDriverBy::id('status-indicator'))->getText(), // @phpstan-ignore shipmonk.checkedExceptionInCallable
-                ['STILLHALTEN...', 'ABGLEICH...'],
+                ['HOLD STILL...', 'MATCHING...'],
                 true
             )
         );
@@ -221,12 +221,12 @@ final class MatchPageTest extends PantherTestCase
         $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
         $client->executeScript("window.tcgActor.send({ type: 'CARD_REMOVED' })");
 
-        // Machine should now be idle (resetUI → startLearningBackground → KALIBRIERE...).
+        // Machine should now be idle (resetUI → startLearningBackground → CALIBRATING...).
         // Give it up to 3 s to settle.
         $client->getWebDriver()->wait(3)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() === 'KALIBRIERE...'
+                ->getText() === 'CALIBRATING...'
         );
 
         $uiVisible = $client->executeScript(
@@ -254,16 +254,16 @@ final class MatchPageTest extends PantherTestCase
         $client->getWebDriver()->wait(3)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() === 'ABGLEICH...'
+                ->getText() === 'MATCHING...'
         );
 
-        // Now fire CARD_REMOVED — machine transitions idle → resetUI → KALIBRIERE...
+        // Now fire CARD_REMOVED — machine transitions idle → resetUI → CALIBRATING...
         $client->executeScript("window.tcgActor.send({ type: 'CARD_REMOVED' })");
 
         $client->getWebDriver()->wait(3)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() === 'KALIBRIERE...'
+                ->getText() === 'CALIBRATING...'
         );
 
         $uiVisible = $client->executeScript(
@@ -292,7 +292,7 @@ final class MatchPageTest extends PantherTestCase
         $client->getWebDriver()->wait(10)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() === 'KALIBRIERE...'
+                ->getText() === 'CALIBRATING...'
         );
 
         // ---- Second scan ----
@@ -300,7 +300,7 @@ final class MatchPageTest extends PantherTestCase
         $client->getWebDriver()->wait(10)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() === 'KARTE IN DEN RAHMEN LEGEN...'
+                ->getText() === 'PLACE CARD IN FRAME...'
         );
 
         // Hide the first result overlay so we can reliably detect the second appearance.
@@ -319,7 +319,7 @@ final class MatchPageTest extends PantherTestCase
         $displayInfoRaw2 = $client->executeScript("return document.getElementById('display-info').textContent");
         assert(is_string($displayInfoRaw2));
         $displayInfo = trim($displayInfoRaw2);
-        self::assertStringContainsString('Bestätigt', $displayInfo);
+        self::assertStringContainsString('Confirmed', $displayInfo);
 
         // Assert the card was added to the user's collection exactly once (no duplicates).
         // The controller's addCard() call is guarded by contains() in User::addCard().
@@ -366,7 +366,7 @@ final class MatchPageTest extends PantherTestCase
 
         // Status indicator must reflect the choosing state.
         $status = $client->getCrawler()->filter('#status-indicator')->text();
-        self::assertSame('KARTE WÄHLEN...', $status);
+        self::assertSame('SELECT CARD...', $status);
 
         // Both candidate buttons must be rendered.
         $buttons = $client->getCrawler()->filter('#choices-list .choice-btn');
@@ -384,21 +384,21 @@ final class MatchPageTest extends PantherTestCase
         $client->getWebDriver()->wait(8)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() === 'KARTE GEFUNDEN - HALTEN...'
+                ->getText() === 'CARD FOUND - HOLD...'
         );
 
         $displayName = $client->getCrawler()->filter('#display-name')->text();
         self::assertSame('E2E Test Pikachu', $displayName, '#display-name must show the chosen card');
 
         $displayInfo = $client->getCrawler()->filter('#display-info')->text();
-        self::assertStringContainsString('Bestätigt', $displayInfo);
+        self::assertStringContainsString('Confirmed', $displayInfo);
     }
 
     /**
      * Navigate to /match?_test=1, wait for getUserMedia, inject a static canvas to
      * prevent CARD_REMOVED false-positives from the animated fake camera, and wait
      * for background learning to complete. After this call the machine is in `idle`
-     * with status "KARTE IN DEN RAHMEN LEGEN..." — ready to receive SCAN_TICK.
+     * with status "PLACE CARD IN FRAME..." — ready to receive SCAN_TICK.
      */
     private function waitForReadyState(\Symfony\Component\Panther\Client $client): void
     {
@@ -406,7 +406,7 @@ final class MatchPageTest extends PantherTestCase
         $client->getWebDriver()->wait(5)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() === 'KALIBRIERE...'
+                ->getText() === 'CALIBRATING...'
         );
 
         // Replace the animated fake-camera stream with a static canvas so that
@@ -421,14 +421,14 @@ final class MatchPageTest extends PantherTestCase
         $client->getWebDriver()->wait(10)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() === 'KARTE IN DEN RAHMEN LEGEN...'
+                ->getText() === 'PLACE CARD IN FRAME...'
         );
     }
 
     /**
      * Wait for the match result to be fully displayed after a SCAN_TICK has been sent.
      *
-     * Waits for the status indicator to read "KARTE GEFUNDEN - HALTEN..." which is set
+     * Waits for the status indicator to read "CARD FOUND - HOLD..." which is set
      * synchronously at the end of the showResult XState action — after display-name and
      * display-info are populated.  This is more reliable than waiting for #ui-layer.visible
      * alone because #ui-layer starts at opacity:0 and uses a 0.3 s CSS transition; Chrome's
@@ -440,14 +440,14 @@ final class MatchPageTest extends PantherTestCase
     private function waitForMatchResult(\Symfony\Component\Panther\Client $client): void
     {
         try {
-            $client->waitForElementToContain('#status-indicator', 'KARTE GEFUNDEN', 8);
+            $client->waitForElementToContain('#status-indicator', 'CARD FOUND', 8);
         } catch (\Facebook\WebDriver\Exception\TimeoutException) {
             $postScan = $client->executeScript(
                 'return { actorState: window.tcgActor ? window.tcgActor.getSnapshot().value : "NO_ACTOR",' .
                 '         status: document.getElementById("status-indicator").innerText,' .
                 '         uiVisible: document.querySelector("#ui-layer.visible") !== null };'
             );
-            self::fail(sprintf('Status "KARTE GEFUNDEN" not found within 8s. Post-scan: %s', json_encode($postScan)));
+            self::fail(sprintf('Status "CARD FOUND" not found within 8s. Post-scan: %s', json_encode($postScan)));
         }
     }
 
@@ -483,7 +483,7 @@ final class MatchPageTest extends PantherTestCase
         );
 
         $crawler = $client->request('GET', '/login');
-        $form = $crawler->selectButton('Anmelden')->form();
+        $form = $crawler->selectButton('Log in')->form();
         $form['_username'] = self::$testEmail;
         $form['_password'] = self::$testPassword;
         $client->submit($form);

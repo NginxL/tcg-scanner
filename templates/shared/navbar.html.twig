@@ -9,9 +9,9 @@
             </label>
             <ul tabindex="0" class="menu menu-sm dropdown-content bg-base-100 rounded-box z-10 mt-3 w-52 p-2 shadow">
                 {% block nav_mobile %}
-                    <li><a href="{{ path('app_browse_index') }}">Datenbank</a></li>
-                    <li><a href="{{ path('app_match') }}">Karten scannen</a></li>
-                    <li><a href="{{ path('app_collection') }}">Meine Sammlung</a></li>
+                    <li><a href="{{ path('app_browse_index') }}">Database</a></li>
+                    <li><a href="{{ path('app_match') }}">Scan Cards</a></li>
+                    <li><a href="{{ path('app_collection') }}">My Collection</a></li>
                 {% endblock %}
             </ul>
         </div>
@@ -27,9 +27,9 @@
     <div class="navbar-center hidden lg:flex">
         <ul class="menu menu-horizontal px-1 gap-1">
             {% block nav_desktop %}
-                <li><a href="{{ path('app_browse_index') }}">Datenbank</a></li>
-                <li><a href="{{ path('app_match') }}" class="rounded-btn">Karten scannen</a></li>
-                <li><a href="{{ path('app_collection') }}" class="rounded-btn">Meine Sammlung</a></li>
+                <li><a href="{{ path('app_browse_index') }}">Database</a></li>
+                <li><a href="{{ path('app_match') }}" class="rounded-btn">Scan Cards</a></li>
+                <li><a href="{{ path('app_collection') }}" class="rounded-btn">My Collection</a></li>
             {% endblock %}
         </ul>
     </div>
@@ -45,14 +45,14 @@
                 <ul tabindex="0" class="menu menu-sm dropdown-content bg-base-100 rounded-box z-10 mt-3 w-52 p-2 shadow">
                     <li class="menu-title text-xs px-4 py-1">{{ app.user.email }}</li>
                     <li>
-                        <a href="{{ path('app_logout') }}" class="text-error">Abmelden</a>
+                        <a href="{{ path('app_logout') }}" class="text-error">Log out</a>
                     </li>
                 </ul>
             </div>
         {% else %}
-            <a href="{{ path('app_login') }}" class="btn btn-ghost btn-sm">Anmelden</a>
+            <a href="{{ path('app_login') }}" class="btn btn-ghost btn-sm">Log in</a>
             {% if registration_enabled %}
-                <a href="{{ path('app_register') }}" class="btn btn-primary btn-sm">Registrieren</a>
+                <a href="{{ path('app_register') }}" class="btn btn-primary btn-sm">Sign up</a>
             {% endif %}
         {% endif %}
     </div>

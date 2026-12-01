@@ -22,7 +22,7 @@ camera opens
        one candidate    -> confirmed right away
        several          -> user picks one
   -> POST /api/match/confirm adds the card to the user's collection
-  -> progress bar (2.5 s), then "GESPEICHERT!", reset after 3 s
+  -> progress bar (2.5 s), then "SAVED!", reset after 3 s
 ```
 
 Moving the card or taking it out of the frame at any point sends the machine back to `idle`. The card is already in the collection once `POST /api/match/confirm` has succeeded; the progress bar afterwards is only feedback and cannot undo the save. A failed match or confirm request also returns to `idle` without an error message.
