@@ -30,6 +30,8 @@
             </div>
         </div>
 
+        {% include 'collection/_transfer.html.twig' %}
+
         {% if totals.distinctCards > 0 %}
             <form method="get" action="{{ path('app_collection') }}" role="search"
                   class="flex flex-col md:flex-row flex-wrap gap-3 md:items-end bg-base-100 p-4 rounded-2xl border border-base-300">
