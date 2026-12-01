@@ -38,3 +38,15 @@ First public release.
 - The Weiss Schwarz importer no longer stores the publisher's logo URL, and the game library never loads a remote logo.
 - The dev stack really runs in debug mode now (empty `APP_DEBUG` removed); `DEFAULT_URI` comes from `APP_DEFAULT_URI`;
   Doctrine uses `serverVersion=16` everywhere.
+
+### Changed
+
+- The scan page shows `SERVICE ERROR`, `TOO MANY REQUESTS` and `NO MATCH` instead of silently resetting; a failing
+  Voyage or MongoDB call answers HTTP 502. An expired session leads to the login page.
+- The scan page has a menu with links to the collection, the card browser and log out.
+- `make test` creates and migrates the test database first.
+- `ai:store:vectorize` takes `--chunk-size` (default 50) and continues after a failing chunk.
+- The collection page lost its search form, which never filtered anything; the login form lost "Remember me", which
+  had no effect.
+- README: credits and third-party notices, phone access, mail in the dev stack, and a start order that makes the
+  Voyage key visible to the app.

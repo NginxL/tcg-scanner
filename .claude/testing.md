@@ -22,9 +22,9 @@ Bleeding Edge flags active: `checkUninitializedProperties`, `checkImplicitMixed`
 
 ## PHPUnit 12/13
 
-- Run: `docker compose exec php vendor/bin/phpunit --configuration phpunit.dist.xml`
+- Run: `make test c='--testsuite="Project Test Suite"'` (creates and migrates the test database first)
 - Container name is `php` (not `frankenphp`)
-- `#[CoversClass(...)]` on every test class
+- `#[CoversClass(...)]` on unit, integration and functional test classes (the E2E browser test has none)
 - `createStub()` instead of `createMock()` where invocation verification is not needed
 - Data Providers for edge cases
 
@@ -50,14 +50,23 @@ PCOV doesn't work on ZTS builds — use `XDEBUG_MODE=coverage` for code coverage
 
 - Config: `infection.json5`
 - Run: `docker compose exec php vendor/bin/infection`
-- MSI >= 80%, Covered MSI >= 80%
+- `infection.json5` asks for MSI >= 80 % and covered MSI >= 80 %. Infection is not part of CI, so nothing guarantees
+  that the current tree reaches it.
 - Excludes: Entity, Document, Kernel, Controller, Console
 
 ## CI Pipeline
 
-One job runs these checks against the Docker stack and reports all failures together
-(`.github/workflows/ci.yaml`): `composer validate`, `composer audit`, PHPStan, ECS, Rector dry-run,
-Twig/YAML/container lint, schema validation, PHPUnit (unit, integration, functional) and the E2E browser tests.
-A second job builds and starts the production image. Infection is run locally with `make infection`.
+Four jobs (`.github/workflows/ci.yaml`):
+
+- **Tests & Static Analysis** runs against the Docker stack and reports all failures together: `composer validate`,
+  `composer audit`, PHPStan, ECS, Rector dry-run, Twig/YAML/container lint, schema validation, PHPUnit (unit,
+  integration, functional) and the E2E browser tests.
+- **Release gate (static)**: `bin/release-check.sh static` (dependency audits, tracked-file deny list, forbidden
+  strings, gitleaks over the full history, actionlint and zizmor).
+- **Production image smoke test**: `bin/release-check.sh prod` builds the production image, starts the production
+  stack with dummy secrets and probes it.
+- **Demo from a fresh clone**: `make demo` with an empty API key, then `bin/demo-smoke.sh`.
+
+Infection is run locally with `make infection`.
 
 Locally: `make quality` (ECS, PHPStan, Rector dry-run) and `make test`.

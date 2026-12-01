@@ -1,9 +1,13 @@
 # PHP Coding Guidelines
 
+PHPStan, ECS and Rector (`make quality`) enforce part of this: strict types, type coverage, the complexity limits and
+the bans on `DateTime`, `empty()` and `dump()`. The rest are guidelines for new code; some older classes do not meet
+them yet (a few controllers are not `final readonly`, `RegistrationController` has more than five dependencies).
+
 ## Basics
 
 - `declare(strict_types=1)` — first line of every PHP file, no exceptions
-- `final readonly class` as default — only break if extension is needed
+- `final readonly class` as default for new classes — only break if extension is needed
 - `DateTimeImmutable` always, `DateTime` is forbidden
 - Constructor Injection only — no Service Locator, no Property Injection
 
@@ -11,15 +15,15 @@
 
 - Max 20 lines per method
 - Max 3 parameters — more → DTO or Value Object
-- Cognitive Complexity max 8
+- Cognitive Complexity max 8 (enforced)
 - One abstraction level per method
 - Method names are verbs: `findActiveCards()`, not `cards()`
 
 ## Classes
 
 - Max ~150 lines (excluding imports/docblocks)
-- Cognitive Complexity max 50 per class
-- Max 5 dependencies in constructor
+- Cognitive Complexity max 50 per class (enforced)
+- Aim for at most 5 constructor dependencies
 - `find*` may return null, `get*` throws exception
 
 ## Patterns
@@ -29,7 +33,7 @@
 - Composition over Inheritance
 - Immutability by Default
 - Enums instead of magic values
-- Specific exceptions, never swallowed
+- Specific exceptions. Catch only to translate or to handle, and log what you catch
 
 ## Folder Structure
 
@@ -51,7 +55,8 @@ src/
 └── Shared/            ← cross-domain
 ```
 
-Not: `src/Entity/`, `src/Service/`, `src/Controller/` as flat folders.
+Not: `src/Entity/` or `src/Service/` as flat folders. The HTTP controllers are the exception: they live together in
+`src/Controller/`.
 
 ## Naming Conventions
 

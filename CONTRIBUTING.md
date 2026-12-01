@@ -24,8 +24,9 @@ make test c='--testsuite="Project Test Suite"'  # unit, functional and integrati
 APP_ENV=test make up && make test c='--testsuite=E2E'; make up   # browser tests, then back to the dev environment
 ```
 
-The browser tests need the `php` container in the test environment, because the browser and the tests share one
-database. A plain `make test` runs both suites and only passes in that state.
+`make test` creates and migrates the test database itself. The browser tests need the `php` container in the test
+environment, because the browser and the tests share one database. A plain `make test` runs both suites and only
+passes in that state.
 
 - Add or update tests for behaviour you change. Security fixes need a test that fails without the fix.
 - Keep pull requests focused: one topic per pull request.
@@ -35,8 +36,8 @@ database. A plain `make test` runs both suites and only passes in that state.
 
 ## Code conventions
 
-The details live in [`.claude/coding-php.md`](.claude/coding-php.md) and [`.claude/testing.md`](.claude/testing.md).
-The short version:
+The details live in [`.claude/coding-php.md`](.claude/coding-php.md) and [`.claude/testing.md`](.claude/testing.md);
+both say which rules the tools enforce and which are guidelines. The short version:
 
 - `declare(strict_types=1)` in every PHP file; `final readonly class` by default.
 - `DateTimeImmutable` only, all timestamps in UTC.
