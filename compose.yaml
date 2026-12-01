@@ -50,7 +50,8 @@ services:
 ###> doctrine/mongodb-odm-bundle ###
   mongodb:
     # In production, you may want to use a managed database service
-    image: mongodb/mongodb-atlas-local:latest
+    # Pinned: newer builds did not make the vector search index queryable within the tests' 30 s wait.
+    image: mongodb/mongodb-atlas-local:8.2.6@sha256:a3a49321a2be227f5de99015ac939be2c89d90725d8548c6f81147f175f70d8f
     hostname: mongodb
     environment:
       - MONGODB_INITDB_DATABASE=${MONGODB_DB:-app}
