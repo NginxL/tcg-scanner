@@ -7,8 +7,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Security
+
+- `POST /api/match` and `POST /api/match/confirm` now require a stateless CSRF token (Symfony's
+  `SameOriginCsrfTokenManager`, token id `api_match`), sent by the scan page in the `X-CSRF-Token` header, and a
+  same-origin request. A missing or invalid token is answered with 403 and `{"error": "Invalid CSRF token"}`. Before,
+  only `SameSite=Lax` protected these endpoints. Scripts that call the API directly must send the header and an
+  `Origin` of the app (see `bin/demo-smoke.sh`).
+- Logging out needs a POST with a CSRF token; `GET /logout` no longer ends the session (the menu entries are small
+  forms now).
+- Registering with an address that already has an account no longer reveals that: the visible answer is the same as
+  for a new registration, no second account is created, and the existing account gets a short notice mail.
+- Production sends `Strict-Transport-Security: max-age=31536000` (no `includeSubDomains`, no `preload`); dev, demo and
+  test stacks do not.
+
+### Changed
+
+- E-mail addresses are trimmed and stored lower-cased, and login ignores the case. A migration lower-cases existing
+  addresses, except rows whose lower-cased address would collide with another row (they keep their spelling and have
+  to be merged by hand). The migration cannot be reverted.
+- The registration form rejects an empty e-mail address instead of failing later.
+
 ### Added
 
+- `POST /verify/resend` (form at `/verify/resend`, linked from the login page while registration is enabled) sends a new
+  confirmation mail. It is limited to 5 requests per hour per client IP, and the answer is the same whether the
+  address has an account, is verified or unknown.
 - Daily cap on paid recognition calls: `VOYAGE_DAILY_LIMIT` (default 2000 scans per day for the whole instance, `0`
   disables it). When it is used up, `POST /api/match` answers 503 with `Retry-After` and the scan page shows
   `DAILY LIMIT REACHED`. The count is stored in PostgreSQL (new table `cache_items`, run `make sf-migrate`). The demo

@@ -35,26 +35,29 @@ ok() {
 [ -n "${expected_name}" ] || fail "cannot read the name of emb-001.png from demo/cards.json"
 [ -f "${sample_file}" ] || fail "missing ${sample_file}"
 
-# 1. Login. The form uses Symfony's stateless CSRF protection (double submit): the hidden field carries the
-# name of the token, the client sends a random token as the field value and as the cookie "[__Host-]<name>_<token>".
-curl "${curl_opts[@]}" --output "${work_dir}/login.html" "${base_url}/login"
+# 1. Login. The form uses Symfony's stateless CSRF protection: the hidden field carries a constant token and the
+# request must be same-origin, so the client sends an Origin like a browser does (Sec-Fetch-Site or Origin).
+# Do not mix this with the double-submit cookie variant: the server remembers per session which of the two it has
+# seen and then demands that one again on later requests, including the API calls below.
+curl "${curl_opts[@]}" --dump-header "${work_dir}/login.headers" --output "${work_dir}/login.html" "${base_url}/login"
 csrf_name="$(sed -n 's/.*name="_csrf_token" value="\([^"]*\)".*/\1/p' "${work_dir}/login.html" | head -n 1)"
 [ -n "${csrf_name}" ] || fail "no _csrf_token field on /login (is this a demo instance?)"
 grep -q 'Demo mode: card recognition is simulated' "${work_dir}/login.html" || fail "the demo notice is missing on /login"
 
-csrf_token="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
-cookie_prefix=""
-case "${base_url}" in https://*) cookie_prefix="__Host-" ;; esac
-
 login_status="$(curl "${curl_opts[@]}" --output /dev/null --write-out '%{http_code}' \
     --cookie-jar "${jar}" \
-    --header "Cookie: ${cookie_prefix}${csrf_name}_${csrf_token}=${csrf_name}" \
+    --header "Origin: ${base_url}" \
     --data-urlencode "_username=${demo_email}" \
     --data-urlencode "_password=${demo_password}" \
-    --data-urlencode "_csrf_token=${csrf_token}" \
+    --data-urlencode "_csrf_token=${csrf_name}" \
     "${base_url}/login")"
 [ "${login_status}" = "302" ] || fail "login returned HTTP ${login_status}, expected 302"
 ok "login as ${demo_email}"
+# HSTS is for production only: the demo uses Caddy's internal CA and a certificate warning must stay bypassable.
+if grep -qi '^strict-transport-security:' "${work_dir}/login.headers"; then
+    fail "the demo sends a Strict-Transport-Security header"
+fi
+ok "no Strict-Transport-Security header outside production"
 
 # 2. Pages render for the logged-in user and show the demo notice.
 for page in /match /browse; do
@@ -66,14 +69,22 @@ done
 grep -q 'data-sample-url' <(curl "${curl_opts[@]}" --cookie "${jar}" "${base_url}/match") || fail "/match shows no sample cards"
 ok "/match offers the sample cards"
 
-# 3. A sample image is recognised.
-curl "${curl_opts[@]}" --cookie "${jar}" --form "image=@${sample_file};type=image/png" "${base_url}/api/match" > "${work_dir}/match.json"
+# 3. A sample image is recognised. The API wants the stateless CSRF token that the scan page embeds, sent as a header
+# with a same-origin Origin (what the page's fetch() does); without it the answer is 403.
+api_token="$(curl "${curl_opts[@]}" --cookie "${jar}" "${base_url}/match" | sed -n 's/.*const CSRF_TOKEN *= *"\([^"]*\)".*/\1/p' | head -n 1)"
+[ -n "${api_token}" ] || fail "no CSRF_TOKEN on /match"
+no_token_status="$(curl "${curl_opts[@]}" --cookie "${jar}" --header "Origin: ${base_url}" --output /dev/null --write-out '%{http_code}' \
+    --form "image=@${sample_file};type=image/png" "${base_url}/api/match")"
+[ "${no_token_status}" = "403" ] || fail "POST /api/match without CSRF header returned HTTP ${no_token_status}, expected 403"
+ok "POST /api/match without the CSRF header is rejected"
+api_headers=(--header "Origin: ${base_url}" --header "X-CSRF-Token: ${api_token}")
+curl "${curl_opts[@]}" --cookie "${jar}" "${api_headers[@]}" --form "image=@${sample_file};type=image/png" "${base_url}/api/match" > "${work_dir}/match.json"
 grep -q "\"${expected_name}\"" "${work_dir}/match.json" || fail "sample image: expected the card \"${expected_name}\", got: $(cat "${work_dir}/match.json")"
 ok "sample image is matched to \"${expected_name}\""
 
 # 4. Any other image yields no candidates and the demo notice (1x1 PNG).
 printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==' | base64 -d > "${work_dir}/other.png"
-curl "${curl_opts[@]}" --cookie "${jar}" --form "image=@${work_dir}/other.png;type=image/png" "${base_url}/api/match" > "${work_dir}/nomatch.json"
+curl "${curl_opts[@]}" --cookie "${jar}" "${api_headers[@]}" --form "image=@${work_dir}/other.png;type=image/png" "${base_url}/api/match" > "${work_dir}/nomatch.json"
 grep -q '"candidates":\[\]' "${work_dir}/nomatch.json" || fail "other image: expected no candidates, got: $(cat "${work_dir}/nomatch.json")"
 grep -q 'only the sample cards' "${work_dir}/nomatch.json" || fail "other image: the response does not say that only sample cards are recognised"
 ok "a non-sample image yields no match"

@@ -103,9 +103,12 @@
             position: absolute; right: 0; margin: 8px 0 0; padding: 6px; list-style: none; min-width: 150px;
             background: rgba(20,20,20,0.95); border: 1px solid rgba(255,255,255,0.15); border-radius: 12px;
         }
-        #scan-menu a { display: block; padding: 8px 12px; color: white; text-decoration: none; font-size: 0.9rem; border-radius: 8px; }
-        #scan-menu a:hover, #scan-menu a:focus-visible { background: rgba(255,255,255,0.12); }
-        #scan-menu a.logout { color: var(--danger); }
+        #scan-menu a, #scan-menu button {
+            display: block; width: 100%; padding: 8px 12px; color: white; text-decoration: none; font-size: 0.9rem;
+            font-family: inherit; text-align: left; background: none; border: 0; border-radius: 8px; cursor: pointer;
+        }
+        #scan-menu a:hover, #scan-menu a:focus-visible, #scan-menu button:hover, #scan-menu button:focus-visible { background: rgba(255,255,255,0.12); }
+        #scan-menu .logout { color: var(--danger); }
         #zoom-indicator {
             position: absolute;
             bottom: calc(env(safe-area-inset-bottom, 0px) + 130px);
@@ -214,7 +217,12 @@
             <ul>
                 <li><a href="{{ path('app_collection') }}">My collection</a></li>
                 <li><a href="{{ path('app_browse_index') }}">Card browser</a></li>
-                <li><a href="{{ path('app_logout') }}" class="logout">Log out</a></li>
+                <li>
+                    <form method="post" action="{{ path('app_logout') }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                        <button type="submit" class="logout">Log out</button>
+                    </form>
+                </li>
             </ul>
         </details>
         <div id="debug-log"></div>
@@ -527,11 +535,16 @@
         const LABEL_NO_MATCH      = 'NO MATCH';
         const LABEL_SESSION       = 'SESSION EXPIRED';
         const LOGIN_URL           = {{ path('app_login')|json_encode|raw }};
+        // Stateless CSRF token for the API calls (checked by ApiMatchController)
+        const CSRF_TOKEN          = {{ csrf_token(constant('App\\Controller\\ApiMatchController::CSRF_TOKEN_ID'))|json_encode|raw }};
 
         async function callApi(url, options) {
             let res;
             try {
-                res = await fetch(url, options);
+                res = await fetch(url, {
+                    ...options,
+                    headers: { ...options.headers, [{{ constant('App\\Controller\\ApiMatchController::CSRF_HEADER')|json_encode|raw }}]: CSRF_TOKEN },
+                });
             } catch {
                 throw new ApiFailure(LABEL_SERVICE_ERROR); // network failure
             }

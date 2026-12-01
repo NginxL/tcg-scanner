@@ -3,9 +3,17 @@ framework:
     form:
         csrf_protection:
             token_id: submit
+            # No "data-controller=csrf-protection" on the token field: the browser must not add a double-submit
+            # cookie to form posts. SameOriginCsrfTokenManager remembers per session which strategy (origin and/or
+            # double-submit) it has seen and later demands the same ones again, so after a registration form with a
+            # cookie the login and logout forms and the API calls of the scan page, which send no cookie, would be
+            # refused. Without the cookie every browser request is validated by its origin (Sec-Fetch-Site/Origin).
+            field_attr: {}
 
     csrf_protection:
         stateless_token_ids:
             - submit
             - authenticate
             - logout
+            # JSON/multipart API calls of the scan page (see ApiMatchController)
+            - api_match

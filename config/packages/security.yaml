@@ -8,8 +8,8 @@ security:
         # used to reload user from session & other features (e.g. switch_user)
         app_user_provider:
             entity:
+                # loads through UserRepository::loadUserByIdentifier(), which is case-insensitive
                 class: App\User\Entity\User
-                property: email
 
     firewalls:
         dev:
@@ -30,6 +30,8 @@ security:
                 enable_csrf: true
             logout:
                 path: app_logout
+                # POST only (see SecurityController) and protected by the stateless "logout" CSRF token
+                enable_csrf: true
                 # where to redirect after logout
                 # target: app_any_route
 
@@ -47,6 +49,7 @@ security:
         - { path: ^/logout$, roles: PUBLIC_ACCESS }
         - { path: ^/register$, roles: PUBLIC_ACCESS }
         - { path: ^/verify/email$, roles: PUBLIC_ACCESS }
+        - { path: ^/verify/resend$, roles: PUBLIC_ACCESS }
         - { path: ^/(build|assets)/, roles: PUBLIC_ACCESS }
         - { path: ^/favicon\.svg$, roles: PUBLIC_ACCESS }
         - { path: ^/, roles: ROLE_USER }
