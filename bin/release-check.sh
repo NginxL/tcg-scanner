@@ -19,6 +19,7 @@
 #                              gitleaks scan always covers committed history only.
 #   RELEASE_CHECK_PROJECT      Compose project name of the gate stack (must start with "tcgs-gate"; default tcgs-gate-rc)
 #   RELEASE_CHECK_HTTP_PORT / RELEASE_CHECK_HTTPS_PORT   host ports of the gate stack (default 28080 / 24431)
+#   RELEASE_CHECK_POSTGRES_PORT / RELEASE_CHECK_MONGODB_PORT   database host ports of the demo stack (25432 / 27217)
 #
 # Exit status: 0 when every check passed or was skipped, 1 when one failed, 2 on a usage error.
 
@@ -35,6 +36,8 @@ BUN_IMAGE="$(awk '/^FROM oven\/bun/ {print $2; exit}' "${ROOT}/Dockerfile")"
 GATE_PROJECT="${RELEASE_CHECK_PROJECT:-tcgs-gate-rc}"
 GATE_HTTP_PORT="${RELEASE_CHECK_HTTP_PORT:-28080}"
 GATE_HTTPS_PORT="${RELEASE_CHECK_HTTPS_PORT:-24431}"
+GATE_POSTGRES_PORT="${RELEASE_CHECK_POSTGRES_PORT:-25432}"
+GATE_MONGODB_PORT="${RELEASE_CHECK_MONGODB_PORT:-27217}"
 GATE_IMAGES_PREFIX="${GATE_PROJECT}-"
 AUDIT_IMAGE="${GATE_PROJECT}-audit-php:check"
 WORKTREE="${RELEASE_CHECK_WORKTREE:-0}"
@@ -91,6 +94,10 @@ cleanup() {
 		gate_compose down --volumes --remove-orphans >/dev/null 2>&1
 	fi
 	if [ -n "${TMP}" ]; then
+		# The demo's containers write root-owned files (vendor/, var/) into the clone; hand those back to this user first.
+		if [ -n "${CLONE}" ] && [ -d "${CLONE}" ] && [ -n "${BUN_IMAGE}" ] && [ -n "$(find "${CLONE}" -maxdepth 2 -user 0 -print -quit 2>/dev/null)" ]; then
+			docker run --rm -u 0 -v "${CLONE}:/gate-clone" "${BUN_IMAGE}" chown -R "$(id -u):$(id -g)" /gate-clone >/dev/null 2>&1
+		fi
 		rm -rf "${TMP}"
 	fi
 	exit "${status}"
@@ -445,6 +452,8 @@ check_demo() {
 		cd "${CLONE}" || exit 1
 		export COMPOSE_PROJECT_NAME="${GATE_PROJECT}" IMAGES_PREFIX="${GATE_IMAGES_PREFIX}"
 		export HTTP_PORT="${GATE_HTTP_PORT}" HTTPS_PORT="${GATE_HTTPS_PORT}" HTTP3_PORT="${GATE_HTTPS_PORT}"
+		# The dev stack, which the demo uses, also publishes the database ports.
+		export POSTGRES_PORT="${GATE_POSTGRES_PORT}" MONGODB_PORT="${GATE_MONGODB_PORT}"
 		export VOYAGE_API_KEY="" GOOGLE_API_KEY="" ANTHROPIC_API_KEY="" OPENAI_API_KEY=""
 		make demo && bash bin/demo-smoke.sh "https://localhost:${GATE_HTTPS_PORT}"
 	) >"${log}" 2>&1; then
