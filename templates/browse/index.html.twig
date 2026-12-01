@@ -1,32 +1,33 @@
 {# templates/browse/index.html.twig #}
 {% extends 'base.html.twig' %}
 
-{% block title %}Games · TCG Scanner{% endblock %}
+{% block title %}{{ 'browse.title'|trans }} · TCG Scanner{% endblock %}
 
 {% block content %}
     <div
         data-controller="browse"
+        data-browse-all-games-label-value="{{ 'browse.breadcrumb.all'|trans }}"
         class="space-y-8"
     >
         {# Header #}
         <div class="flex items-center gap-4">
             <div class="flex-1">
-                <h1 class="text-3xl font-bold">Game Library</h1>
-                <p class="text-base-content/60 mt-1">Choose a game to explore its sets</p>
+                <h1 class="text-3xl font-bold">{{ 'browse.heading'|trans }}</h1>
+                <p class="text-base-content/60 mt-1">{{ 'browse.subtitle'|trans }}</p>
             </div>
-            <span data-browse-spinner class="hidden loading loading-spinner loading-md text-primary"></span>
+            <span data-browse-spinner class="hidden loading loading-spinner loading-md text-primary" role="status" aria-label="{{ 'browse.loading'|trans }}"></span>
         </div>
 
         {# Breadcrumb — updated by Stimulus #}
-        <div class="breadcrumbs text-sm" data-browse-target="breadcrumb">
+        <nav class="breadcrumbs text-sm" data-browse-target="breadcrumb" aria-label="{{ 'browse.breadcrumb.label'|trans }}">
             <ul>
-                <li><a href="{{ path('app_browse_index') }}">All Games</a></li>
+                <li><a href="{{ path('app_browse_index') }}">{{ 'browse.breadcrumb.all'|trans }}</a></li>
             </ul>
-        </div>
+        </nav>
 
         {# Games Grid #}
         <section>
-            <h2 class="text-lg font-semibold mb-4 text-base-content/70">Games</h2>
+            <h2 class="text-lg font-semibold mb-4 text-base-content/70">{{ 'browse.games'|trans }}</h2>
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {% for game in games %}
                     {% set hassets = game.sets|length > 0 %}
@@ -42,7 +43,7 @@
                             data-browse-label-param="{{ game.name }}"
                         {% else %}
                             disabled
-                            title="No sets available"
+                            title="{{ 'browse.no_sets_title'|trans }}"
                         {% endif %}
                     >
                         {# Only logos served by this app are shown; a remote URL (older imports) would make the browser contact a third party, so the game name is shown instead. #}
@@ -62,13 +63,13 @@
                             <span class="font-semibold text-sm leading-tight">{{ game.name }}</span>
                             <div class="flex gap-1 flex-wrap justify-center mt-1">
                                 <span class="badge badge-ghost badge-xs">{{ game.language|upper }}</span>
-                                <span class="badge badge-primary badge-xs">{{ game.sets|length }} Sets</span>
+                                <span class="badge badge-primary badge-xs">{{ 'browse.sets_count'|trans({count: game.sets|length}) }}</span>
                             </div>
                         </div>
                     </button>
                 {% else %}
                     <div class="col-span-full alert">
-                        <span>No games yet.</span>
+                        <span>{{ 'browse.no_games'|trans }}</span>
                     </div>
                 {% endfor %}
             </div>

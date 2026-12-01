@@ -32,7 +32,7 @@ export class CardDetector {
         }
         this.isLearning = true;
         this.backgroundModel = null;
-        this.setStatus('CALIBRATING...');
+        this.setStatus('calibrating');
         const startTime = Date.now();
         const learn = () => {
             if (!this.isLearning) return;
@@ -51,7 +51,7 @@ export class CardDetector {
                 setTimeout(learn, 100);
             } else {
                 this.isLearning = false;
-                this.setStatus('PLACE CARD IN FRAME...');
+                this.setStatus('place_card');
             }
         };
         learn();

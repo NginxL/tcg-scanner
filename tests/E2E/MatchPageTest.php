@@ -88,6 +88,46 @@ final class MatchPageTest extends PantherTestCase
         self::assertSelectorExists('#ui-layer');
     }
 
+    /**
+     * A German browser gets the scan page in German: the texts that the script writes into the status line come from the
+     * translations handed over by the template.
+     */
+    public function testScanPageShowsGermanStatusTextsForAGermanBrowser(): void
+    {
+        $client = $this->createAuthenticatedClient('de');
+        $client->request('GET', '/match?_test=1');
+
+        self::assertSame('de', $client->executeScript('return document.documentElement.lang'));
+        $this->waitForReadyState($client, german: true);
+
+        $client->executeScript("window.tcgActor && window.tcgActor.send({ type: 'SCAN_TICK' })");
+        $client->waitForElementToContain('#status-indicator', 'KARTE GEFUNDEN', 8);
+
+        $info = $client->executeScript("return document.getElementById('display-info').textContent");
+        assert(is_string($info));
+        self::assertStringContainsString('Bestätigt', $info);
+        self::assertStringNotContainsString('Confirmed', $info);
+        $undo = $client->executeScript("return document.getElementById('undo-btn').textContent");
+        assert(is_string($undo));
+        self::assertSame('Rückgängig', trim($undo));
+    }
+
+    public function testGermanNoMatchLabelIsShownForAnUnrecognisedCard(): void
+    {
+        $client = $this->createAuthenticatedClient('de');
+        $client->request('GET', '/match?_test=1');
+        $this->waitForReadyState($client, german: true);
+
+        $client->executeScript(
+            'window.fetch = () => Promise.resolve(new Response(JSON.stringify({ candidates: [] }),' .
+            ' { status: 200, headers: { "Content-Type": "application/json" } }));'
+        );
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        $crawler = $client->waitForElementToContain('#status-indicator', 'KEIN TREFFER', 8);
+        self::assertStringContainsString('KEIN TREFFER', $crawler->filter('#status-indicator')->text());
+    }
+
     public function testCameraInitialisesAndStatusProgresses(): void
     {
         $client = $this->createAuthenticatedClient();
@@ -661,15 +701,16 @@ final class MatchPageTest extends PantherTestCase
      * for background learning to complete. After this call the machine is in `idle`
      * with status "PLACE CARD IN FRAME..." — ready to receive SCAN_TICK.
      */
-    private function waitForReadyState(\Symfony\Component\Panther\Client $client): void
+    private function waitForReadyState(\Symfony\Component\Panther\Client $client, bool $german = false): void
     {
+        [$calibrating, $ready] = $german ? ['KALIBRIERT ...', 'KARTE INS BILD LEGEN ...'] : ['CALIBRATING...', 'PLACE CARD IN FRAME...'];
         // Wait for getUserMedia to resolve and background learning to start. Starting the fake
         // camera can take well over 5 s on a loaded CI runner, and calibration lasts only 3 s, so
         // a slow poll may first see the status after calibration: accept both states.
         $client->getWebDriver()->wait(20)->until(
             static fn (RemoteWebDriver $d): bool => in_array(
                 $d->findElement(WebDriverBy::id('status-indicator'))->getText(), // @phpstan-ignore shipmonk.checkedExceptionInCallable
-                ['CALIBRATING...', 'PLACE CARD IN FRAME...'],
+                [$calibrating, $ready],
                 true
             )
         );
@@ -686,7 +727,7 @@ final class MatchPageTest extends PantherTestCase
         $client->getWebDriver()->wait(15)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() === 'PLACE CARD IN FRAME...'
+                ->getText() === $ready
         );
     }
 
@@ -716,7 +757,10 @@ final class MatchPageTest extends PantherTestCase
         }
     }
 
-    private function createAuthenticatedClient(): \Symfony\Component\Panther\Client
+    /**
+     * @param string|null $language browser language (Chrome's --lang and the Accept-Language preference), null: the default
+     */
+    private function createAuthenticatedClient(?string $language = null): \Symfony\Component\Panther\Client
     {
         $chromeOptions = new ChromeOptions();
         $chromeOptions->addArguments([
@@ -724,13 +768,18 @@ final class MatchPageTest extends PantherTestCase
             '--use-fake-ui-for-media-capture',
             '--ignore-certificate-errors',
         ]);
+        if ($language !== null) {
+            $chromeOptions->addArguments(['--lang=' . $language]);
+        }
         // Pre-grant camera in the Chrome profile. --use-fake-ui-for-media-capture suppresses
         // the permission dialog but in some Chromium builds it does not auto-accept it — the
         // promise hangs indefinitely. Setting the content-setting to 1 (allow) at the profile
         // level bypasses the permission system entirely, making getUserMedia resolve immediately.
         $chromeOptions->setExperimentalOption('prefs', [
             'profile.default_content_setting_values.media_stream_camera' => 1,
-        ]);
+        ] + ($language === null ? [] : [
+            'intl.accept_languages' => $language,
+        ]));
 
         $capabilities = DesiredCapabilities::chrome();
         $capabilities->setCapability('acceptInsecureCerts', true);
@@ -752,7 +801,7 @@ final class MatchPageTest extends PantherTestCase
         );
 
         $crawler = $client->request('GET', '/login');
-        $form = $crawler->selectButton('Log in')->form();
+        $form = $crawler->selectButton($language === 'de' ? 'Anmelden' : 'Log in')->form();
         $form['_username'] = self::$testEmail;
         $form['_password'] = self::$testPassword;
         $client->submit($form);

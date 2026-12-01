@@ -14,8 +14,8 @@
 {% block content %}
     {% import _self as ui %}
     <div class="max-w-3xl mx-auto space-y-6">
-        <nav class="text-sm" aria-label="Back">
-            <a href="{{ path('app_collection') }}" class="link link-hover opacity-70">&larr; My collection</a>
+        <nav class="text-sm" aria-label="{{ 'card.back_label'|trans }}">
+            <a href="{{ path('app_collection') }}" class="link link-hover opacity-70"><span aria-hidden="true">&larr;</span> {{ 'card.back'|trans }}</a>
         </nav>
 
         <article class="grid md:grid-cols-2 gap-8 bg-base-100 p-6 rounded-2xl shadow-sm border border-base-300" data-card-id="{{ card.id }}">
@@ -29,40 +29,40 @@
                 <h1 class="text-2xl font-extrabold" data-testid="card-name">{{ card.name }}</h1>
 
                 <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-                    <dt class="opacity-60">Number</dt>
+                    <dt class="opacity-60">{{ 'card.number'|trans }}</dt>
                     <dd data-testid="card-number">{{ card.cardNumber }}</dd>
-                    <dt class="opacity-60">Rarity</dt>
+                    <dt class="opacity-60">{{ 'card.rarity'|trans }}</dt>
                     <dd data-testid="card-rarity">{{ card.rarity }}</dd>
-                    <dt class="opacity-60">{{ sets|length == 1 ? 'Game and set' : 'Games and sets' }}</dt>
+                    <dt class="opacity-60">{{ 'card.sets'|trans({count: sets|length}) }}</dt>
                     <dd data-testid="card-sets">
                         {% for set in sets %}
                             <div>{{ set.tcgGame.name }} ({{ set.tcgGame.language|upper }}): {{ set.name }} <span class="font-mono opacity-70">{{ set.code }}</span></div>
                         {% else %}
-                            <span class="opacity-60">Not listed in a set</span>
+                            <span class="opacity-60">{{ 'card.no_set'|trans }}</span>
                         {% endfor %}
                     </dd>
                 </dl>
 
                 <section class="space-y-3 border-t border-base-300 pt-4" aria-labelledby="owned-heading">
-                    <h2 id="owned-heading" class="font-bold">In my collection</h2>
+                    <h2 id="owned-heading" class="font-bold">{{ 'card.owned.heading'|trans }}</h2>
                     <p data-testid="card-quantity">
                         {% if quantity > 0 %}
-                            You own {{ quantity }} {{ quantity == 1 ? 'copy' : 'copies' }}.
+                            {{ 'card.owned.some'|trans({count: quantity}) }}
                         {% else %}
-                            You do not own this card yet.
+                            {{ 'card.owned.none'|trans }}
                         {% endif %}
                     </p>
                     <div class="flex flex-wrap gap-2">
                         {% if quantity > 0 %}
-                            {{ ui.action_form('app_collection_decrease', card, 'Remove one copy of ' ~ card.name, '−1', 'btn-outline') }}
+                            {{ ui.action_form('app_collection_decrease', card, 'collection.card.decrease'|trans({name: card.name}), '−1', 'btn-outline') }}
 
-                            {{ ui.action_form('app_collection_increase', card, 'Add one copy of ' ~ card.name, '+1', 'btn-outline') }}
-                            {{ ui.action_form('app_collection_remove', card, 'Remove ' ~ card.name ~ ' from the collection', 'Remove', 'btn-ghost text-error',
-                                'Remove ' ~ card.name ~ ' and all its copies from your collection?') }}
+                            {{ ui.action_form('app_collection_increase', card, 'collection.card.increase'|trans({name: card.name}), '+1', 'btn-outline') }}
+                            {{ ui.action_form('app_collection_remove', card, 'collection.card.remove'|trans({name: card.name}), 'collection.card.remove_button'|trans, 'btn-ghost text-error',
+                                'collection.card.remove_confirm'|trans({name: card.name})) }}
                         {% endif %}
                     </div>
                     {% if quantity == 0 %}
-                        <p class="text-sm opacity-60">Scan the card to add it to your collection.</p>
+                        <p class="text-sm opacity-60">{{ 'card.owned.hint'|trans }}</p>
                     {% endif %}
                 </section>
             </div>

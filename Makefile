@@ -119,7 +119,10 @@ infection: ## Run Infection mutation testing (Xdebug coverage first, then the mu
 	@$(DOCKER_COMP) exec -e XDEBUG_MODE=coverage -e APP_ENV=test php sh -c 'find var/infection/cov -delete 2>/dev/null; php -d memory_limit=2G vendor/bin/phpunit --order-by=default --testsuite="Project Test Suite" --exclude-source-from-xml-coverage --coverage-xml=var/infection/cov/coverage-xml --log-junit=var/infection/cov/junit.xml'
 	@$(DOCKER_COMP) exec -e XDEBUG_MODE=coverage -e APP_ENV=test php php -d memory_limit=2G vendor/bin/infection --no-interaction --coverage=var/infection/cov --skip-initial-tests --show-mutations --threads=4
 
-quality: ecs phpstan rector ## Run all code quality checks (ECS + PHPStan + Rector dry-run)
+lint-translations: ## Check the syntax of the translation catalogues (translations/)
+	@$(DOCKER_COMP) exec php bin/console lint:translations
+
+quality: ecs phpstan rector lint-translations ## Run all code quality checks (ECS + PHPStan + Rector dry-run + translation lint)
 
 ## —— Release gate ——————————————————————————————————————————————————————————————
 # Runs on the host (it drives Docker itself). RELEASE_CHECK_WORKTREE=1 includes uncommitted files.

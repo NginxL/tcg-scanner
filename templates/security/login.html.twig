@@ -1,7 +1,7 @@
 
 {% extends 'base.html.twig' %}
 
-{% block title %}Log in · TCG Scanner{% endblock %}
+{% block title %}{{ 'login.title'|trans }} · TCG Scanner{% endblock %}
 
 {% block content %}
     <div class="min-h-[80vh] flex items-center justify-center py-8">
@@ -16,20 +16,20 @@
                                   d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0z" />
                         </svg>
                     </div>
-                    <h1 class="text-2xl font-bold">Welcome back</h1>
-                    <p class="text-base-content/60 text-sm mt-1">Log in to TCG Scanner</p>
+                    <h1 class="text-2xl font-bold">{{ 'login.heading'|trans }}</h1>
+                    <p class="text-base-content/60 text-sm mt-1">{{ 'login.subtitle'|trans }}</p>
                 </div>
 
                 {% if demo_mode %}
                     <div class="alert alert-info text-sm">
-                        <span>Demo login: <strong>{{ constant('App\\Demo\\DemoAccount::EMAIL') }}</strong> / <strong>{{ constant('App\\Demo\\DemoAccount::PASSWORD') }}</strong></span>
+                        <span>{{ 'login.demo'|trans }} <strong>{{ constant('App\\Demo\\DemoAccount::EMAIL') }}</strong> / <strong>{{ constant('App\\Demo\\DemoAccount::PASSWORD') }}</strong></span>
                     </div>
                 {% endif %}
 
                 {# Error #}
                 {% if error %}
-                    <div class="alert alert-error">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <div class="alert alert-error" role="alert" id="login-error">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                         <span>{{ error.messageKey|trans(error.messageData, 'security') }}</span>
@@ -42,7 +42,7 @@
 
                     <div class="form-control gap-1">
                         <label class="label pb-0" for="username">
-                            <span class="label-text font-medium">Email</span>
+                            <span class="label-text font-medium">{{ 'login.email'|trans }}</span>
                         </label>
                         <input
                             type="email"
@@ -53,13 +53,14 @@
                             placeholder="you@example.com"
                             autocomplete="email"
                             required
+                            {% if error %}aria-invalid="true" aria-describedby="login-error"{% endif %}
                             autofocus
                         >
                     </div>
 
                     <div class="form-control gap-1">
                         <label class="label pb-0" for="password">
-                            <span class="label-text font-medium">Password</span>
+                            <span class="label-text font-medium">{{ 'login.password'|trans }}</span>
                         </label>
                         <input
                             type="password"
@@ -69,24 +70,25 @@
                             placeholder="••••••••"
                             autocomplete="current-password"
                             required
+                            {% if error %}aria-describedby="login-error"{% endif %}
                         >
                     </div>
 
                     <button type="submit" class="btn btn-primary w-full mt-2">
-                        Log in
+                        {{ 'login.submit'|trans }}
                     </button>
                 </form>
 
                 {% if registration_enabled %}
                     <p class="text-center text-sm text-base-content/60 -mt-2">
-                        <a href="{{ path('app_verify_resend') }}" class="link link-hover">Resend the confirmation email</a>
+                        <a href="{{ path('app_verify_resend') }}" class="link link-hover">{{ 'login.resend'|trans }}</a>
                     </p>
 
-                    <div class="divider text-xs text-base-content/40">or</div>
+                    <div class="divider text-xs text-base-content/40">{{ 'login.or'|trans }}</div>
 
                     <p class="text-center text-sm text-base-content/60">
-                        No account yet?
-                        <a href="{{ path('app_register') }}" class="link link-primary font-medium">Sign up</a>
+                        {{ 'login.no_account'|trans }}
+                        <a href="{{ path('app_register') }}" class="link link-primary font-medium">{{ 'login.signup'|trans }}</a>
                     </p>
                 {% endif %}
 

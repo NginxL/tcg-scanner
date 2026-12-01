@@ -1,0 +1,5 @@
+# Keys: lower case, dotted, by page. Both languages have the same keys (see TranslationCatalogueTest).
+password:
+    blank: "Please enter a password."
+    too_short: "The password must be at least {{ limit }} characters long."
+    compromised: "This password has appeared in a data breach. Please choose a different one."

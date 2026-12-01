@@ -22,6 +22,7 @@ use Symfony\Component\Validator\Constraints\File;
 use Symfony\Component\Validator\Constraints\Image as ImageConstraint;
 use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ApiMatchController extends AbstractController
 {
@@ -30,8 +31,6 @@ final class ApiMatchController extends AbstractController
     public const string CSRF_HEADER = 'X-CSRF-Token';
 
     private const string MAX_UPLOAD_SIZE = '5Mi';
-
-    private const string DEMO_NOTICE = 'Demo mode recognises only the sample cards. Pick one of the sample cards below the scanner.';
 
     /**
      * @var list<string>
@@ -42,6 +41,7 @@ final class ApiMatchController extends AbstractController
         private readonly MatchCardUseCase $matchCardUseCase,
         private readonly ConfirmMatchUseCase $confirmMatchUseCase,
         private readonly ValidatorInterface $validator,
+        private readonly TranslatorInterface $translator,
         #[Autowire(service: 'limiter.api_match')]
         private readonly RateLimiterFactoryInterface $apiMatchLimiter,
         #[Autowire('%app.demo_mode%')]
@@ -86,7 +86,7 @@ final class ApiMatchController extends AbstractController
             'candidates' => $matchResult->toArray(),
         ];
         if ($this->demoMode && $matchResult->candidates === []) {
-            $response['notice'] = self::DEMO_NOTICE;
+            $response['notice'] = $this->translator->trans('scan.demo.notice');
         }
 
         return new JsonResponse($response);

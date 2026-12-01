@@ -247,6 +247,14 @@ APP_ENV=test make up && make test c='--testsuite=E2E'; make up
 See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions and the pull request checklist. The `.claude/` folder and
 `CLAUDE.md` hold guidance for AI coding assistants and can be ignored by everyone else.
 
+## Languages
+
+The interface is available in German and English. It follows the language of the browser; any other language falls
+back to English. The `EN` and `DE` buttons in the navbar override that and are remembered in a cookie (`locale`, one
+year, no personal data). The texts are in `translations/`; [CONTRIBUTING.md](CONTRIBUTING.md#texts-and-languages)
+explains how to change a text or add a language. The CSV file format, the console commands, the logs and the
+documentation stay English.
+
 ## Scope and limitations
 
 - A hobby project, maintained in spare time.
@@ -286,6 +294,8 @@ Intentions, not promises:
   Have I Been Pwned range API to reject leaked passwords (Symfony's `NotCompromisedPassword`). Not in demo mode.
 - **No publisher assets:** game logos are only shown when the app serves them itself (the demo does); the importer stores
   none, and a remote logo URL left over from an older import is ignored, the game name is shown instead.
+- **Cookies:** the session cookie, and a `locale` cookie (`en` or `de`, one year) when you choose a language with the
+  navbar buttons.
 - **Nothing else:** the templates and frontend assets load no analytics, trackers, CDN scripts or fonts; the
   frontend is built locally and served by the app.
 - **Costs:** every scan and every vectorized card is a paid Voyage API call. `/api/match` is limited to 20 requests

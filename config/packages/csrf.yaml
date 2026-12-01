@@ -19,5 +19,7 @@ framework:
             - collection
             # CSV import form of the collection page (see CollectionTransferController)
             - collection_transfer
+            # Language buttons of the navbar and the login page (see LocaleController)
+            - locale
             # JSON/multipart API calls of the scan page (see ApiMatchController)
             - api_match

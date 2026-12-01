@@ -50,6 +50,7 @@ security:
         - { path: ^/register$, roles: PUBLIC_ACCESS }
         - { path: ^/verify/email$, roles: PUBLIC_ACCESS }
         - { path: ^/verify/resend$, roles: PUBLIC_ACCESS }
+        - { path: ^/language$, roles: PUBLIC_ACCESS }
         - { path: ^/(build|assets)/, roles: PUBLIC_ACCESS }
         - { path: ^/favicon\.svg$, roles: PUBLIC_ACCESS }
         - { path: ^/, roles: ROLE_USER }

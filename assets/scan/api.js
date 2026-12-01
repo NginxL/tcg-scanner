@@ -1,4 +1,5 @@
-// Calls to the match API. Every failure ends in an ApiFailure whose label the scanner shows briefly before it goes idle.
+// Calls to the match API. Every failure ends in an ApiFailure whose label (a message key, see the "messages" value of the
+// scan controller) the scanner shows briefly before it goes idle.
 
 export class ApiFailure extends Error {
     constructor(label) {
@@ -7,11 +8,11 @@ export class ApiFailure extends Error {
     }
 }
 
-export const LABEL_SERVICE_ERROR = 'SERVICE ERROR';
-export const LABEL_TOO_MANY = 'TOO MANY REQUESTS';
-export const LABEL_DAILY_LIMIT = 'DAILY LIMIT REACHED';
-export const LABEL_NO_MATCH = 'NO MATCH';
-export const LABEL_SESSION = 'SESSION EXPIRED';
+export const LABEL_SERVICE_ERROR = 'service_error';
+export const LABEL_TOO_MANY = 'too_many';
+export const LABEL_DAILY_LIMIT = 'daily_limit';
+export const LABEL_NO_MATCH = 'no_match';
+export const LABEL_SESSION = 'session_expired';
 
 /**
  * @param {string} url

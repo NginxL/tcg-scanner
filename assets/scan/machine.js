@@ -19,14 +19,14 @@ function alternativesOf(context) {
 
 /**
  * @param {{
- *   setStatus: (text: string) => void,
+ *   setStatus: (messageKey: string) => void,
  *   markScanning: () => void,
  *   resetUI: () => void,
  *   awaitRemoval: () => void,
  *   hasCamera: () => boolean,
  *   showResult: (event: object, actor: object) => void,
- *   showError: (label: string) => void,
- *   showChoices: (candidates: object[], choose: (findId: string) => void, statusText?: string) => void,
+ *   showError: (messageKey: string) => void,
+ *   showChoices: (candidates: object[], choose: (findId: string) => void, statusKey?: string) => void,
  *   showUndo: (canReselect: boolean) => void,
  *   showUndone: () => void,
  *   scan: (sampleBlob: Blob|null) => Promise<{candidates: object[]}>,
@@ -45,7 +45,7 @@ export function createScanMachine(hooks) {
             }),
             resetUI: () => hooks.resetUI(),
             showResult: ({ event, self }) => hooks.showResult(event, self),
-            showConfirmed: () => hooks.setStatus('✅ SAVED!'),
+            showConfirmed: () => hooks.setStatus('saved'),
             showError: ({ context }) => hooks.showError(context.errorLabel),
             showChoices: ({ event, self }) => hooks.showChoices(
                 event.output.candidates,
@@ -55,7 +55,7 @@ export function createScanMachine(hooks) {
             showAlternatives: ({ context, self }) => hooks.showChoices(
                 alternativesOf(context),
                 (findId) => self.send({ type: 'CARD_CHOSEN', findId }),
-                'COPY TAKEN BACK - PICK THE RIGHT CARD',
+                'copy_taken_back_pick',
             ),
             rememberCandidates: assign({ candidates: ({ event }) => event.output.candidates }),
             rememberConfirmed: assign({ confirmedFindId: ({ context }) => context.pendingFindId }),
@@ -114,13 +114,13 @@ export function createScanMachine(hooks) {
                 },
             },
             stabilizing: {
-                entry: () => hooks.setStatus('HOLD STILL...'),
+                entry: () => hooks.setStatus('hold_still'),
                 on: { CARD_REMOVED: 'idle' },
                 after: { [STABILIZE_DELAY]: 'scanning' },
             },
             scanning: {
                 entry: () => {
-                    hooks.setStatus('MATCHING...');
+                    hooks.setStatus('matching');
                     hooks.markScanning();
                 },
                 invoke: {
@@ -210,7 +210,7 @@ export function createScanMachine(hooks) {
             // One copy is being taken back (POST /api/collection/decrease). A correction goes to the choice among the
             // other candidates of the same match, a plain undo ends here. No new match request is made either way.
             undoing: {
-                entry: () => hooks.setStatus('TAKING BACK...'),
+                entry: () => hooks.setStatus('taking_back'),
                 invoke: {
                     src: 'doUndo',
                     input: ({ context }) => ({ findId: context.confirmedFindId }),

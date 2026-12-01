@@ -8,15 +8,16 @@
                 type="button"
                 class="btn btn-ghost btn-sm btn-circle"
                 data-action="browse#back"
-                title="Back"
+                aria-label="{{ 'browse.back'|trans }}"
+                title="{{ 'browse.back'|trans }}"
             >
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
                 </svg>
             </button>
             <div>
-                <h2 class="text-2xl font-bold">{{ game.name }} — Sets</h2>
-                <p class="text-base-content/60 text-sm">{{ sets|length }} {{ sets|length == 1 ? 'Set' : 'Sets' }} available</p>
+                <h2 class="text-2xl font-bold">{{ 'browse.sets.heading'|trans({game: game.name}) }}</h2>
+                <p class="text-base-content/60 text-sm">{{ 'browse.sets.count'|trans({count: sets|length}) }}</p>
             </div>
         </div>
 
@@ -38,7 +39,7 @@
                         data-browse-label-param="{{ set.name }}"
                     {% else %}
                         disabled
-                        title="No cards available"
+                        title="{{ 'browse.sets.no_cards_title'|trans }}"
                     {% endif %}
                 >
                     <figure class="aspect-[3/4] overflow-hidden rounded-t-2xl">
@@ -55,16 +56,16 @@
                         <div class="flex gap-1 flex-wrap justify-center mt-1">
                             <span class="badge badge-ghost badge-xs font-mono">{{ set.code }}</span>
                             {% if hascards %}
-                                <span class="badge badge-secondary badge-xs">{{ set.cards|length }} cards</span>
+                                <span class="badge badge-secondary badge-xs">{{ 'browse.sets.cards'|trans({count: set.cards|length}) }}</span>
                             {% else %}
-                                <span class="badge badge-ghost badge-xs opacity-50">No cards</span>
+                                <span class="badge badge-ghost badge-xs opacity-50">{{ 'browse.sets.no_cards'|trans }}</span>
                             {% endif %}
                         </div>
                     </div>
                 </button>
             {% else %}
                 <div class="col-span-full alert alert-warning">
-                    <span>This game has no sets yet.</span>
+                    <span>{{ 'browse.sets.empty'|trans }}</span>
                 </div>
             {% endfor %}
         </div>

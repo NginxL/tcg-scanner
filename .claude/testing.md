@@ -69,7 +69,7 @@ and must not drop it in between. Test data goes in with fixed prefixes (`TS1/...
 Four jobs (`.github/workflows/ci.yaml`):
 
 - **Tests & Static Analysis** runs against the Docker stack and reports all failures together: `composer validate`,
-  `composer audit`, PHPStan, ECS, Rector dry-run, Twig/YAML/container lint, schema validation, PHPUnit (unit,
+  `composer audit`, PHPStan, ECS, Rector dry-run, Twig/YAML/translation/container lint, schema validation, PHPUnit (unit,
   integration, functional) and the E2E browser tests. The stack is started with `--profile e2e`, which adds the Selenium
   browser (`make test` does the same locally).
 - **Release gate (static)**: `bin/release-check.sh static` (dependency audits, tracked-file deny list, forbidden
@@ -88,4 +88,4 @@ Browser tests collect the browser console (`goog:loggingPrefs`) and fail on a Co
 ("Refused to ..."); the Twig worker keeps compiled templates, so restart the `php` container after editing a template
 when you run the E2E suite against a running stack.
 
-Locally: `make quality` (ECS, PHPStan, Rector dry-run) and `make test`.
+Locally: `make quality` (ECS, PHPStan, Rector dry-run, translation lint) and `make test`.

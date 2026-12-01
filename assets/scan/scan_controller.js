@@ -1,6 +1,7 @@
 // Stimulus controller of the scan page (templates/home/match.html.twig): camera, card detection, the match API and the
 // rendering of the result. The state machine is in machine.js. Everything the template used to inject as inline script
-// arrives as Stimulus values (data-scan-*-value attributes on <body>).
+// arrives as Stimulus values (data-scan-*-value attributes on <body>), the texts in the language of the page included
+// (the "messages" value, see t()).
 import { Controller } from '@hotwired/stimulus';
 import { createActor } from 'xstate';
 import { ApiFailure, LABEL_NO_MATCH, callApi } from './api.js';
@@ -30,16 +31,18 @@ export default class extends Controller {
         csrfHeader: String,
         // Demo environment: the sample cards stand in for a camera
         demo: Boolean,
+        // The texts of the page by key (status labels, messages), translated on the server; {name} marks a parameter
+        messages: Object,
     };
 
     connect() {
         this.isScanning = false;
-        this.noCameraText = null; // set when getUserMedia failed for good
+        this.noCameraKey = null; // message key, set when getUserMedia failed for good
         this.stream = null;
         this.intervals = [];
 
         this.frames = new FrameSource(this.videoTarget, this.frameTarget);
-        this.detector = new CardDetector(this.frames, (text) => this.setStatus(text));
+        this.detector = new CardDetector(this.frames, (key) => this.setStatus(key));
         this.zoom = new PinchZoom(this.videoTarget, this.zoomTarget);
         this.zoom.attach();
 
@@ -64,17 +67,17 @@ export default class extends Controller {
 
     hooks() {
         return {
-            setStatus: (text) => this.setStatus(text),
+            setStatus: (key) => this.setStatus(key),
             markScanning: () => { this.isScanning = true; },
             resetUI: () => this.resetUI(),
             awaitRemoval: () => this.awaitRemoval(),
             hasCamera: () => this.stream !== null,
             showResult: (event, actor) => this.showResult(event, actor),
-            showError: (label) => {
-                this.setStatus(label);
+            showError: (key) => {
+                this.setStatus(key);
                 this.statusTarget.classList.add('error');
             },
-            showChoices: (candidates, choose, statusText) => this.showChoices(candidates, choose, statusText),
+            showChoices: (candidates, choose, statusKey) => this.showChoices(candidates, choose, statusKey),
             showUndo: (canReselect) => this.showUndo(canReselect),
             showUndone: () => this.showUndone(),
             scan: (sampleBlob) => this.scan(sampleBlob),
@@ -91,8 +94,14 @@ export default class extends Controller {
         };
     }
 
-    setStatus(text) {
-        this.statusTarget.innerText = text;
+    // The text for a message key, with {name} parameters replaced; an unknown key shows the key itself
+    t(key, params = {}) {
+        const text = this.messagesValue[key] ?? key;
+        return text.replace(/\{(\w+)\}/g, (match, name) => (name in params ? String(params[name]) : match));
+    }
+
+    setStatus(key) {
+        this.statusTarget.innerText = this.t(key);
     }
 
     clearPanel() {
@@ -116,7 +125,7 @@ export default class extends Controller {
     showUndone() {
         this.clearPanel();
         this.isScanning = false;
-        this.setStatus('COPY TAKEN BACK');
+        this.setStatus('copy_taken_back');
     }
 
     undo() {
@@ -131,14 +140,14 @@ export default class extends Controller {
     awaitRemoval() {
         this.clearPanel();
         this.isScanning = false;
-        this.setStatus('REMOVE CARD');
+        this.setStatus('remove_card');
     }
 
     resetUI() {
         this.clearPanel();
         this.isScanning = false;
         this.detector.forgetLastFrame();
-        if (this.noCameraText) this.setStatus(this.noCameraText);
+        if (this.noCameraKey) this.setStatus(this.noCameraKey);
         this.detector.startLearning();
     }
 
@@ -150,8 +159,8 @@ export default class extends Controller {
         this.choicesTarget.classList.remove('visible');
         this.uiLayerTarget.classList.add('visible');
         this.nameTarget.innerText = tcgCard.name;
-        this.infoTarget.innerText = `ID: ${tcgCard.findId} | Confirmed`;
-        this.setStatus('CARD FOUND - HOLD...');
+        this.infoTarget.innerText = this.t('result_info', { findId: tcgCard.findId });
+        this.setStatus('card_found');
         if ('vibrate' in navigator) {
             navigator.vibrate(500); // Vibrate when a match is found
         }
@@ -169,7 +178,7 @@ export default class extends Controller {
         requestAnimationFrame(animate);
     }
 
-    showChoices(candidates, choose, statusText = 'SELECT CARD...') {
+    showChoices(candidates, choose, statusKey = 'select_card') {
         const list = this.choicesTarget;
         list.innerHTML = '';
         candidates.forEach((c) => {
@@ -190,7 +199,7 @@ export default class extends Controller {
         this.resultTarget.style.display = 'none';
         this.uiLayerTarget.classList.add('visible');
         this.undoBarTarget.hidden = true;
-        this.setStatus(statusText);
+        this.setStatus(statusKey);
     }
 
     // --- API ---
@@ -230,7 +239,7 @@ export default class extends Controller {
             if (!res.ok) throw new Error('Sample image not available');
             this.actor.send({ type: 'SAMPLE_PICKED', blob: await res.blob() });
         } catch (err) {
-            this.demoHintTarget.textContent = 'The sample image could not be loaded.';
+            this.demoHintTarget.textContent = this.t('sample_load_failed');
             console.error(err);
         }
     }
@@ -293,8 +302,8 @@ export default class extends Controller {
                 });
                 await this.startCamera(stream);
             } catch (err) {
-                this.noCameraText = this.demoValue ? 'NO CAMERA - TAP A SAMPLE CARD' : '❌ CAMERA ERROR';
-                this.setStatus(this.noCameraText);
+                this.noCameraKey = this.demoValue ? 'no_camera_demo' : 'camera_error';
+                this.setStatus(this.noCameraKey);
                 console.error(err);
             }
         }

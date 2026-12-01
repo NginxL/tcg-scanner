@@ -51,7 +51,7 @@ class RegistrationController extends AbstractController
         }
 
         if ($request->isMethod(Request::METHOD_POST) && ! $this->registrationLimiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            return new Response('Too many registration attempts. Please try again later.', Response::HTTP_TOO_MANY_REQUESTS);
+            return new Response($this->translator->trans('register.too_many'), Response::HTTP_TOO_MANY_REQUESTS);
         }
 
         $user = new User();
@@ -65,10 +65,10 @@ class RegistrationController extends AbstractController
             // Hash before looking the address up, so a taken address does not answer measurably faster.
             $user->setPassword($this->userPasswordHasher->hashPassword($user, $plainPassword));
 
-            $this->registerOrNotify($user);
+            $this->registerOrNotify($user, $request->getLocale());
 
             // The same answer whether the address was new or already had an account (no account enumeration).
-            $this->addFlash('success', 'Please confirm your email address using the link in the confirmation email before logging in.');
+            $this->addFlash('success', $this->translator->trans('register.flash.confirm'));
 
             return $this->redirectToRoute('app_login');
         }
@@ -86,7 +86,7 @@ class RegistrationController extends AbstractController
         }
 
         if ($request->isMethod(Request::METHOD_POST) && ! $this->resendLimiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            return new Response('Too many requests. Please try again later.', Response::HTTP_TOO_MANY_REQUESTS);
+            return new Response($this->translator->trans('resend.too_many'), Response::HTTP_TOO_MANY_REQUESTS);
         }
 
         $form = $this->createForm(ResendVerificationFormType::class);
@@ -99,10 +99,10 @@ class RegistrationController extends AbstractController
             // A mail goes out only for an existing, unverified account; the answer is the same in every case.
             $user = $this->userRepository->findOneByEmail($email);
             if ($user instanceof User && ! $user->isVerified()) {
-                $this->sendConfirmation($user);
+                $this->sendConfirmation($user, $request->getLocale());
             }
 
-            $this->addFlash('success', 'If an unconfirmed account exists for this address, we have sent a new confirmation email.');
+            $this->addFlash('success', $this->translator->trans('resend.flash'));
 
             return $this->redirectToRoute('app_login');
         }
@@ -132,7 +132,7 @@ class RegistrationController extends AbstractController
             return $this->redirectToRoute('app_login');
         }
 
-        $this->addFlash('success', 'Your email address has been verified.');
+        $this->addFlash('success', $this->translator->trans('verify.flash.done'));
 
         return $this->redirectToRoute('app_login');
     }
@@ -141,7 +141,7 @@ class RegistrationController extends AbstractController
      * Creates the account and sends the confirmation mail, or, when the address already has an account, creates
      * nothing and sends that account a notice instead.
      */
-    private function registerOrNotify(User $user): void
+    private function registerOrNotify(User $user, string $locale): void
     {
         $email = $user->getEmail();
         \assert($email instanceof Email);
@@ -158,7 +158,7 @@ class RegistrationController extends AbstractController
         }
 
         if ($created) {
-            $this->sendConfirmation($user);
+            $this->sendConfirmation($user, $locale);
 
             return;
         }
@@ -167,12 +167,16 @@ class RegistrationController extends AbstractController
             new TemplatedEmail()
                 ->from(new Address($this->mailerFrom, $this->appName))
                 ->to($email->value())
-                ->subject('Someone tried to register with your email address')
+                ->locale($locale)
+                ->subject($this->translator->trans('mail.exists.subject', [], null, $locale))
                 ->htmlTemplate('registration/already_registered_email.html.twig')
+                ->context([
+                    'locale' => $locale,
+                ])
         );
     }
 
-    private function sendConfirmation(User $user): void
+    private function sendConfirmation(User $user, string $locale): void
     {
         $this->emailVerifier->sendEmailConfirmation(
             'app_verify_email',
@@ -180,8 +184,12 @@ class RegistrationController extends AbstractController
             new TemplatedEmail()
                 ->from(new Address($this->mailerFrom, $this->appName))
                 ->to($user->getEmail()?->value() ?? '')
-                ->subject('Please confirm your email')
+                ->locale($locale)
+                ->subject($this->translator->trans('mail.confirm.subject', [], null, $locale))
                 ->htmlTemplate('registration/confirmation_email.html.twig')
+                ->context([
+                    'locale' => $locale,
+                ])
         );
     }
 }

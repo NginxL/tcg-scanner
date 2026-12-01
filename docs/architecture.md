@@ -258,6 +258,7 @@ src/
   Import/              TcgCard/ (loader, reader, service, commands), Console/ (index command), MarketPrice/ (entity only)
   Shared/TcgCard/      Entity/, Document/, Repository/, ValueObject/ (FindId, CardNumber, Rarity), Doctrine/ (DBAL types)
   Shared/Http/         ApiExceptionSubscriber
+  Shared/Locale/       StickyLocaleSubscriber, LocaleController (language choice)
   User/                Entity (User, CollectionEntry), Collection/ (filter, page, totals, CSV), Repository/, Console/, Form/,
                        Security/ (UserChecker, EmailVerifier), Validator/, ValueObject/Email
   Demo/                demo mode only (`#[When('demo')]`): catalog and seeder of the sample cards, DemoVectorizer,
@@ -271,6 +272,31 @@ migrations/            Doctrine migrations; the entrypoint applies them at conta
 
 Code is organised by domain, not by framework layer. `tests/Architecture/LayerDependencyTest.php` encodes a few
 dependency rules (for example controllers must not use concrete repositories).
+
+## Languages
+
+The interface is German and English (`framework.enabled_locales`, default and fallback `en`). The locale of a request is
+chosen in this order: the `locale` cookie, then the `Accept-Language` header (`set_locale_from_accept_language`),
+then English. No locale is part of a URL, so every route is the same in both languages.
+
+- `App\Shared\Locale\StickyLocaleSubscriber` turns a valid `locale` cookie into the request's `_locale` attribute,
+  which the framework's `LocaleListener` honours before `Accept-Language`. It runs before the router, because the
+  framework's listener only runs after a route matched, and the 404 page must speak the right language too; without a
+  cookie it does the `Accept-Language` negotiation itself. The response gets `Vary: Cookie`; the framework adds
+  `Vary: Accept-Language` and, with `set_content_language_from_locale`, `Content-Language`. `<html lang>` follows the
+  request locale.
+- `App\Shared\Locale\LocaleController` (`POST /language`, public) sets the cookie (one year, `HttpOnly`,
+  `SameSite=Lax`, `Secure` on HTTPS) and redirects to the `return` value, but only a path of this site (`/path`, not
+  `//host`, `/\host` or a URL). It is a plain form, so it works without JavaScript, and a POST, because it changes
+  state; the stateless CSRF check (`locale` token id, origin check) applies as for the other forms. A cookie rather than
+  the session, so that the choice survives logging out and needs no session for visitors who are not logged in.
+- Catalogues: `translations/messages+intl-icu.{en,de}.yaml` (ICU message format, plurals), `validators.*.yaml` (messages
+  of `StrongPassword`), `security.*.yaml` (the message of `UserChecker`, keyed by its English sentence like Symfony's
+  own security messages). The scan page's script gets its texts as the JSON `messages` value of the Stimulus
+  controller; the machine and the API helper work with message keys (`no_match`), the controller translates them.
+- The CSV import reports reasons in the language of the request: `InvalidCollectionCsvException` carries a message key
+  and `SkippedRow` derives one from its fixed English reason, which stays the text for logs and tests.
+- E-mails are rendered with the locale of the request that caused them (`TemplatedEmail::locale()`).
 
 ## Demo mode
 
@@ -303,7 +329,7 @@ not registered. `demo/` and `.env.demo` are not part of the production image.
 PHPUnit suites are `Project Test Suite` (everything except `E2E` and `Architecture`) and `E2E`.
 
 `.github/workflows/ci.yaml` has four jobs. `ci` builds the dev stack (with `--profile e2e`, which adds Selenium), then runs `composer validate` and `audit`,
-PHPStan, ECS, Rector (dry run), Twig/YAML/container lint, schema validation, the PHPUnit suite and the E2E suite, and
+PHPStan, ECS, Rector (dry run), Twig/YAML/translation/container lint, schema validation, the PHPUnit suite and the E2E suite, and
 fails at the end if any step failed. `release-gate-static` and `prod-image` run `bin/release-check.sh static` and
 `prod` (`make release-check mode=static|prod|all` locally): dependency audits, deny lists for tracked files and for the
 production image, forbidden strings, gitleaks over the full history, and a probe of the production stack started with
