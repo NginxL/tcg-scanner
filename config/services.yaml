@@ -28,6 +28,7 @@ services:
 
     App\Shared\TcgCard\Repository\TcgGameRepositoryInterface: '@App\Shared\TcgCard\Repository\TcgGameRepository'
     App\User\Repository\UserRepositoryInterface: '@App\User\Repository\UserRepository'
+    App\User\Repository\CollectionEntryRepositoryInterface: '@App\User\Repository\CollectionEntryRepository'
 
 
 when@demo:

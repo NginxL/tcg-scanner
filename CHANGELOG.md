@@ -7,6 +7,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+Upgrading: run `make sf-migrate` (one migration, see Changed). The migration keeps every collection row.
+
+### Added
+
+- Quantities in the collection: scanning (or confirming) a card that is already in the collection adds a copy. The
+  collection page shows the number of copies on each tile, has buttons to add a copy, remove a copy (the last copy
+  removes the card) and remove the card, and the header shows the number of distinct cards and of copies. The buttons
+  are POST requests with a stateless CSRF token (token id `collection`); afterwards you are back on the same page with
+  the same search and filters.
+- Search and filters on the collection page: text over card name and card number (case-insensitive, substring), game,
+  set and rarity, combined with AND, as GET parameters (`q`, `game`, `set`, `rarity`, `page`) so the URL can be
+  shared. The choices list only games, sets and rarities that occur in the collection. The list is paginated (24 cards
+  per page).
+- `POST /api/match/confirm` also returns the new `quantity` in `tcgCard`; nothing else in the response changed.
+
+### Changed
+
+- The collection is an entity (`CollectionEntry`) instead of a many-to-many link. Migration
+  `Version20261202090000` keeps the table `user_tcg_card` and all its rows, adds `quantity` (existing rows get 1) and
+  `added_at` (UTC, the time of the migration for existing rows) and a check `quantity >= 1`, and drops the unique index
+  `uniq_user_tcg_card` where it exists (a duplicate of the primary key left by a migration that no longer exists, so
+  `doctrine:schema:validate` is in sync again). Rolling the migration back loses the quantities and the times.
+- Quantity changes are single SQL statements (upsert and `UPDATE ... RETURNING`), so two scans of the same card at the
+  same moment cannot lose a copy.
+
 ## [0.2.0] - 2026-12-01
 
 Upgrading from 0.1.0: run `make start` (rebuilds the images and the frontend assets), `make vendor`, `make sf-migrate`
