@@ -30,6 +30,21 @@ Upgrading: run `make sf-migrate` (one migration, see Changed). The migration kee
   shared. The choices list only games, sets and rarities that occur in the collection. The list is paginated (24 cards
   per page).
 - `POST /api/match/confirm` also returns the new `quantity` in `tcgCard`; nothing else in the response changed.
+- CSV export and import of the collection. `GET /collection/export.csv` streams the logged-in user's collection (card
+  key `find_id`, game, set, card number, name, rarity, quantity, `added_at` in UTC; RFC 4180, cells that start with
+  `=`, `+`, `-`, `@`, tab or carriage return get a leading apostrophe against spreadsheet formula injection).
+  `POST /collection/import` (form on the collection page, CSRF token id `collection_transfer`, 10 per minute and
+  user) sets the quantity of each card in the file, creates missing entries, leaves other cards alone and changes
+  nothing when the same file is imported again. Bad rows are skipped and reported by row number; a file over 2 MB, with
+  more than 20,000 rows or that is not UTF-8 CSV is refused with a message and writes nothing. See
+  [docs/collection-csv.md](docs/collection-csv.md).
+- Tests for the import pipeline (`JsonFileReader`, `TcgCardImportService`, the Weiss Schwarz loader and the
+  `app:load-tcg-cards` and `app:mongo:ensure-indexes` commands, end to end against PostgreSQL and MongoDB with small
+  invented files), for `src/User` (repository, e-mail type, forms, verification links) and for the shared card
+  repositories, Doctrine types and value objects, the browse, home and match controllers and the sign-up path
+  (register, signed link, tampered or expired link).
+- A nightly GitHub Actions workflow (`.github/workflows/mutation.yaml`) runs Infection with the thresholds from
+  `infection.json5`.
 - Undo and correction on the scan page: after a card was saved, an "Undo" button takes the copy back. It stays
   available while the page shows `REMOVE CARD`, because that is when a wrong match is noticed. When the match had
   several candidates, "Wrong card" takes the copy back and offers the other candidates of the same match: two taps
@@ -62,13 +77,17 @@ Upgrading: run `make sf-migrate` (one migration, see Changed). The migration kee
   XState is imported as a module instead of `window.XState`. Webpack entry `match` is now `scan`. Behaviour, labels
   and timings are unchanged; the values the template injected (URLs, CSRF token, demo flag) are `data-scan-*-value`
   attributes of `<body>`. Inline `style` and `on*` attributes of the other templates are classes and Stimulus actions.
+- `make infection` works again: Infection is updated to 0.35 (0.32 cannot start with Symfony Console 8.2), runs the
+  `Project Test Suite` in the default order and without path coverage, and `minMsi`/`minCoveredMsi` are set to
+  measured values. The test stubs are no longer named in `#[UsesClass]` (that made PHPUnit warn under coverage).
 
 ### Fixed
 
 - The card browser and Turbo work again. Since 0.2.0 the script `app.js` stopped with `require is not defined`
   (`require.context` in `assets/stimulus_bootstrap.js` is not available in an ES module build), so no Stimulus
   controller started: clicking a game or a set in the card browser did nothing. The scan page was not affected.
-
+- `/browse/game/{id}/sets` and `/browse/set/{id}/cards` answer 404 for an id that is not a number (or is too
+  long to be one) instead of 500.
 
 ## [0.2.0] - 2026-12-01
 

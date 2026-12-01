@@ -53,4 +53,9 @@ final class EmailTest extends TestCase
 
         new Email($input);
     }
+
+    public function testNormalizeTrimsAndLowerCasesIncludingNonAsciiLetters(): void
+    {
+        self::assertSame('äbc@example.com', Email::normalize("  \u{c4}BC@Example.COM \n"));
+    }
 }

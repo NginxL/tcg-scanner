@@ -17,5 +17,7 @@ framework:
             - logout
             # POST buttons of the collection page (see CollectionController)
             - collection
+            # CSV import form of the collection page (see CollectionTransferController)
+            - collection_transfer
             # JSON/multipart API calls of the scan page (see ApiMatchController)
             - api_match

@@ -219,8 +219,9 @@ flowchart LR
     API -->|add to collection| P
 ```
 
-Details: [docs/architecture.md](docs/architecture.md) (stores, import pipeline, matching, tests and CI) and
-[docs/scanner.md](docs/scanner.md) (the scan page and its state machine).
+Details: [docs/architecture.md](docs/architecture.md) (stores, import pipeline, matching, tests and CI),
+[docs/scanner.md](docs/scanner.md) (the scan page and its state machine) and
+[docs/collection-csv.md](docs/collection-csv.md) (exporting and importing a collection as CSV).
 
 ## Development
 

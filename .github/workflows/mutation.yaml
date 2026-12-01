@@ -1,0 +1,88 @@
+---
+name: Mutation testing
+
+# Infection takes too long for every pull request, so it runs once a night on the default branch (and on demand).
+# The thresholds (minMsi, minCoveredMsi) live in infection.json5; a drop below them fails the run.
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch: ~
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  infection:
+    name: Infection
+    # Scheduled workflows also run in forks, where nobody wants them.
+    if: github.repository == 'tony-stark-eth/tcg-scanner'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # Same as the ci job: the PHP container runs in test mode so the tests and the server share the test databases.
+      APP_ENV: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build Docker images
+        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0
+        with:
+          pull: true
+          load: true
+          source: .
+          files: |
+            compose.yaml
+            compose.override.yaml
+          set: |
+            *.cache-from=type=gha,scope=refs/heads/master
+
+      - name: Create local environment overrides
+        run: echo "APP_SECRET=$(openssl rand -hex 32)" > .env.local
+
+      - name: Build frontend assets
+        # The functional tests render pages, which need the Encore build.
+        run: HOST_UID="$(id -u)" HOST_GID="$(id -g)" docker compose --profile tools run --rm assets
+
+      - name: Start services
+        run: docker compose up --wait --no-build
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Create and migrate test database
+        run: docker compose exec -T php bin/console doctrine:migrations:migrate --env=test --no-interaction
+
+      - name: Collect coverage
+        # Xdebug coverage of the suite without E2E, in the default order (one test class relies on it).
+        run: >-
+          docker compose exec -T -e XDEBUG_MODE=coverage php
+          php -d memory_limit=2G vendor/bin/phpunit --order-by=default --testsuite="Project Test Suite"
+          --exclude-source-from-xml-coverage --coverage-xml=var/infection/cov/coverage-xml
+          --log-junit=var/infection/cov/junit.xml
+
+      - name: Run Infection
+        run: >-
+          docker compose exec -T -e XDEBUG_MODE=coverage php
+          php -d memory_limit=2G vendor/bin/infection --no-interaction --no-progress --threads=2
+          --coverage=var/infection/cov --skip-initial-tests --show-mutations
+
+      - name: Write the summary
+        if: always()
+        run: |
+          {
+            echo '### Infection'
+            echo '```'
+            docker compose exec -T php cat var/infection/summary.log || echo 'no summary was written'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

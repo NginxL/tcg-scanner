@@ -143,6 +143,13 @@ still shown once. `totals()` (header) and `filterOptions()` (choices: only games
 collection) are one query each: six queries per page view, independent of the size of the collection
 (`CollectionControllerTest::testQueryCountDoesNotGrowWithTheCollection`).
 
+`GET /collection/export.csv` streams the user's collection as CSV and `POST /collection/import` sets quantities from
+such a file (`CollectionTransferController`, format and limits in [collection-csv.md](collection-csv.md)). The export
+reads chunks of 500 rows with keyset pagination (`exportChunks()`, one query per chunk). The import finds cards by
+`find_id`, so a file moves between installations with the same card data. It writes one upsert per card in a
+transaction, keyed by the user id, so repeating a file changes nothing; the form is protected with the stateless CSRF
+token id `collection_transfer` and the limiter `collection_import` (10 per minute and user).
+
 The buttons are `POST /collection/card/{id}/increase|decrease|remove` with the stateless CSRF token id `collection`
 (a request from another origin gets 403). They answer with a redirect to `/collection` with the validated search,
 filter and page parameters of the form; a card the user does not own is left alone and answered the same way. A
@@ -184,9 +191,10 @@ rarity, its games and sets (`TcgSetRepository::findByCard()`, one query) and the
   same-origin (`Sec-Fetch-Site`, else `Origin`/`Referer`) or carries the double-submit cookie. `POST /api/match` and
   `POST /api/match/confirm` additionally require the token id `api_match` in the `X-CSRF-Token` header (the scan page
   embeds it and its `fetch` helper sends it); otherwise they answer 403 with a JSON error, before the rate limiter and
-  before any work. The buttons of the collection page use the token id `collection` the same way (the field is a
-  placeholder, the check is the origin check). `POST /api/collection/decrease` uses the `api_match` token like the
-  confirm call. Logout is `POST /logout` only (`logout.enable_csrf`); `GET /logout` is a 405. Form token fields carry no
+  before any work. The buttons of the collection page use the token id `collection` and the CSV import form
+  `collection_transfer` the same way (the field is a placeholder, the check is the origin check).
+  `POST /api/collection/decrease` uses the `api_match` token like the confirm call. Logout is `POST /logout` only
+  (`logout.enable_csrf`); `GET /logout` is a 405. Form token fields carry no
   `data-controller="csrf-protection"` (`framework.form.csrf_protection.field_attr: {}`), so browsers never add the
   double-submit cookie: the manager remembers per session which strategy it has seen and would later refuse the logout
   form and the API calls, which send no cookie. Scripts must stay on one strategy too: `bin/demo-smoke.sh` logs in
@@ -250,7 +258,7 @@ src/
   Import/              TcgCard/ (loader, reader, service, commands), Console/ (index command), MarketPrice/ (entity only)
   Shared/TcgCard/      Entity/, Document/, Repository/, ValueObject/ (FindId, CardNumber, Rarity), Doctrine/ (DBAL types)
   Shared/Http/         ApiExceptionSubscriber
-  User/                Entity (User, CollectionEntry), Collection/ (filter, page, totals), Repository/, Console/, Form/,
+  User/                Entity (User, CollectionEntry), Collection/ (filter, page, totals, CSV), Repository/, Console/, Form/,
                        Security/ (UserChecker, EmailVerifier), Validator/, ValueObject/Email
   Demo/                demo mode only (`#[When('demo')]`): catalog and seeder of the sample cards, DemoVectorizer,
                        OutboundRequestBlocker, image controller
@@ -285,10 +293,10 @@ not registered. `demo/` and `.env.demo` are not part of the production image.
 
 | Location | Kind | Needs |
 |---|---|---|
-| `tests/Shared`, `tests/User` | unit tests | nothing |
+| `tests/Shared`, `tests/User`, `tests/Import` | unit tests (value objects, Doctrine types, forms, JSON reader) | nothing |
 | `tests/Demo` | unit tests for the demo catalogue and vectorizer, and a kernel test of the `demo` environment's wiring | nothing |
-| `tests/Functional` | controller and console tests (`WebTestCase`) | PostgreSQL, MongoDB |
-| `tests/Integration` | vector search against a real index, with a fixed vectorizer (`tests/Stub`) | MongoDB Atlas Local |
+| `tests/Functional` | controller and console tests (`WebTestCase`), including the import commands and the sign-up path | PostgreSQL, MongoDB |
+| `tests/Integration` | vector search against a real index, with a fixed vectorizer (`tests/Stub`); repositories | PostgreSQL, MongoDB Atlas Local |
 | `tests/Architecture` | phpat rules, executed by PHPStan, not by PHPUnit | |
 | `tests/E2E` | Panther test driving the match page in Chromium with a fake camera | the `selenium` service (`--profile e2e`), `APP_ENV=test` on `php` |
 
@@ -302,7 +310,8 @@ production image, forbidden strings, gitleaks over the full history, and a probe
 dummy secrets (`/login` and its assets, security headers incl. the Content-Security-Policy, access control, upload limits, session cookie flags).
 `demo` runs `make demo` in the bare checkout without any key and then `bin/demo-smoke.sh` (login, sample match,
 no match for a foreign image, pages); `make release-check mode=demo` does the same locally in a fresh clone.
-Infection runs locally (`make infection`).
+`mutation.yaml` runs Infection every night (and on demand) on the default branch with the thresholds from
+`infection.json5`; locally use `make infection`. Neither is part of the pull request checks because a run takes long.
 
 ## Decisions and known limits
 
