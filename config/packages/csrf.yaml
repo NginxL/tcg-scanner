@@ -15,5 +15,7 @@ framework:
             - submit
             - authenticate
             - logout
+            # POST buttons of the collection page (see CollectionController)
+            - collection
             # JSON/multipart API calls of the scan page (see ApiMatchController)
             - api_match

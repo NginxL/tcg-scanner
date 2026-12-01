@@ -23,7 +23,7 @@ camera opens
        daily budget used up (503 + Retry-After) -> "DAILY LIMIT REACHED", scanner stops until reload
        one candidate    -> confirmed right away
        several          -> user picks one
-  -> POST /api/match/confirm adds the card to the user's collection
+  -> POST /api/match/confirm adds the card to the user's collection (one more copy if it is already there)
   -> progress bar (2.5 s), then "SAVED!", reset after 3 s
 ```
 
