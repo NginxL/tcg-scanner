@@ -31,7 +31,7 @@ endef
 # Misc
 .DEFAULT_GOAL = help
 .PHONY        : help build up start down logs sh bash test assets assets-watch \
-                phpstan ecs ecs-fix rector rector-fix infection quality \
+                phpstan ecs ecs-fix rector rector-fix infection quality release-check \
                 composer vendor sf cc sf-migrate sf-mongo-indexes sf-money-update sf-setup-database \
                 sf-import-ws-jp sf-import-ws-en \
                 export-postgres import-postgres export-mongo import-mongo
@@ -98,6 +98,12 @@ infection: ## Run Infection mutation testing (requires Xdebug coverage)
 	@$(DOCKER_COMP) exec -e XDEBUG_MODE=coverage php vendor/bin/infection --show-mutations --threads=4
 
 quality: ecs phpstan rector ## Run all code quality checks (ECS + PHPStan + Rector dry-run)
+
+## —— Release gate ——————————————————————————————————————————————————————————————
+# Runs on the host (it drives Docker itself). RELEASE_CHECK_WORKTREE=1 includes uncommitted files.
+release-check: ## Run the release gate (bin/release-check.sh); mode=static|prod|demo|all (default all)
+	@$(eval mode ?= all)
+	@bin/release-check.sh $(mode)
 
 ## —— Composer ————————————————————————————————————————————————————————————————
 composer: ## Run composer, pass the parameter "c=" to run a given command, example: make composer c='req symfony/orm-pack'

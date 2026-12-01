@@ -158,10 +158,13 @@ dependency rules (for example controllers must not use concrete repositories).
 
 PHPUnit suites are `Project Test Suite` (everything except `E2E` and `Architecture`) and `E2E`.
 
-`.github/workflows/ci.yaml` has two jobs. `ci` builds the dev stack, then runs `composer validate` and `audit`,
+`.github/workflows/ci.yaml` has three jobs. `ci` builds the dev stack, then runs `composer validate` and `audit`,
 PHPStan, ECS, Rector (dry run), Twig/YAML/container lint, schema validation, the PHPUnit suite and the E2E suite, and
-fails at the end if any step failed. `prod-image` builds the production image, starts it with dummy secrets and checks
-that `/login` and its built assets are served. Infection runs locally (`make infection`).
+fails at the end if any step failed. `release-gate-static` and `prod-image` run `bin/release-check.sh static` and
+`prod` (`make release-check mode=static|prod|all` locally): dependency audits, deny lists for tracked files and for the
+production image, forbidden strings, gitleaks over the full history, and a probe of the production stack started with
+dummy secrets (`/login` and its assets, security headers, access control, upload limits, session cookie flags).
+Infection runs locally (`make infection`).
 
 ## Decisions and known limits
 
