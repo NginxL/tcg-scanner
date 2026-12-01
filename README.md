@@ -10,12 +10,13 @@ collection.
 
 <p align="center">
   <img src="docs/assets/demo.gif" width="300"
-       alt="Demo: log in, tap a sample card on the scan page, the card is found, saved and shown in the collection">
+       alt="Demo on a phone: tap a sample card on the scan page, the card is found and saved with an Undo button, then the collection shows it with quantity 2">
 </p>
 <p align="center">
-  <img src="docs/assets/screenshot-scan.png" width="240" alt="Scan page: a card was found">
-  <img src="docs/assets/screenshot-collection.png" width="240" alt="Collection page with four cards">
-  <img src="docs/assets/screenshot-browse.png" width="240" alt="Card browser showing a set">
+  <img src="docs/assets/screenshot-scan.png" width="200" alt="Scan page in the demo right after a card was found: status SAVED, the Undo button and the sample card strip">
+  <img src="docs/assets/screenshot-collection.png" width="200" alt="Collection page below the CSV export and the filters: card tiles with quantities, one with two copies, and +1, -1 and Remove buttons">
+  <img src="docs/assets/screenshot-browse.png" width="200" alt="Card browser showing the set Ember Reach with its twelve sample cards">
+  <img src="docs/assets/screenshot-card.png" width="200" alt="Card page of a sample card with its details and the number of copies owned, with buttons to change the quantity">
 </p>
 
 Recorded in demo mode with invented sample cards; recognition is simulated there.
