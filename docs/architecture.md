@@ -1,0 +1,178 @@
+# Architecture
+
+TCG Scanner is a Symfony 8.2 web application for identifying trading cards with a phone camera and collecting them.
+The browser sends a cropped photo of a card to the server, the server turns it into an embedding with Voyage AI and
+looks for the nearest card embeddings in MongoDB. Confirmed matches are stored in the user's collection in PostgreSQL.
+
+Only Weiss Schwarz card data can be imported. The repository contains no card data or artwork.
+
+## Main flow
+
+```mermaid
+flowchart LR
+    Cam[Browser camera<br/>match page] -->|POST /api/match<br/>JPEG, PNG or WebP| API[ApiMatchController]
+    API --> UC[MatchCardUseCase]
+    UC --> H[MatchQueryHandler]
+    H -->|image to embedding| V[Voyage AI<br/>voyage-multimodal-3.5]
+    H -->|vector search, top 10| M[(MongoDB<br/>tcg_cards)]
+    UC -->|findId to card| P[(PostgreSQL)]
+    UC -->|candidates above 0.85| Cam
+    Cam -->|POST /api/match/confirm<br/>findId| API
+    API --> C[ConfirmMatchUseCase]
+    C -->|user_tcg_card| P
+```
+
+Services (`compose.yaml`, `compose.override.yaml`):
+
+| Service | Role |
+|---|---|
+| `php` | FrankenPHP (Caddy + PHP 8.4, worker mode) serving the app over HTTPS with an internal certificate |
+| `database` | PostgreSQL: users, cards, sets, games, collections |
+| `mongodb` | MongoDB Atlas Local: card embeddings and the vector search index |
+| Voyage AI | External API (`api.voyageai.com`) that creates the embeddings; needs `VOYAGE_API_KEY` |
+| `mailer`, `selenium`, `assets` | Dev only: mailpit, a Chromium for the E2E tests, and a bun container that builds the frontend |
+
+The match page itself is described in [scanner.md](scanner.md).
+
+## Two stores per card
+
+Every card exists twice. `findId` (`<card number> <rarity>`, built by `FindId::fromCardNumberAndRarity()`) links the two.
+
+| Store | Class | Holds |
+|---|---|---|
+| PostgreSQL | `Shared/TcgCard/Entity/TcgCard` (with `TcgSet`, `TcgGame`) | name, card number, rarity, set code, language, image URL, the source JSON row; unique on card number and rarity |
+| MongoDB `tcg_cards` | `Shared/TcgCard/Document/TcgCard` | `findId` (unique), a short `summary` text, `imageUrls`, `embeddingVector` (1024 floats) |
+
+MongoDB is only used for similarity search; PostgreSQL stays the source of truth for everything the UI shows. A search
+hit is mapped back with `TcgCardRepository::findBy(['findId' => ...])`. The vector index is declared on the document
+(`#[ODM\VectorSearchIndex]`): name `default`, path `embeddingVector`, 1024 dimensions, dot product.
+
+The Postgres entity still has a few columns from the removed LLM scan (`llmData`, `confidenceOverall`,
+`confidenceCardNumber`, `potentialErrors`). Nothing writes them any more.
+
+## Import pipeline
+
+Card JSON files go under `files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-DB/` (not part of the repository).
+
+1. **Load**: `make sf-import-ws-jp` or `make sf-import-ws-en` run `app:load-tcg-cards --root <dir> --language=<jp|en>`.
+   `TcgCardImportService` calls `TcgCardWeissSchwarzLoader` for every `*.json` file. The loader creates the game and set
+   if needed, inserts the Postgres card unless card number and rarity exist, and inserts the MongoDB document unless the
+   `findId` exists. Rows without a string `rarity` are skipped. The document has no embedding yet.
+2. **Vectorize**: `make sf c="ai:store:vectorize --regex=<pattern>"` (`VectorizeCommand`). It selects documents with
+   `embeddingVector` null whose `findId` matches the case-insensitive regex (default `.*`), embeds them in chunks of 500
+   through the `ai.vectorizer.voyage` service and writes the vector back. Re-running only touches cards that still
+   have no vector. The embedded input is the text `summary` plus the image URL (`Document\TcgCard::getContent()`).
+3. **Indexes**: the MongoDB indexes, including the vector search index, are created by
+   `doctrine:mongodb:schema:create --collection --index --search-index`:
+   - at container start by `frankenphp/docker-entrypoint.sh` (up to 30 attempts, 2 s apart; if MongoDB never answers it
+     only prints a warning and the app still starts),
+   - on demand with `make sf-mongo-indexes` or `app:mongo:ensure-indexes`,
+   - on every import file by `TcgCardImportService`.
+
+   Search indexes are built asynchronously by Atlas Local, so a freshly created index can take a moment to become
+   queryable.
+
+## Matching
+
+`POST /api/match` (`ApiMatchController::index`), in this order:
+
+1. `ROLE_USER` is required; anonymous requests are redirected to the login page like everywhere else.
+2. Rate limit `api_match`: 20 requests per minute, sliding window, keyed by user (`config/packages/rate_limiter.yaml`).
+   Exceeding it returns 429.
+3. The multipart field `image` must exist (400) and pass the `Image` constraint: at most 5 MB (413), JPEG, PNG or WebP
+   (415), anything else 422. PHP and Caddy enforce the same size cap (`upload_max_filesize=5M`, `post_max_size=6M`,
+   Caddy `request_body max_size 6MB`).
+4. `MatchCardUseCase` converts the file to a data URL and calls `MatchQueryHandler` (the `CardMatcherInterface`
+   implementation). The handler embeds the image through Voyage and runs an Atlas `$vectorSearch` with limit 10 and
+   200 candidates on index `default`.
+5. The use case keeps candidates with a score strictly above `0.85` and loads their Postgres cards. The response is
+   `{"candidates": [{"score", "tcgCard": {"name", "findId"}}]}`, possibly empty.
+
+Failures of Voyage or MongoDB are caught in `MatchQueryHandler`, logged, and turn into an empty result, so the client
+sees "no match" rather than an error.
+
+What is stored: the uploaded image is read from PHP's temp file and is never saved. A `MatchQueryResult` document
+(references to the matched cards, empty description, timestamp) is written to the `match_query_results` collection; a
+TTL index removes it after one hour. The image does leave the server, as input to the Voyage API.
+
+What the client does with the result is in [scanner.md](scanner.md): one candidate is confirmed automatically, several
+candidates are shown and the user picks one, none returns to idle.
+
+`POST /api/match/confirm` takes JSON `{"findId": "..."}`, looks the card up in Postgres (404 if unknown) and adds it to
+the user's collection (`user_tcg_card`). The endpoint does not check that the `findId` came out of an earlier match.
+There is no server-side score check or auto-add; confirmation is always an explicit client call.
+
+## Accounts and security
+
+- **Access control** (`config/packages/security.yaml`): default deny. Only `/login`, `/logout`, `/register`,
+  `/verify/email`, `/build/`, `/assets/` and `/favicon.svg` are public; everything else needs `ROLE_USER`.
+- **Registration** is off by default: `/register` returns 404 unless `REGISTRATION_ENABLED=1`. POSTs are limited to
+  5 per hour per client IP. Passwords need 12 characters (`StrongPassword`, also checked against the Have I Been
+  Pwned list outside the test environment). The account stays unverified until the link in the confirmation mail is
+  opened, and `UserChecker` rejects unverified logins after the password check. Enabling registration needs a real
+  `MAILER_DSN`.
+- **Users from the console**: `app:user:create <email>` (verified user, asks for the password) and
+  `app:user:verify <email>`.
+- **Login**: CSRF-protected form, `login_throttling` of 5 attempts per 15 minutes; session cookies are `httponly`,
+  `samesite=lax`, and `secure` in prod.
+- **API errors**: `ApiExceptionSubscriber` turns any unhandled exception under `/api/` into a generic JSON error;
+  details only go to the log.
+- **Headers** (`frankenphp/Caddyfile`): `X-Content-Type-Options`, `Referrer-Policy`,
+  `Content-Security-Policy: frame-ancestors 'none'`, and a `Permissions-Policy` that disables Topics.
+- **Proxy trust**: Caddy only honours `X-Forwarded-*` from `CADDY_TRUSTED_PROXIES` (default `127.0.0.1/32`). Behind a
+  reverse proxy set it to the proxy's CIDR, otherwise all clients share one IP for the login and registration limits.
+- **Dev vs prod**: the dev stack runs with the profiler and debug mode and publishes the app on `127.0.0.1` only
+  (`APP_BIND_ADDRESS`); Postgres, MongoDB, Selenium and mailpit follow `DEV_BIND_ADDRESS` (also `127.0.0.1`). The
+  production overlay (`compose.prod.yaml`) publishes the app on all interfaces, publishes no database ports, and
+  refuses to start unless the secrets are set.
+
+## Source layout
+
+```
+src/
+  Controller/          HTTP layer: match page and API, browse, collection, login, registration
+  TcgCardMatching/     Query/ (MatchQueryHandler), UseCase/ (match, confirm), Document/ (MongoDB results), ValueObject/
+  Import/              TcgCard/ (loader, reader, service, commands), Console/ (index command), MarketPrice/ (entity only)
+  Shared/TcgCard/      Entity/, Document/, Repository/, ValueObject/ (FindId, CardNumber, Rarity), Doctrine/ (DBAL types)
+  Shared/Http/         ApiExceptionSubscriber
+  User/                Entity, Console/, Form/, Security/ (UserChecker, EmailVerifier), Validator/, ValueObject/Email
+config/packages/       one file per bundle; ai.yaml and ai_voyage_platform.yaml wire Voyage, http_client.yaml
+                       gives it timeouts (30 s) and 3 retries with backoff
+frankenphp/            Caddyfile, PHP ini files, docker-entrypoint.sh
+templates/, assets/    Twig and the Webpack Encore frontend (Tailwind, Stimulus, XState)
+migrations/            Doctrine migrations; the entrypoint applies them at container start
+```
+
+Code is organised by domain, not by framework layer. `tests/Architecture/LayerDependencyTest.php` encodes a few
+dependency rules (for example controllers must not use concrete repositories).
+
+## Tests and CI
+
+| Location | Kind | Needs |
+|---|---|---|
+| `tests/Shared`, `tests/User` | unit tests | nothing |
+| `tests/Functional` | controller and console tests (`WebTestCase`) | PostgreSQL, MongoDB |
+| `tests/Integration` | vector search against a real index, with a fixed vectorizer (`tests/Stub`) | MongoDB Atlas Local |
+| `tests/Architecture` | phpat rules, executed by PHPStan, not by PHPUnit | |
+| `tests/E2E` | Panther test driving the match page in Chromium with a fake camera | the `selenium` service, `APP_ENV=test` on `php` |
+
+PHPUnit suites are `Project Test Suite` (everything except `E2E` and `Architecture`) and `E2E`.
+
+`.github/workflows/ci.yaml` has two jobs. `ci` builds the dev stack, then runs `composer validate` and `audit`,
+PHPStan, ECS, Rector (dry run), Twig/YAML/container lint, schema validation, the PHPUnit suite and the E2E suite, and
+fails at the end if any step failed. `prod-image` builds the production image, starts it with dummy secrets and checks
+that `/login` and its built assets are served. Infection runs locally (`make infection`).
+
+## Decisions and known limits
+
+- FrankenPHP is a ZTS build of PHP, so PCOV does not work; code coverage and Infection use Xdebug
+  (`XDEBUG_MODE=coverage`).
+- The MongoDB Atlas Local image is pinned by tag and digest in `compose.yaml`: newer builds did not make the vector
+  search index queryable within the 30 s the tests wait for it.
+- `voyage-multimodal-3.5` is registered by hand in `config/packages/ai.yaml` because the Symfony AI bridge's model
+  catalog does not list it yet.
+- Only Weiss Schwarz can be imported (`TcgCardWeissSchwarzLoader`); `CardLoaderInterface` is the extension point.
+- Matching is vector search only. An LLM-based scan existed once, was removed, and is on the roadmap.
+- The `/match` page UI is in German and needs a camera with `getUserMedia` (HTTPS, hence Caddy's internal certificate).
+- Match quality depends entirely on the imported embeddings; there is no re-ranking and no fallback when none score
+  above 0.85.

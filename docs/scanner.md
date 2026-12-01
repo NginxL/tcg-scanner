@@ -8,7 +8,7 @@ The match page identifies trading cards from a live camera feed using vector sim
 | Match API (`POST /api/match`, multipart field `image`) | `src/Controller/ApiMatchController.php` |
 | Confirm API (`POST /api/match/confirm`, JSON `{"findId": "..."}`) | `src/Controller/ApiMatchController.php` |
 
-All client logic lives in one `<script type="module">` block in `match.html.twig`. There are no separate JS files or Stimulus controllers for this page.
+All page logic lives in one inline `<script type="module">` block in `match.html.twig`; there is no Stimulus controller for this page. The only separate file is `assets/match.js` (Webpack Encore entry `match`), which bundles XState and exposes it as `window.XState` so the page does not load it from a CDN. With `?_test=1` in the URL the page also exposes the state machine as `window.tcgActor` for the browser E2E test.
 
 ## Flow
 
@@ -18,14 +18,14 @@ camera opens
   -> poll for a card in the frame (every 1.8 s)
   -> card detected: wait until the image is still (1.2 s)
   -> POST /api/match with a cropped JPEG of the scan frame
-       no candidate above the minimum score -> back to idle
-       one candidate    -> confirmation bar (2.5 s)
-       several          -> user picks one, then confirmation bar
+       no candidate above the server's score threshold -> back to idle
+       one candidate    -> confirmed right away
+       several          -> user picks one
   -> POST /api/match/confirm adds the card to the user's collection
-  -> show "GESPEICHERT!", reset after 3 s
+  -> progress bar (2.5 s), then "GESPEICHERT!", reset after 3 s
 ```
 
-Moving the card or taking it out of the frame at any point sends the machine back to `idle`.
+Moving the card or taking it out of the frame at any point sends the machine back to `idle`. The card is already in the collection once `POST /api/match/confirm` has succeeded; the progress bar afterwards is only feedback and cannot undo the save. A failed match or confirm request also returns to `idle` without an error message.
 
 ## State machine
 
@@ -37,13 +37,13 @@ Declared at the top of the script block.
 
 | Constant | Default | Purpose |
 |---|---|---|
-| `CONFIRM_TIME` | 2500 ms | Hold time before a match is saved |
+| `CONFIRM_TIME` | 2500 ms | Length of the progress bar shown after the card was saved |
 | `SCAN_INTERVAL` | 1800 ms | Card-presence poll interval while idle |
 | `STABILIZE_DELAY` | 1200 ms | Stillness required before the image is sent |
 | `CONFIRMED_RESET` | 3000 ms | Time until `confirmed` returns to `idle` |
 | `MOTION_THRESHOLD` | 0.12 | Fraction of changed pixels that counts as motion |
 | `CARD_PRESENT_THRESHOLD` | 0.18 | Fraction of pixels differing from the background that counts as a card |
-| `MIN_SCORE` | 0.85 | Minimum vector-search score to accept a match |
+| `MIN_SCORE` | 0.85 | Declared but not used; the 0.85 threshold is applied on the server |
 | `BG_LEARN_DURATION` | 3000 ms | Background learning time |
 | `BG_LEARN_ALPHA` | 0.1 | Weight of new frames in the background model |
 
@@ -56,4 +56,4 @@ Declared at the top of the script block.
 
 ## Server side
 
-`POST /api/match` is rate limited (`apiMatchLimiter`). The image is embedded with the Voyage multimodal model and matched against the MongoDB vector index; the response contains `candidates` with scores. See the README for the matching pipeline.
+`POST /api/match` is rate limited (`api_match`, 20 requests per minute and user). The image is embedded with the Voyage multimodal model and matched against the MongoDB vector index; the response contains `candidates` (score, `tcgCard.name`, `tcgCard.findId`), already filtered to scores above 0.85. See [architecture.md](architecture.md#matching) for the matching pipeline.
