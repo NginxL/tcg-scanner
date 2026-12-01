@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Shared\TcgCard\Entity;
 
 use App\Shared\TcgCard\Repository\TcgCardRepository;
-use Doctrine\DBAL\Types\Types;
+use App\Shared\TcgCard\ValueObject\CardNumber;
+use App\Shared\TcgCard\ValueObject\FindId;
+use App\Shared\TcgCard\ValueObject\Rarity;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: TcgCardRepository::class)]
@@ -17,17 +19,17 @@ class TcgCard
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\Column(length: 255)]
-    private string $findId = ''; // relates to mongodb vector database
+    #[ORM\Column(type: 'find_id', length: 255)]
+    private ?FindId $findId = null;
 
     #[ORM\Column(length: 255)]
     private string $name = '';
 
-    #[ORM\Column(length: 255)]
-    private string $cardNumber = '';
+    #[ORM\Column(type: 'card_number', length: 255)]
+    private ?CardNumber $cardNumber = null;
 
-    #[ORM\Column(length: 255)]
-    private string $rarity = '';
+    #[ORM\Column(type: 'rarity', length: 255)]
+    private ?Rarity $rarity = null;
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?float $confidenceOverall = null;
@@ -38,13 +40,13 @@ class TcgCard
     /**
      * @var list<string>
      */
-    #[ORM\Column(type: Types::JSON)]
+    #[ORM\Column(type: 'json')]
     private array $potentialErrors = [];
 
     /**
      * @var array<string, mixed>
      */
-    #[ORM\Column(type: Types::JSON)]
+    #[ORM\Column(type: 'json')]
     private array $llmData = [];
 
     #[ORM\Column(length: 255)]
@@ -59,7 +61,7 @@ class TcgCard
     /**
      * @var array<string, mixed>
      */
-    #[ORM\Column(type: Types::JSON)]
+    #[ORM\Column(type: 'json')]
     private array $sourceData = [];
 
     public function getId(): ?int
@@ -79,26 +81,28 @@ class TcgCard
         return $this;
     }
 
-    public function getCardNumber(): ?string
+    public function getCardNumber(): ?CardNumber
     {
         return $this->cardNumber;
     }
 
-    public function setCardNumber(string $cardNumber): static
+    public function setCardNumber(CardNumber $cardNumber): static
     {
         $this->cardNumber = $cardNumber;
+        $this->recomputeFindId();
 
         return $this;
     }
 
-    public function getRarity(): ?string
+    public function getRarity(): ?Rarity
     {
         return $this->rarity;
     }
 
-    public function setRarity(string $rarity): static
+    public function setRarity(Rarity $rarity): static
     {
         $this->rarity = $rarity;
+        $this->recomputeFindId();
 
         return $this;
     }
@@ -163,20 +167,9 @@ class TcgCard
         return $this;
     }
 
-    public function getFindId(): ?string
+    public function getFindId(): ?FindId
     {
-        if ($this->findId === '') {
-            $this->findId = $this->cardNumber . ' ' . $this->rarity;
-        }
-
         return $this->findId;
-    }
-
-    public function setFindId(?string $findId): self
-    {
-        $this->findId = $findId ?? '';
-
-        return $this;
     }
 
     public function getImage(): ?string
@@ -231,5 +224,12 @@ class TcgCard
         $this->sourceData = $sourceData;
 
         return $this;
+    }
+
+    private function recomputeFindId(): void
+    {
+        if ($this->cardNumber instanceof CardNumber && $this->rarity instanceof Rarity) {
+            $this->findId = FindId::fromCardNumberAndRarity($this->cardNumber, $this->rarity);
+        }
     }
 }

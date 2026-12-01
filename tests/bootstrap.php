@@ -11,7 +11,7 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 // Must be called before any final class is loaded so BypassFinals can patch it.
 BypassFinals::enable();
 
-(new Dotenv())->bootEnv(dirname(__DIR__) . '/.env');
+new Dotenv()->bootEnv(dirname(__DIR__) . '/.env');
 
 if (($_SERVER['APP_DEBUG'] ?? false) !== false) {
     umask(0000);

@@ -6,6 +6,7 @@ namespace App\User\Entity;
 
 use App\Shared\TcgCard\Entity\TcgCard;
 use App\User\Repository\UserRepository;
+use App\User\ValueObject\Email;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -24,8 +25,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\Column(length: 180)]
-    private string $email = '';
+    #[ORM\Column(type: 'email', length: 180)]
+    private ?Email $email = null;
 
     /**
      * @var list<string> The user roles
@@ -63,7 +64,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     {
         return [
             'id' => $this->id,
-            'email' => $this->email,
+            'email' => $this->email?->value(),
             'roles' => $this->roles,
             'password' => hash('crc32c', $this->password),
             'isVerified' => $this->isVerified,
@@ -76,7 +77,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function __unserialize(array $data): void
     {
         $this->id = $data['id'] ?? null;
-        $this->email = $data['email'] ?? '';
+        $emailString = $data['email'] ?? '';
+        $this->email = $emailString !== '' ? new Email($emailString) : null;
         $this->roles = $data['roles'] ?? [];
         $this->password = $data['password'] ?? '';
         $this->isVerified = $data['isVerified'] ?? false;
@@ -109,12 +111,12 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->id;
     }
 
-    public function getEmail(): string
+    public function getEmail(): ?Email
     {
         return $this->email;
     }
 
-    public function setEmail(string $email): static
+    public function setEmail(Email $email): static
     {
         $this->email = $email;
 
@@ -128,9 +130,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
      */
     public function getUserIdentifier(): string
     {
-        \assert($this->email !== '', 'User must have an email to be identified');
+        \assert($this->email instanceof Email, 'User must have an email to be identified');
 
-        return $this->email;
+        return $this->email->value();
     }
 
     /**

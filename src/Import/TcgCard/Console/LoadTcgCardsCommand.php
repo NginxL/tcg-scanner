@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Import\TcgCard\Console;
 
-use App\Import\TcgCard\Loader\CardLoaderInterface;
+use App\Import\TcgCard\Service\TcgCardImportService;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -12,7 +12,6 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Finder\Finder;
-use Symfony\Component\Finder\SplFileInfo;
 
 #[AsCommand(
     name: 'app:load-tcg-cards',
@@ -21,7 +20,7 @@ use Symfony\Component\Finder\SplFileInfo;
 final class LoadTcgCardsCommand extends Command
 {
     public function __construct(
-        private readonly CardLoaderInterface $tcgCardLoader,
+        private readonly TcgCardImportService $importService,
     ) {
         parent::__construct();
     }
@@ -34,6 +33,7 @@ final class LoadTcgCardsCommand extends Command
         ;
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -68,28 +68,16 @@ final class LoadTcgCardsCommand extends Command
 
     private function importFiles(string $directory, string $language, SymfonyStyle $io): void
     {
-        $finder = (new Finder())->files()->name('*.json')->in($directory);
+        $finder = new Finder()->files()->name('*.json')->in($directory);
 
         foreach ($finder as $file) {
-            $count = $this->importFile($file, $language);
+            $realPath = $file->getRealPath();
+            if ($realPath === false) {
+                continue;
+            }
+
+            $count = $this->importService->import($realPath, $language);
             $io->success("Successfully loaded {$count} tcg cards from {$file->getFilename()}.");
         }
-    }
-
-    private function importFile(SplFileInfo $file, string $language): int
-    {
-        $realPath = $file->getRealPath();
-        if ($realPath === false) {
-            return 0;
-        }
-
-        $count = 0;
-        foreach ($this->tcgCardLoader->load($realPath, [
-            'language' => $language,
-        ]) as $tcgCard) {
-            $count++;
-        }
-
-        return $count;
     }
 }

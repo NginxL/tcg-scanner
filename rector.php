@@ -7,9 +7,12 @@ use Rector\Doctrine\Set\DoctrineSetList;
 use Rector\PHPUnit\Set\PHPUnitSetList;
 use Rector\Set\ValueObject\SetList;
 use Rector\Symfony\Set\SymfonySetList;
+use Rector\Transform\Rector\Attribute\AttributeKeyToClassConstFetchRector;
 
 return RectorConfig::configure()
     ->withPaths(['src', 'tests'])
+    // Entities must not depend on Doctrine DBAL (see phpat architecture rule), so keep string literal column types.
+    ->withSkip([AttributeKeyToClassConstFetchRector::class])
     ->withPhpSets(php84: true)
     ->withSets([
         SetList::CODE_QUALITY,

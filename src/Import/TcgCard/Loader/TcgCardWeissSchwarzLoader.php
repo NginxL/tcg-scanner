@@ -4,26 +4,26 @@ declare(strict_types=1);
 
 namespace App\Import\TcgCard\Loader;
 
-use App\Import\Exception\ImportFailedException;
-use App\Import\Exception\InvalidCardDataException;
+use App\Import\TcgCard\Reader\JsonFileReader;
 use App\Shared\TcgCard\Document\TcgCard;
 use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
 use App\Shared\TcgCard\Repository\TcgGameRepository;
 use App\Shared\TcgCard\Repository\TcgSetRepository;
+use App\Shared\TcgCard\ValueObject\CardNumber;
+use App\Shared\TcgCard\ValueObject\Rarity;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\AI\Store\Document\LoaderInterface;
 
 final readonly class TcgCardWeissSchwarzLoader implements LoaderInterface, CardLoaderInterface
 {
-    private const string DATA_SET_URL = __DIR__ . '/../../files/SFN_S108.json';
-
     public function __construct(
         private DocumentManager $dm,
         private EntityManagerInterface $entityManager,
         private TcgGameRepository $tcgGameRepository,
         private TcgSetRepository $tcgSetRepository,
         private TcgCardRepositoryInterface $tcgCardRepository,
+        private JsonFileReader $jsonFileReader,
     ) {
     }
 
@@ -34,19 +34,13 @@ final readonly class TcgCardWeissSchwarzLoader implements LoaderInterface, CardL
 
     public function load(?string $source = null, array $options = []): iterable // @phpstan-ignore shipmonk.returnListNotUsed (Interface requires iterable return type)
     {
-        $schemaManager = $this->dm->getSchemaManager();
-        $schemaManager->ensureIndexes();
-        $schemaManager->createSearchIndexes();
+        if ($source === null) {
+            return [];
+        }
 
-        $dataSet = $this->loadDataSet($source ?? self::DATA_SET_URL);
-        $documents = $this->processDataSet($dataSet, $options);
+        $dataSet = $this->jsonFileReader->read($source);
 
-        $this->entityManager->flush();
-        $this->entityManager->clear();
-        $this->dm->flush();
-        $this->dm->clear();
-
-        return $documents;
+        return $this->processDataSet($dataSet, $options);
     }
 
     /**
@@ -59,7 +53,7 @@ final readonly class TcgCardWeissSchwarzLoader implements LoaderInterface, CardL
         $documents = [];
         foreach ($dataSet as $row) {
             $document = $this->processRow($row, $options);
-            if ($document instanceof \App\Shared\TcgCard\Document\TcgCard) {
+            if ($document instanceof TcgCard) {
                 $documents[] = $document;
             }
         }
@@ -108,23 +102,19 @@ final readonly class TcgCardWeissSchwarzLoader implements LoaderInterface, CardL
      */
     private function createEntityCard(string $name, string $code, string $rarity, string $image, array $sourceData): \App\Shared\TcgCard\Entity\TcgCard
     {
-        $tcgCard = (new \App\Shared\TcgCard\Entity\TcgCard())
+        return new \App\Shared\TcgCard\Entity\TcgCard()
             ->setName($name)
-            ->setCardNumber($code)
-            ->setRarity($rarity)
+            ->setCardNumber(new CardNumber($code))
+            ->setRarity(new Rarity($rarity))
             ->setImage($image)
             ->setSourceData($sourceData);
-
-        $tcgCard->setFindId($tcgCard->getFindId());
-
-        return $tcgCard;
     }
 
     private function persistEntityIfNew(\App\Shared\TcgCard\Entity\TcgCard $tcgCard, \App\Shared\TcgCard\Entity\TcgSet $tcgSet): void
     {
         $existing = $this->tcgCardRepository->findOneBy([
-            'cardNumber' => $tcgCard->getCardNumber(),
-            'rarity' => $tcgCard->getRarity(),
+            'cardNumber' => $tcgCard->getCardNumber()?->value(),
+            'rarity' => $tcgCard->getRarity()?->value(),
         ]);
 
         if (! $existing instanceof \App\Shared\TcgCard\Entity\TcgCard) {
@@ -139,7 +129,7 @@ final readonly class TcgCardWeissSchwarzLoader implements LoaderInterface, CardL
     private function createDocumentCard(\App\Shared\TcgCard\Entity\TcgCard $tcgCard, string $name, string $code, string $rarity, string $image): TcgCard
     {
         $summary = implode('. ', array_filter([$name, $code, $rarity], static fn (string $v): bool => $v !== ''));
-        $findId = $tcgCard->getFindId() ?? $code . ' ' . $rarity;
+        $findId = $tcgCard->getFindId()?->value() ?? $code . ' ' . $rarity;
 
         $tcgCardDocument = new TcgCard(
             findId: $findId,
@@ -154,25 +144,5 @@ final readonly class TcgCardWeissSchwarzLoader implements LoaderInterface, CardL
         }
 
         return $tcgCardDocument;
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function loadDataSet(string $source): array
-    {
-        $contents = file_get_contents($source);
-        if ($contents === false) {
-            throw new ImportFailedException('Failed to read file: ' . $source);
-        }
-
-        $data = json_decode($contents, true);
-
-        if (! \is_array($data)) {
-            throw new InvalidCardDataException('Failed to load data from source: ' . $source);
-        }
-
-        /** @var list<array<string, mixed>> $data */
-        return $data;
     }
 }

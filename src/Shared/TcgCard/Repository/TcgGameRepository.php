@@ -11,7 +11,7 @@ use Doctrine\Persistence\ManagerRegistry;
 /**
  * @extends ServiceEntityRepository<TcgGame>
  */
-class TcgGameRepository extends ServiceEntityRepository
+class TcgGameRepository extends ServiceEntityRepository implements TcgGameRepositoryInterface
 {
     public function __construct(ManagerRegistry $registry)
     {
@@ -29,7 +29,7 @@ class TcgGameRepository extends ServiceEntityRepository
             return $game;
         }
 
-        $game = (new TcgGame())
+        $game = new TcgGame()
             ->setName($name)
             ->setLanguage($language)
             ->setLogo($logo)

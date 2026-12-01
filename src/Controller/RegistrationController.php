@@ -22,7 +22,7 @@ class RegistrationController extends AbstractController
         private readonly \Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface $userPasswordHasher,
         private readonly \Doctrine\ORM\EntityManagerInterface $entityManager,
         private readonly \Symfony\Contracts\Translation\TranslatorInterface $translator,
-        private readonly \App\User\Repository\UserRepository $userRepository
+        private readonly \App\User\Repository\UserRepositoryInterface $userRepository
     ) {
     }
 
@@ -47,9 +47,9 @@ class RegistrationController extends AbstractController
             $this->emailVerifier->sendEmailConfirmation(
                 'app_verify_email',
                 $user,
-                (new TemplatedEmail())
+                new TemplatedEmail()
                     ->from(new Address('info@tcg-hub.de', 'TCG Hub'))
-                    ->to($user->getEmail())
+                    ->to($user->getEmail()?->value() ?? '')
                     ->subject('Please Confirm your Email')
                     ->htmlTemplate('registration/confirmation_email.html.twig')
             );
@@ -75,9 +75,11 @@ class RegistrationController extends AbstractController
 
         $user = $this->userRepository->find($id);
 
-        if ($user === null) {
+        if (! $user instanceof User) {
             return $this->redirectToRoute('app_register');
         }
+
+        /** @var User $user */
 
         // validate email confirmation link, sets User::isVerified=true and persists
         try {

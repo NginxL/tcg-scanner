@@ -64,6 +64,7 @@ final class MatchQueryHandlerTest extends KernelTestCase
         self::ensureKernelShutdown();
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         self::bootKernel();

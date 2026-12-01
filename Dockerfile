@@ -68,7 +68,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends chromium chromi
 #	rm geckodriver-v$GECKODRIVER_VERSION-aarch64.tar.gz
 ###< symfony/panther ###
 ###> doctrine/mongodb-odm-bundle ###
-RUN install-php-extensions mongodb
+RUN install-php-extensions mongodb-^2.4
 ###< doctrine/mongodb-odm-bundle ###
 ###> doctrine/doctrine-bundle ###
 RUN install-php-extensions pdo_pgsql

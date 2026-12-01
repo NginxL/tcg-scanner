@@ -9,6 +9,10 @@ doctrine:
         profiling_collect_backtrace: '%kernel.debug%'
         types:
             money: Tbbc\MoneyBundle\Type\MoneyType
+            find_id: App\Shared\TcgCard\Doctrine\FindIdType
+            card_number: App\Shared\TcgCard\Doctrine\CardNumberType
+            rarity: App\Shared\TcgCard\Doctrine\RarityType
+            email: App\User\Doctrine\EmailType
     orm:
         validate_xml_mapping: true
         naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware

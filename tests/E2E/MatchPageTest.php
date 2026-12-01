@@ -6,8 +6,11 @@ namespace App\Tests\E2E;
 
 use App\Shared\TcgCard\Document\TcgCard as TcgCardDocument;
 use App\Shared\TcgCard\Entity\TcgCard as TcgCardEntity;
+use App\Shared\TcgCard\ValueObject\CardNumber;
+use App\Shared\TcgCard\ValueObject\Rarity;
 use App\Tests\Stub\FixedVectorizer;
 use App\User\Entity\User;
+use App\User\ValueObject\Email;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Facebook\WebDriver\Chrome\ChromeOptions;
@@ -46,6 +49,7 @@ final class MatchPageTest extends PantherTestCase
         self::seedMongo();
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         // Cleanup Postgres
@@ -500,16 +504,15 @@ final class MatchPageTest extends PantherTestCase
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
         $user = new User();
-        $user->setEmail(self::$testEmail);
+        $user->setEmail(new Email(self::$testEmail));
         $user->setPassword($hasher->hashPassword($user, self::$testPassword));
         $user->setIsVerified(true);
         self::$em->persist($user);
 
-        $card = (new TcgCardEntity())
+        $card = new TcgCardEntity()
             ->setName('E2E Test Pikachu')
-            ->setCardNumber('E2E-TEST-001')
-            ->setRarity('RR')
-            ->setFindId('E2E-TEST-001 RR')
+            ->setCardNumber(new CardNumber('E2E-TEST-001'))
+            ->setRarity(new Rarity('RR'))
             ->setImage('https://example.com/pikachu.jpg');
         self::$em->persist($card);
 

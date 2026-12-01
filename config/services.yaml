@@ -21,3 +21,10 @@ services:
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
+
+    App\Shared\TcgCard\Repository\TcgGameRepositoryInterface: '@App\Shared\TcgCard\Repository\TcgGameRepository'
+    App\User\Repository\UserRepositoryInterface: '@App\User\Repository\UserRepository'
+
+    App\TcgCardMatching\UseCase\ScanCardUseCase:
+        arguments:
+            $uploadsDir: '%kernel.project_dir%/public/uploads'

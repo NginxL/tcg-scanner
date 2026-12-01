@@ -14,7 +14,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class BrowseController extends AbstractController
 {
     public function __construct(
-        private readonly \App\Shared\TcgCard\Repository\TcgGameRepository $gameRepo
+        private readonly \App\Shared\TcgCard\Repository\TcgGameRepositoryInterface $gameRepo,
     ) {
     }
 
