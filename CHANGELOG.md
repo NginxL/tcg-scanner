@@ -32,6 +32,12 @@ Upgrading: run `make sf-migrate` (one migration, see Changed). The migration kee
 - Quantity changes are single SQL statements (upsert and `UPDATE ... RETURNING`), so two scans of the same card at the
   same moment cannot lose a copy.
 
+### Fixed
+
+- The card browser and Turbo work again. Since 0.2.0 the script `app.js` stopped with `require is not defined`
+  (`require.context` in `assets/stimulus_bootstrap.js` is not available in an ES module build), so no Stimulus
+  controller started: clicking a game or a set in the card browser did nothing. The scan page was not affected.
+
 ## [0.2.0] - 2026-12-01
 
 Upgrading from 0.1.0: run `make start` (rebuilds the images and the frontend assets), `make vendor`, `make sf-migrate`
