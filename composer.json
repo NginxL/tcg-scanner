@@ -107,7 +107,7 @@
     },
     "require-dev": {
         "dg/bypass-finals": "^1.9",
-        "infection/infection": "^0.32",
+        "infection/infection": "^0.35",
         "phpat/phpat": "^0.12",
         "phpstan/extension-installer": ">=1.4.3",
         "phpstan/phpstan": "^2.1.40",

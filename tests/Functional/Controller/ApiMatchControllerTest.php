@@ -26,7 +26,6 @@ use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\UsesClass;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -38,7 +37,6 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 #[CoversClass(ApiMatchController::class)]
-#[UsesClass(FixedVectorizer::class)]
 final class ApiMatchControllerTest extends WebTestCase
 {
     private const string TEST_EMAIL = 'functional-test@example.com';

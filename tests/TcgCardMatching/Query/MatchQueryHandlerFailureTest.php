@@ -22,7 +22,6 @@ use Symfony\AI\Store\Document\VectorizerInterface;
 
 #[CoversClass(MatchQueryHandler::class)]
 #[UsesClass(MatchQuery::class)]
-#[UsesClass(FixedVectorizer::class)]
 final class MatchQueryHandlerFailureTest extends TestCase
 {
     public function testVectorizerFailureIsLoggedAndThrown(): void
