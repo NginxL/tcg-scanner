@@ -244,8 +244,9 @@ Infection runs locally (`make infection`).
 
 - FrankenPHP is a ZTS build of PHP, so PCOV does not work; code coverage and Infection use Xdebug
   (`XDEBUG_MODE=coverage`).
-- The MongoDB Atlas Local image is pinned by tag and digest in `compose.yaml`: newer builds did not make the vector
-  search index queryable within the 30 s the tests wait for it.
+- The MongoDB Atlas Local image is pinned by tag and digest in `compose.yaml` and updated by Renovate; the vector
+  search tests in CI decide whether a new build is accepted. The index becomes queryable in about a second on a local
+  stack (`createSearchIndexes()` followed by `waitForSearchIndexes()`, 30 s timeout in the tests).
 - `voyage-multimodal-3.5` is registered by hand in `config/packages/ai.yaml` because the Symfony AI bridge's model
   catalog does not list it yet.
 - Only Weiss Schwarz can be imported (`TcgCardWeissSchwarzLoader`); `CardLoaderInterface` is the extension point.

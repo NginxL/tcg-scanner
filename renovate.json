@@ -41,12 +41,6 @@
       "matchManagers": ["bun", "npm"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "frontend dependencies"
-    },
-    {
-      "description": "Held back: newer builds did not make the vector search index queryable within the tests' 30 s wait.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["mongodb/mongodb-atlas-local"],
-      "enabled": false
     }
   ]
 }

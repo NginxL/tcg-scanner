@@ -27,6 +27,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   addresses, except rows whose lower-cased address would collide with another row (they keep their spelling and have
   to be merged by hand). The migration cannot be reverted.
 - The registration form rejects an empty e-mail address instead of failing later.
+- The MongoDB Atlas Local image moves from 8.2.6 to 8.3.17 (still pinned by tag and digest) and Renovate may update it
+  again; the block that held it back is removed.
+  Existing data volumes upgrade in place (documents and the feature compatibility version are kept; back up with
+  `make export-mongo` first; a downgrade needs a fresh volume). The search index itself lives in the container, not in
+  the volume, so recreating the `mongodb` container drops it: run `make sf-mongo-indexes` (or restart the `php`
+  container) afterwards; the index is rebuilt from the stored documents.
 
 ### Added
 
