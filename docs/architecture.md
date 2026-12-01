@@ -115,8 +115,31 @@ What the client does with the result is in [scanner.md](scanner.md): one candida
 candidates are shown and the user picks one, none returns to idle.
 
 `POST /api/match/confirm` takes JSON `{"findId": "..."}`, looks the card up in Postgres (404 if unknown) and adds it to
-the user's collection (`user_tcg_card`). The endpoint does not check that the `findId` came out of an earlier match.
-There is no server-side score check or auto-add; confirmation is always an explicit client call.
+the user's collection (`user_tcg_card`): a card that is not in it yet gets quantity 1, otherwise the quantity grows by
+one. The response is `{"tcgCard": {"name", "findId", "quantity"}}`. The endpoint does not check that the `findId` came
+out of an earlier match. There is no server-side score check or auto-add; confirmation is always an explicit client
+call.
+
+## Collection
+
+`User/Entity/CollectionEntry` is one row of `user_tcg_card`: user, card, `quantity` (at least 1, also a database
+check) and `addedAt` (UTC, set when the card was first added). The primary key is still `(user_id, tcg_card_id)` and
+both foreign keys delete the row with the user or the card. Rows are written only through
+`CollectionEntryRepositoryInterface`, with single statements: `add()` is an upsert (`ON CONFLICT DO UPDATE SET
+quantity = quantity + 1`), `increase()` and `decrease()` are `UPDATE ... RETURNING`, and every statement is keyed by
+the user id, so nobody can touch another user's rows or add a card through the "increase" button.
+
+`/collection` (GET) takes `q` (substring of name or card number, case-insensitive, `%` and `_` match literally), `game`,
+`set`, `rarity` (all combined with AND) and `page` (24 per page). The filter is a `CollectionFilter` value object that
+ignores anything unusable. The query runs in the database (`findPage()`: one count, one page of entries joined to their
+cards); the set and game filters use an `EXISTS` subquery on `TcgSet::$cards`, so a card that is listed in two sets is
+still shown once. `totals()` (header) and `filterOptions()` (choices: only games, sets and rarities in this user's
+collection) are one query each: six queries per page view, independent of the size of the collection
+(`CollectionControllerTest::testQueryCountDoesNotGrowWithTheCollection`).
+
+The buttons are `POST /collection/card/{id}/increase|decrease|remove` with the stateless CSRF token id `collection`
+(a request from another origin gets 403). They answer with a redirect to `/collection` with the validated search,
+filter and page parameters of the form; a card the user does not own is left alone and answered the same way.
 
 ## Accounts and security
 
@@ -146,7 +169,8 @@ There is no server-side score check or auto-add; confirmation is always an expli
   same-origin (`Sec-Fetch-Site`, else `Origin`/`Referer`) or carries the double-submit cookie. `POST /api/match` and
   `POST /api/match/confirm` additionally require the token id `api_match` in the `X-CSRF-Token` header (the scan page
   embeds it and its `fetch` helper sends it); otherwise they answer 403 with a JSON error, before the rate limiter and
-  before any work. Logout is `POST /logout` only (`logout.enable_csrf`); `GET /logout` is a 405. Form token fields carry no
+  before any work. The buttons of the collection page use the token id `collection` the same way (the field is a
+  placeholder, the check is the origin check). Logout is `POST /logout` only (`logout.enable_csrf`); `GET /logout` is a 405. Form token fields carry no
   `data-controller="csrf-protection"` (`framework.form.csrf_protection.field_attr: {}`), so browsers never add the
   double-submit cookie: the manager remembers per session which strategy it has seen and would later refuse the logout
   form and the API calls, which send no cookie. Scripts must stay on one strategy too: `bin/demo-smoke.sh` logs in
@@ -157,8 +181,26 @@ There is no server-side score check or auto-add; confirmation is always an expli
   `samesite=lax`, and `secure` in prod.
 - **API errors**: `ApiExceptionSubscriber` turns any unhandled exception under `/api/` into a generic JSON error;
   details only go to the log.
-- **Headers** (`frankenphp/Caddyfile`): `X-Content-Type-Options`, `Referrer-Policy`,
-  `Content-Security-Policy: frame-ancestors 'none'`, and a `Permissions-Policy` that disables Topics.
+- **Headers** (`frankenphp/Caddyfile`): `X-Content-Type-Options`, `Referrer-Policy`, a `Permissions-Policy` that
+  disables Topics, and the fallback `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` for the
+  files Caddy serves itself (assets, images).
+- **Content-Security-Policy** (`ContentSecurityPolicy`, set by `ContentSecurityPolicySubscriber` on every response of
+  the application, redirects and error pages included; a response that has its own policy keeps it):
+  `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-...'; img-src 'self' https: data:;
+  connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`. No inline
+  script, no inline style, no eval: scripts and styles come from `/build`, behaviour is in Stimulus controllers and
+  `assets/scan/`, templates must not contain `<script>`, `<style>`, `style=` or `on*=` (`NoInlineCodeTest`; the e-mail
+  templates are exempt). Style properties set from JavaScript (`element.style.x = ...`) are fine, `setAttribute('style')`
+  and injected `<style>` are not. Reasons for the individual choices: `img-src https:` because card images come from
+  the hosts in the card data, which are not known statically (`referrerpolicy="no-referrer"` is set on them), and `data:`
+  for the SVG backgrounds that daisyUI puts into the stylesheet; no `blob:` and no `media-src` because the camera is a
+  `MediaStream` and the captured JPEG goes to `fetch`, not to an element; workers, fonts and frames fall back to
+  `default-src`. The single nonce is for the one `<style>` that Turbo creates for its progress bar (Turbo reads it from
+  `<meta name="csp-nonce">` in `base.html.twig`, random per request). Production error pages come from
+  `templates/bundles/TwigBundle/Exception/error.html.twig` because Symfony's default page has an inline style. In the dev
+  environment the web profiler adds its own nonces to `script-src`/`style-src` of this header, so the toolbar works, and
+  Symfony itself removes the header from its debug exception page (`kernel.debug`; it needs inline code). The demo
+  runs with `kernel.debug` on, so its exception pages are the debug pages without the header.
 - **Proxy trust**: Caddy only honours `X-Forwarded-*` from `CADDY_TRUSTED_PROXIES` (default `127.0.0.1/32`). Symfony
   must trust the proxy as well, because `getClientIp()` feeds the login throttling and the registration limiter:
   `framework.trusted_proxies` reads `SYMFONY_TRUSTED_PROXIES`, which `docker-entrypoint.sh` derives from
@@ -192,7 +234,8 @@ src/
   Import/              TcgCard/ (loader, reader, service, commands), Console/ (index command), MarketPrice/ (entity only)
   Shared/TcgCard/      Entity/, Document/, Repository/, ValueObject/ (FindId, CardNumber, Rarity), Doctrine/ (DBAL types)
   Shared/Http/         ApiExceptionSubscriber
-  User/                Entity, Console/, Form/, Security/ (UserChecker, EmailVerifier), Validator/, ValueObject/Email
+  User/                Entity (User, CollectionEntry), Collection/ (filter, page, totals), Repository/, Console/, Form/,
+                       Security/ (UserChecker, EmailVerifier), Validator/, ValueObject/Email
   Demo/                demo mode only (`#[When('demo')]`): catalog and seeder of the sample cards, DemoVectorizer,
                        OutboundRequestBlocker, image controller
 config/packages/       one file per bundle; ai.yaml and ai_voyage_platform.yaml wire Voyage, http_client.yaml
@@ -240,7 +283,7 @@ PHPStan, ECS, Rector (dry run), Twig/YAML/container lint, schema validation, the
 fails at the end if any step failed. `release-gate-static` and `prod-image` run `bin/release-check.sh static` and
 `prod` (`make release-check mode=static|prod|all` locally): dependency audits, deny lists for tracked files and for the
 production image, forbidden strings, gitleaks over the full history, and a probe of the production stack started with
-dummy secrets (`/login` and its assets, security headers, access control, upload limits, session cookie flags).
+dummy secrets (`/login` and its assets, security headers incl. the Content-Security-Policy, access control, upload limits, session cookie flags).
 `demo` runs `make demo` in the bare checkout without any key and then `bin/demo-smoke.sh` (login, sample match,
 no match for a foreign image, pages); `make release-check mode=demo` does the same locally in a fresh clone.
 `mutation.yaml` runs Infection every night (and on demand) on the default branch with the thresholds from

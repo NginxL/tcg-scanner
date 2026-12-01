@@ -80,4 +80,8 @@ Four jobs (`.github/workflows/ci.yaml`):
 
 Infection runs nightly in `.github/workflows/mutation.yaml` and locally with `make infection`.
 
+Browser tests collect the browser console (`goog:loggingPrefs`) and fail on a Content-Security-Policy violation
+("Refused to ..."); the Twig worker keeps compiled templates, so restart the `php` container after editing a template
+when you run the E2E suite against a running stack.
+
 Locally: `make quality` (ECS, PHPStan, Rector dry-run) and `make test`.

@@ -1,6 +1,7 @@
 /* Class names are collected from these directories only, so the build gives the same CSS wherever it runs
    (the dev "assets" container sees the whole project, the production image build only these directories). */
 @import "tailwindcss" source(none);
+@import "./demo-banner.css";
 @source "../../templates";
 @source "../../src";
 @source "..";

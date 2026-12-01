@@ -3,25 +3,85 @@
 
 {% block title %}My Collection{% endblock %}
 
+{% macro card_form(route, card, filter, page, label, text, class, buttonLabel) %}
+    <form method="post" action="{{ path(route, {id: card.id}) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('collection') }}">
+        {% if filter.query != '' %}<input type="hidden" name="q" value="{{ filter.query }}">{% endif %}
+        {% if filter.gameId is not null %}<input type="hidden" name="game" value="{{ filter.gameId }}">{% endif %}
+        {% if filter.setId is not null %}<input type="hidden" name="set" value="{{ filter.setId }}">{% endif %}
+        {% if filter.rarity is not null %}<input type="hidden" name="rarity" value="{{ filter.rarity }}">{% endif %}
+        <input type="hidden" name="page" value="{{ page }}">
+        <button type="submit" class="btn btn-xs {{ class }}" aria-label="{{ label }}">{{ text }}</button>
+    </form>
+{% endmacro %}
+
 {% block content %}
+    {% import _self as ui %}
     <div class="space-y-8">
         <div class="flex flex-col md:flex-row justify-between items-center gap-4 bg-base-100 p-6 rounded-2xl shadow-sm border border-base-300">
             <div>
                 <h1 class="text-3xl font-extrabold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
                     My Collection
                 </h1>
-                <p class="text-sm opacity-60">{{ cards|length }} {{ cards|length == 1 ? 'card' : 'cards' }} in total</p>
+                <p class="text-sm opacity-60" data-testid="collection-totals">
+                    {{ totals.distinctCards }} {{ totals.distinctCards == 1 ? 'distinct card' : 'distinct cards' }},
+                    {{ totals.copies }} {{ totals.copies == 1 ? 'copy' : 'copies' }} in total
+                </p>
             </div>
         </div>
 
+        {% if totals.distinctCards > 0 %}
+            <form method="get" action="{{ path('app_collection') }}" role="search"
+                  class="flex flex-col md:flex-row flex-wrap gap-3 md:items-end bg-base-100 p-4 rounded-2xl border border-base-300">
+                <label class="form-control w-full md:w-64">
+                    <span class="label-text text-xs mb-1">Name or card number</span>
+                    <input type="search" name="q" value="{{ filter.query }}" maxlength="100"
+                           class="input input-bordered input-sm" placeholder="Search">
+                </label>
+                <label class="form-control w-full md:w-48">
+                    <span class="label-text text-xs mb-1">Game</span>
+                    <select name="game" class="select select-bordered select-sm">
+                        <option value="">All games</option>
+                        {% for id, label in options.games %}
+                            <option value="{{ id }}"{{ filter.gameId == id ? ' selected' }}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="form-control w-full md:w-56">
+                    <span class="label-text text-xs mb-1">Set</span>
+                    <select name="set" class="select select-bordered select-sm">
+                        <option value="">All sets</option>
+                        {% for id, label in options.sets %}
+                            <option value="{{ id }}"{{ filter.setId == id ? ' selected' }}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="form-control w-full md:w-40">
+                    <span class="label-text text-xs mb-1">Rarity</span>
+                    <select name="rarity" class="select select-bordered select-sm">
+                        <option value="">All rarities</option>
+                        {% for rarity in options.rarities %}
+                            <option value="{{ rarity }}"{{ filter.rarity == rarity ? ' selected' }}>{{ rarity }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <div class="flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+                    {% if filter.isActive %}
+                        <a href="{{ path('app_collection') }}" class="btn btn-ghost btn-sm">Reset</a>
+                    {% endif %}
+                </div>
+            </form>
+        {% endif %}
+
         <div>
-            {% if cards is empty %}
+            {% if totals.distinctCards == 0 %}
                 <div class="hero bg-base-100 rounded-3xl border border-dashed border-base-300 py-12">
                     <div class="hero-content text-center">
                         <div class="max-w-md">
                             <div class="text-5xl mb-4">📭</div>
                             <h2 class="text-xl font-bold">No cards yet</h2>
-                            <p class="py-2 opacity-60">Scan a card or add one from the card browser.</p>
+                            <p class="py-2 opacity-60">Scan a card to start your collection.</p>
                             <div class="flex justify-center gap-2 pt-2">
                                 <a href="{{ path('app_match') }}" class="btn btn-primary btn-sm">Scan a card</a>
                                 <a href="{{ path('app_browse_index') }}" class="btn btn-ghost btn-sm">Card browser</a>
@@ -29,12 +89,29 @@
                         </div>
                     </div>
                 </div>
+            {% elseif page.entries is empty %}
+                <div class="hero bg-base-100 rounded-3xl border border-dashed border-base-300 py-12">
+                    <div class="hero-content text-center">
+                        <div class="max-w-md">
+                            <h2 class="text-xl font-bold">No matching cards</h2>
+                            <p class="py-2 opacity-60">None of the cards in your collection matches the search and filters.</p>
+                            <a href="{{ path('app_collection') }}" class="btn btn-ghost btn-sm">Reset the filters</a>
+                        </div>
+                    </div>
+                </div>
             {% else %}
+                {% if filter.isActive %}
+                    <p class="text-sm opacity-60 mb-4" data-testid="collection-matches">
+                        {{ page.total }} {{ page.total == 1 ? 'card matches' : 'cards match' }} the search and filters
+                    </p>
+                {% endif %}
                 <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
-                    {% for card in cards %}
-                        <div class="group relative bg-base-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 border border-base-300">
-                            <div class="aspect-[2/3] overflow-hidden bg-base-200">
-                                {% if card.image is defined and card.image %}
+                    {% for entry in page.entries %}
+                        {% set card = entry.card %}
+                        <div class="group relative bg-base-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 border border-base-300"
+                             data-card-id="{{ card.id }}">
+                            <div class="aspect-[2/3] overflow-hidden bg-base-200 relative">
+                                {% if card.image %}
                                 <img
                                     src="{{ card.image }}"
                                     alt="{{ card.name }}"
@@ -43,6 +120,10 @@
                                     referrerpolicy="no-referrer"
                                 />
                                 {% endif %}
+                                <span class="badge badge-primary absolute top-2 right-2 font-bold" data-testid="quantity">
+                                    <span aria-hidden="true">×</span>{{ entry.quantity }}
+                                    <span class="sr-only">{{ entry.quantity == 1 ? 'copy' : 'copies' }}</span>
+                                </span>
                             </div>
 
                             <div class="p-4 space-y-2">
@@ -53,10 +134,30 @@
                                     <span class="badge badge-ghost badge-xs opacity-70">{{ card.cardNumber }}</span>
                                     <span class="badge badge-secondary badge-xs badge-outline">{{ card.rarity }}</span>
                                 </div>
+                                <div class="flex flex-wrap gap-1 pt-1">
+                                    {{ ui.card_form('app_collection_decrease', card, filter, page.page,
+                                        'Remove one copy of ' ~ card.name, '−1', 'btn-outline') }}
+                                    {{ ui.card_form('app_collection_increase', card, filter, page.page,
+                                        'Add one copy of ' ~ card.name, '+1', 'btn-outline') }}
+                                    {{ ui.card_form('app_collection_remove', card, filter, page.page,
+                                        'Remove ' ~ card.name ~ ' from the collection', 'Remove', 'btn-ghost text-error') }}
+                                </div>
                             </div>
                         </div>
                     {% endfor %}
                 </div>
+
+                {% if page.pageCount > 1 %}
+                    <nav class="flex justify-center items-center gap-4 mt-8" aria-label="Collection pages">
+                        {% if page.hasPrevious %}
+                            <a class="btn btn-sm" rel="prev" href="{{ path('app_collection', filter.toParameters|merge({page: page.page - 1})) }}">Previous</a>
+                        {% endif %}
+                        <span class="text-sm opacity-70">Page {{ page.page }} of {{ page.pageCount }}</span>
+                        {% if page.hasNext %}
+                            <a class="btn btn-sm" rel="next" href="{{ path('app_collection', filter.toParameters|merge({page: page.page + 1})) }}">Next</a>
+                        {% endif %}
+                    </nav>
+                {% endif %}
             {% endif %}
         </div>
     </div>

@@ -9,6 +9,7 @@ use App\Shared\TcgCard\Entity\TcgCard as TcgCardEntity;
 use App\Shared\TcgCard\ValueObject\CardNumber;
 use App\Shared\TcgCard\ValueObject\Rarity;
 use App\Tests\Stub\FixedVectorizer;
+use App\Tests\Support\Sql;
 use App\User\Entity\User;
 use App\User\ValueObject\Email;
 use Doctrine\ODM\MongoDB\DocumentManager;
@@ -243,8 +244,9 @@ final class MatchPageTest extends PantherTestCase
         $crawler = $client->waitForElementToContain('#status-indicator', $expectedLabel, 8);
         self::assertStringContainsString($expectedLabel, $crawler->filter('#status-indicator')->text());
 
-        // After the message the scanner calibrates again
-        $client->getWebDriver()->wait(8)->until(
+        // After the message the scanner calibrates again. An unrecognised card first has to leave the frame ("REMOVE CARD",
+        // the static test picture counts as gone at the next presence check).
+        $client->getWebDriver()->wait(10)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'CALIBRATING...'
@@ -388,8 +390,9 @@ final class MatchPageTest extends PantherTestCase
         // Machine is now in `success` state; the progress bar animation will send
         // CONFIRMED after CONFIRM_TIME (2500 ms), then after CONFIRMED_RESET (3000 ms)
         // the machine resets to idle and startLearningBackground() fires again.
-        // Total wait budget: 2.5 + 3 = 5.5 s → use 10 s timeout.
-        $client->getWebDriver()->wait(10)->until(
+        // After the reset the machine waits for the card to leave (REMOVE CARD); the static picture is the background, so the
+        // next presence check (1.8 s) lets it go on. Total wait budget: 2.5 + 3 + 1.8 = 7.3 s → use 15 s timeout.
+        $client->getWebDriver()->wait(15)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'CALIBRATING...'
@@ -421,14 +424,70 @@ final class MatchPageTest extends PantherTestCase
         $displayInfo = trim($displayInfoRaw2);
         self::assertStringContainsString('Confirmed', $displayInfo);
 
-        // Assert the card was added to the user's collection exactly once (no duplicates).
-        // The controller's addCard() call is guarded by contains() in User::addCard().
+        // Every confirmed scan counts: one entry for the card, with at least the two copies of the scans above. The
+        // page may add more on its own: the fake camera keeps the card in view, and the page scans it again after
+        // CONFIRMED_RESET.
         self::$em->clear();
         $user = self::$em->getRepository(User::class)->findOneBy([
             'email' => self::$testEmail,
         ]);
         self::assertNotNull($user);
-        self::assertCount(1, $user->getCards(), 'Card must appear in the collection exactly once after two scans');
+        $copies = self::$em->getConnection()->fetchFirstColumn(
+            'SELECT quantity FROM user_tcg_card WHERE user_id = :user',
+            [
+                'user' => $user->getId(),
+            ],
+        );
+        self::assertCount(1, $copies, 'The card is one collection entry, not one row per scan');
+        self::assertGreaterThanOrEqual(2, Sql::int($copies[0]), 'Each of the two scans added a copy');
+    }
+
+    // --- Wait for removal: a handled card that stays in the frame is not scanned again ---
+
+    public function testCardThatStaysInFrameIsNotScannedAgain(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+        $this->waitForReadyState($client);
+
+        $this->countMatchRequests($client);
+        // A card appears: the picture differs from the learned (black) background. The scanner finds it by itself.
+        $this->showPicture($client, 'white');
+        $this->waitForMatchResult($client, 15);
+        $client->waitForElementToContain('#status-indicator', 'REMOVE CARD', 15);
+
+        // Longer than CONFIRMED_RESET + SCAN_INTERVAL + STABILIZE_DELAY (3 + 1.8 + 1.2 s): the old behaviour would
+        // have started the next scan by now
+        sleep(8);
+
+        self::assertSame('REMOVE CARD', $client->getCrawler()->filter('#status-indicator')->text());
+        self::assertSame(1, $client->executeScript('return window.matchRequests'), 'the card must be scanned once');
+    }
+
+    public function testNextScanStartsAfterTheCardWasRemoved(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+        $this->waitForReadyState($client);
+
+        $this->countMatchRequests($client);
+        $this->showPicture($client, 'white');
+        $this->waitForMatchResult($client, 15);
+        $client->waitForElementToContain('#status-indicator', 'REMOVE CARD', 15);
+
+        // The card is taken away: the scanner calibrates again and waits for the next card
+        $this->showPicture($client, 'black');
+        $client->getWebDriver()->wait(15)->until(
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
+                ->getText() === 'PLACE CARD IN FRAME...'
+        );
+        self::assertSame(1, $client->executeScript('return window.matchRequests'));
+
+        $this->showPicture($client, 'white');
+        $client->getWebDriver()->wait(15)->until(
+            static fn (RemoteWebDriver $d): bool => $d->executeScript('return window.matchRequests') === 2
+        );
     }
 
     // --- Phase 6: Multi-candidate choice UI ---
@@ -494,6 +553,108 @@ final class MatchPageTest extends PantherTestCase
         self::assertStringContainsString('Confirmed', $displayInfo);
     }
 
+    public function testFullScanFlowRaisesNoContentSecurityPolicyViolation(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        // Forget what the login pages logged: only the scan page is under test
+        $client->getWebDriver()->manage()->getLog('browser');
+
+        $client->request('GET', '/match?_test=1');
+        $this->waitForReadyState($client);
+
+        // The whole flow: scan, match, confirm (real API), progress bar, saved, back to idle
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+        $this->waitForMatchResult($client);
+        $client->waitForElementToContain('#status-indicator', 'SAVED', 10);
+        $client->getWebDriver()->wait(10)->until(
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
+                ->getText() === 'CALIBRATING...'
+        );
+
+        // The browser logs "Refused to ..." for every blocked script, style, image or request. A policy that allows
+        // everything would pass this test too, which is why ContentSecurityPolicyTest checks the header itself.
+        $violations = $this->consoleViolations($client);
+        self::assertSame([], $violations, 'The scan page must not violate its Content-Security-Policy');
+
+        // And the page really runs under the policy
+        $headers = $client->executeScript(
+            'return fetch(location.href, { credentials: "same-origin" }).then(r => r.headers.get("Content-Security-Policy"))'
+        );
+        self::assertIsString($headers);
+        self::assertStringContainsString("script-src 'self'", $headers);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function pagesWithTheAppScript(): iterable
+    {
+        yield 'card browser' => ['/browse'];
+        yield 'collection' => ['/collection'];
+    }
+
+    #[DataProvider('pagesWithTheAppScript')]
+    public function testAppScriptRunsWithoutContentSecurityPolicyViolation(string $path): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->getWebDriver()->manage()->getLog('browser');
+
+        $client->request('GET', $path);
+        $client->getWebDriver()->wait(10)->until(
+            static fn (RemoteWebDriver $d): bool => $d->executeScript('return typeof window.Turbo === "object"') === true
+        );
+        // Turbo creates its progress bar style when it starts; the nonce of the policy must allow exactly that
+        sleep(1);
+
+        $violations = $this->consoleViolations($client);
+        self::assertSame([], $violations, $path . ' must run its scripts without violating the Content-Security-Policy');
+    }
+
+    /**
+     * Console messages that say a script, style or request was blocked (or a script crashed). Reading the log empties it.
+     *
+     * @return list<string>
+     */
+    private function consoleViolations(\Symfony\Component\Panther\Client $client): array
+    {
+        $violations = [];
+        foreach ($client->getWebDriver()->manage()->getLog('browser') as $entry) {
+            $message = is_array($entry) && is_string($entry['message'] ?? null) ? $entry['message'] : '';
+            if (str_contains($message, 'Content Security Policy') || str_contains($message, 'Refused to') || str_contains($message, 'Uncaught')) {
+                $violations[] = $message;
+            }
+        }
+
+        return $violations;
+    }
+
+    /**
+     * Counts the POST /api/match calls (not the confirm calls) in window.matchRequests.
+     */
+    private function countMatchRequests(\Symfony\Component\Panther\Client $client): void
+    {
+        $client->executeScript(
+            'window.matchRequests = 0; const realFetch = window.fetch.bind(window);' .
+            'window.fetch = (url, opts) => {' .
+            '    if (typeof url === "string" && url.endsWith("/api/match")) { window.matchRequests++; }' .
+            '    return realFetch(url, opts);' .
+            '};'
+        );
+    }
+
+    /**
+     * Replaces the camera picture by a plain canvas: black is the learned background, white is "a card in the frame".
+     */
+    private function showPicture(\Symfony\Component\Panther\Client $client, string $colour): void
+    {
+        $client->executeScript(
+            'const c = document.createElement("canvas"); c.width = 640; c.height = 480;' .
+            'const x = c.getContext("2d"); x.fillStyle = ' . json_encode($colour, JSON_THROW_ON_ERROR) . '; x.fillRect(0, 0, 640, 480);' .
+            'document.getElementById("video").srcObject = c.captureStream(10);'
+        );
+    }
+
     /**
      * Navigate to /match?_test=1, wait for getUserMedia, inject a static canvas to
      * prevent CARD_REMOVED false-positives from the animated fake camera, and wait
@@ -541,17 +702,17 @@ final class MatchPageTest extends PantherTestCase
      *
      * Fails the test with diagnostic context if the status is not reached within 8 s.
      */
-    private function waitForMatchResult(\Symfony\Component\Panther\Client $client): void
+    private function waitForMatchResult(\Symfony\Component\Panther\Client $client, int $timeout = 8): void
     {
         try {
-            $client->waitForElementToContain('#status-indicator', 'CARD FOUND', 8);
+            $client->waitForElementToContain('#status-indicator', 'CARD FOUND', $timeout);
         } catch (\Facebook\WebDriver\Exception\TimeoutException) {
             $postScan = $client->executeScript(
                 'return { actorState: window.tcgActor ? window.tcgActor.getSnapshot().value : "NO_ACTOR",' .
                 '         status: document.getElementById("status-indicator").innerText,' .
                 '         uiVisible: document.querySelector("#ui-layer.visible") !== null };'
             );
-            self::fail(sprintf('Status "CARD FOUND" not found within 8s. Post-scan: %s', json_encode($postScan)));
+            self::fail(sprintf('Status "CARD FOUND" not found within %ds. Post-scan: %s', $timeout, json_encode($postScan)));
         }
     }
 
@@ -573,6 +734,10 @@ final class MatchPageTest extends PantherTestCase
 
         $capabilities = DesiredCapabilities::chrome();
         $capabilities->setCapability('acceptInsecureCerts', true);
+        // The browser console, to see blocked resources (testFullScanFlowRaisesNoContentSecurityPolicyViolation)
+        $capabilities->setCapability('goog:loggingPrefs', [
+            'browser' => 'ALL',
+        ]);
         $capabilities->setCapability(ChromeOptions::CAPABILITY, $chromeOptions);
 
         $client = self::createPantherClient(

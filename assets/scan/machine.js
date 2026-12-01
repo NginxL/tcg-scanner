@@ -1,0 +1,159 @@
+// The XState v5 machine of the scan page: states, transitions and timings. It touches neither the DOM nor the network;
+// everything with a side effect is a hook that the Stimulus controller supplies (see scan_controller.js).
+import { assign, fromPromise, setup } from 'xstate';
+import { ApiFailure, LABEL_DAILY_LIMIT, LABEL_NO_MATCH, LABEL_SERVICE_ERROR } from './api.js';
+import { CONFIRMED_RESET, ERROR_DISPLAY, STABILIZE_DELAY } from './config.js';
+
+/** States in which the picture is watched for motion (a moving picture sends CARD_REMOVED). */
+export const MOTION_WATCHED_STATES = [
+    'stabilizing', 'scanning', 'choosing', 'confirming', 'success', 'confirmed', 'awaitingRemoval',
+];
+
+/**
+ * @param {{
+ *   setStatus: (text: string) => void,
+ *   markScanning: () => void,
+ *   resetUI: () => void,
+ *   awaitRemoval: () => void,
+ *   hasCamera: () => boolean,
+ *   showResult: (event: object, actor: object) => void,
+ *   showError: (label: string) => void,
+ *   showChoices: (candidates: object[], choose: (findId: string) => void) => void,
+ *   scan: (sampleBlob: Blob|null) => Promise<{candidates: object[]}>,
+ *   confirm: (findId: string) => Promise<{tcgCard: {name: string, findId: string}}>,
+ * }} hooks
+ */
+export function createScanMachine(hooks) {
+    return setup({
+        actions: {
+            rememberError: assign({
+                errorLabel: ({ event }) => event.error instanceof ApiFailure ? event.error.label : LABEL_SERVICE_ERROR,
+            }),
+            resetUI: () => hooks.resetUI(),
+            showResult: ({ event, self }) => hooks.showResult(event, self),
+            showConfirmed: () => hooks.setStatus('✅ SAVED!'),
+            showError: ({ context }) => hooks.showError(context.errorLabel),
+            showChoices: ({ event, self }) => hooks.showChoices(
+                event.output.candidates,
+                (findId) => self.send({ type: 'CARD_CHOSEN', findId }),
+            ),
+        },
+        guards: {
+            hasSingleCandidate: ({ event }) => event.output.candidates.length === 1,
+            hasMultipleCandidates: ({ event }) => event.output.candidates.length > 1,
+            // Without a camera loop there is nothing that could notice the card leaving (demo: tapping a sample card)
+            hasCamera: () => hooks.hasCamera(),
+            // A card that was not recognised would be sent again and again while it lies in the frame
+            mustWaitForRemoval: ({ context }) => hooks.hasCamera() && context.errorLabel === LABEL_NO_MATCH,
+            isDailyLimit: ({ event }) => event.error instanceof ApiFailure && event.error.label === LABEL_DAILY_LIMIT,
+        },
+        actors: {
+            doScan: fromPromise(({ input }) => hooks.scan(input.sampleBlob)),
+            // Resolves with { tcgCard: { name, findId } }
+            doConfirm: fromPromise(({ input }) => hooks.confirm(input.findId)),
+        },
+    }).createMachine({
+        id: 'scanner',
+        context: { pendingFindId: null, sampleBlob: null, errorLabel: null },
+        initial: 'idle',
+        states: {
+            idle: {
+                entry: ['resetUI', assign({ sampleBlob: null })],
+                on: {
+                    SCAN_TICK: 'stabilizing',
+                    SAMPLE_PICKED: {
+                        target: 'scanning',
+                        actions: assign({ sampleBlob: ({ event }) => event.blob }),
+                    },
+                },
+            },
+            stabilizing: {
+                entry: () => hooks.setStatus('HOLD STILL...'),
+                on: { CARD_REMOVED: 'idle' },
+                after: { [STABILIZE_DELAY]: 'scanning' },
+            },
+            scanning: {
+                entry: () => {
+                    hooks.setStatus('MATCHING...');
+                    hooks.markScanning();
+                },
+                invoke: {
+                    src: 'doScan',
+                    input: ({ context }) => ({ sampleBlob: context.sampleBlob }),
+                    onDone: [
+                        {
+                            guard: 'hasSingleCandidate',
+                            target: 'confirming',
+                            actions: assign({ pendingFindId: ({ event }) => event.output.candidates[0].tcgCard.findId }),
+                        },
+                        {
+                            guard: 'hasMultipleCandidates',
+                            target: 'choosing',
+                            actions: 'showChoices',
+                        },
+                    ],
+                    onError: [
+                        { guard: 'isDailyLimit', target: 'limitReached', actions: 'rememberError' },
+                        { target: 'failed', actions: 'rememberError' },
+                    ],
+                },
+                on: { CARD_REMOVED: 'idle' },
+            },
+            choosing: {
+                on: {
+                    CARD_CHOSEN: {
+                        target: 'confirming',
+                        actions: assign({ pendingFindId: ({ event }) => event.findId }),
+                    },
+                    CARD_REMOVED: 'idle',
+                },
+            },
+            confirming: {
+                invoke: {
+                    src: 'doConfirm',
+                    input: ({ context }) => ({ findId: context.pendingFindId }),
+                    onDone: { target: 'success', actions: 'showResult' },
+                    onError: { target: 'failed', actions: 'rememberError' },
+                },
+                on: { CARD_REMOVED: 'idle' },
+            },
+            failed: {
+                entry: 'showError',
+                after: {
+                    [ERROR_DISPLAY]: [
+                        { guard: 'mustWaitForRemoval', target: 'awaitingRemoval' },
+                        { target: 'idle' },
+                    ],
+                },
+                on: { CARD_REMOVED: 'idle' },
+            },
+            // Final state: no further scans (and no further paid calls) until the page is reloaded
+            limitReached: { entry: 'showError' },
+            success: { on: { CONFIRMED: 'confirmed', CARD_REMOVED: 'idle' } },
+            confirmed: {
+                entry: 'showConfirmed',
+                after: {
+                    [CONFIRMED_RESET]: [
+                        { guard: 'hasCamera', target: 'awaitingRemoval' },
+                        { target: 'idle' },
+                    ],
+                },
+                on: { CARD_REMOVED: 'idle' },
+            },
+            // The card that was just handled is still in the frame: no new scan (a paid call, and another copy in the
+            // collection) until it has left. CARD_GONE comes from the presence check of the controller; the camera
+            // is not re-calibrated here, so the old background is still the reference.
+            awaitingRemoval: {
+                entry: () => hooks.awaitRemoval(),
+                on: {
+                    CARD_GONE: 'idle',
+                    CARD_REMOVED: 'idle',
+                    SAMPLE_PICKED: {
+                        target: 'scanning',
+                        actions: assign({ sampleBlob: ({ event }) => event.blob }),
+                    },
+                },
+            },
+        },
+    });
+}

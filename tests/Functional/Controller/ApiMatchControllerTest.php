@@ -18,7 +18,9 @@ use App\TcgCardMatching\Query\MatchQueryHandler;
 use App\TcgCardMatching\UseCase\ConfirmMatchUseCase;
 use App\TcgCardMatching\UseCase\MatchCardUseCase;
 use App\Tests\Stub\FixedVectorizer;
+use App\Tests\Support\Sql;
 use App\User\Entity\User;
+use App\User\Repository\CollectionEntryRepositoryInterface;
 use App\User\ValueObject\Email;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Doctrine\ORM\EntityManagerInterface;
@@ -173,12 +175,7 @@ final class ApiMatchControllerTest extends WebTestCase
         // /api/match no longer writes to collection — assert no write happened
         $em = self::getContainer()->get(EntityManagerInterface::class);
         assert($em instanceof EntityManagerInterface);
-        $em->clear();
-        /** @var User $freshUser */
-        $freshUser = $em->getRepository(User::class)->findOneBy([
-            'email' => self::TEST_EMAIL,
-        ]);
-        self::assertCount(0, $freshUser->getCards(), '/api/match must NOT add cards to collection; use /api/match/confirm for that');
+        self::assertSame(0, $this->copiesInCollection($em), '/api/match must NOT add cards to collection; use /api/match/confirm for that');
     }
 
     /**
@@ -219,12 +216,7 @@ final class ApiMatchControllerTest extends WebTestCase
         // Reset user's card collection so the count assertion starts from zero
         $em = self::getContainer()->get(EntityManagerInterface::class);
         assert($em instanceof EntityManagerInterface);
-        /** @var User $user */
-        $user = $em->getRepository(User::class)->findOneBy([
-            'email' => self::TEST_EMAIL,
-        ]);
-        $user->getCards()->clear();
-        $em->flush();
+        $this->emptyCollection($em);
 
         $confirmBody = json_encode([
             'findId' => self::FIND_ID,
@@ -251,17 +243,49 @@ final class ApiMatchControllerTest extends WebTestCase
         self::assertArrayHasKey('tcgCard', $data);
         /** @var array<string, mixed> $tcgCard */
         $tcgCard = $data['tcgCard'];
-        assert(isset($tcgCard['name'], $tcgCard['findId']));
+        assert(isset($tcgCard['name'], $tcgCard['findId'], $tcgCard['quantity']));
         self::assertSame('Test Cinder Fox', $tcgCard['name']);
         self::assertSame(self::FIND_ID, $tcgCard['findId']);
 
         // Assert card was persisted to the user's collection
-        $em->clear();
-        /** @var User $freshUser */
-        $freshUser = $em->getRepository(User::class)->findOneBy([
-            'email' => self::TEST_EMAIL,
-        ]);
-        self::assertCount(1, $freshUser->getCards(), 'confirm endpoint must add the card to the user collection');
+        self::assertSame(1, $this->copiesInCollection($em), 'confirm endpoint must add the card to the user collection');
+        self::assertSame(1, $tcgCard['quantity'], 'the response reports the quantity after the change');
+    }
+
+    public function testConfirmingTheSameCardAgainAddsACopy(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        assert($em instanceof EntityManagerInterface);
+        $this->emptyCollection($em);
+
+        $quantities = [];
+        foreach ([1, 2] as $ignored) {
+            $client->request(
+                \Symfony\Component\HttpFoundation\Request::METHOD_POST,
+                '/api/match/confirm',
+                [],
+                [],
+                [
+                    'CONTENT_TYPE' => 'application/json',
+                ],
+                '{"findId":"' . self::FIND_ID . '"}'
+            );
+            self::assertResponseIsSuccessful();
+            /** @var array{tcgCard: array{name: string, findId: string, quantity: int}} $data */
+            $data = json_decode((string) $client->getResponse()->getContent(), true);
+            $quantities[] = $data['tcgCard']['quantity'];
+        }
+
+        self::assertSame([1, 2], $quantities);
+        self::assertSame(2, $this->copiesInCollection($em));
+        $rows = $em->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM user_tcg_card WHERE user_id IN (SELECT id FROM "user" WHERE email = :email)',
+            [
+                'email' => self::TEST_EMAIL,
+            ],
+        );
+        self::assertSame(1, Sql::int($rows), 'the card stays a single collection entry');
     }
 
     public function testConfirmEndpointReturns400WhenFindIdMissing(): void
@@ -377,12 +401,7 @@ final class ApiMatchControllerTest extends WebTestCase
         $client = $this->createAuthenticatedClient(false);
         $em = self::getContainer()->get(EntityManagerInterface::class);
         assert($em instanceof EntityManagerInterface);
-        /** @var User $user */
-        $user = $em->getRepository(User::class)->findOneBy([
-            'email' => self::TEST_EMAIL,
-        ]);
-        $user->getCards()->clear();
-        $em->flush();
+        $this->emptyCollection($em);
 
         $client->request(
             \Symfony\Component\HttpFoundation\Request::METHOD_POST,
@@ -399,12 +418,7 @@ final class ApiMatchControllerTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(403);
         self::assertResponseHeaderSame('content-type', 'application/json');
-        $em->clear();
-        /** @var User $freshUser */
-        $freshUser = $em->getRepository(User::class)->findOneBy([
-            'email' => self::TEST_EMAIL,
-        ]);
-        self::assertCount(0, $freshUser->getCards());
+        self::assertSame(0, $this->copiesInCollection($em));
     }
 
     public function testConfirmEndpointRejectsUnauthenticated(): void
@@ -639,9 +653,7 @@ final class ApiMatchControllerTest extends WebTestCase
         $client->disableReboot();
         $repository = self::createStub(TcgCardRepositoryInterface::class);
         $repository->method('findOneBy')->willThrowException(new \RuntimeException('SQLSTATE[08006] host=database password=s3cr3t'));
-        $em = self::getContainer()->get(EntityManagerInterface::class);
-        assert($em instanceof EntityManagerInterface);
-        self::getContainer()->set(ConfirmMatchUseCase::class, new ConfirmMatchUseCase($repository, $em));
+        self::getContainer()->set(ConfirmMatchUseCase::class, new ConfirmMatchUseCase($repository, self::createStub(CollectionEntryRepositoryInterface::class)));
 
         $client->request(
             \Symfony\Component\HttpFoundation\Request::METHOD_POST,
@@ -734,6 +746,29 @@ final class ApiMatchControllerTest extends WebTestCase
         return $client;
     }
 
+    private function emptyCollection(EntityManagerInterface $em): void
+    {
+        $em->getConnection()->executeStatement(
+            'DELETE FROM user_tcg_card WHERE user_id IN (SELECT id FROM "user" WHERE email = :email)',
+            [
+                'email' => self::TEST_EMAIL,
+            ],
+        );
+    }
+
+    /**
+     * Number of copies the test user owns, read with plain SQL (not through the entity manager's identity map).
+     */
+    private function copiesInCollection(EntityManagerInterface $em): int
+    {
+        return Sql::int($em->getConnection()->fetchOne(
+            'SELECT COALESCE(SUM(quantity), 0) FROM user_tcg_card WHERE user_id IN (SELECT id FROM "user" WHERE email = :email)',
+            [
+                'email' => self::TEST_EMAIL,
+            ],
+        ));
+    }
+
     private function createTestJpeg(): UploadedFile
     {
         $path = sys_get_temp_dir() . '/tcg_func_' . uniqid() . '.jpg';
@@ -746,8 +781,7 @@ final class ApiMatchControllerTest extends WebTestCase
     }
 
     /**
-     * Use ORM to remove the user so that the user_tcg_card join table rows are deleted
-     * in the same unit of work (DQL DELETE skips lifecycle events and would leave orphans).
+     * Remove the user through the ORM; the collection rows follow through ON DELETE CASCADE.
      */
     private static function cleanPostgres(EntityManagerInterface $em): void
     {
@@ -757,8 +791,6 @@ final class ApiMatchControllerTest extends WebTestCase
                 'email' => $email,
             ]);
             if ($user instanceof User) {
-                $user->getCards()->clear();
-                $em->flush();
                 $em->remove($user);
                 $em->flush();
             }

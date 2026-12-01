@@ -7,8 +7,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+Upgrading: run `make sf-migrate` (one migration, see Changed). The migration keeps every collection row.
+
+### Security
+
+- Every response of the application carries a strict `Content-Security-Policy`: `default-src 'self'`, scripts and
+  styles only from the app's own origin (no `unsafe-inline`, no `unsafe-eval`), images from the own origin, `https:`
+  and `data:`, `connect-src 'self'`, `object-src 'none'`, `base-uri`, `form-action 'self'`, `frame-ancestors 'none'`.
+  The only inline element that is allowed is the `<style>` of Turbo's progress bar, by a per-request nonce. Static
+  files get `default-src 'none'` from Caddy. Production error pages are rendered by an own template, because
+  Symfony's default error page has an inline style. See [docs/architecture.md](docs/architecture.md#accounts-and-security).
+
 ### Added
 
+- Quantities in the collection: scanning (or confirming) a card that is already in the collection adds a copy. The
+  collection page shows the number of copies on each tile, has buttons to add a copy, remove a copy (the last copy
+  removes the card) and remove the card, and the header shows the number of distinct cards and of copies. The buttons
+  are POST requests with a stateless CSRF token (token id `collection`); afterwards you are back on the same page with
+  the same search and filters.
+- Search and filters on the collection page: text over card name and card number (case-insensitive, substring), game,
+  set and rarity, combined with AND, as GET parameters (`q`, `game`, `set`, `rarity`, `page`) so the URL can be
+  shared. The choices list only games, sets and rarities that occur in the collection. The list is paginated (24 cards
+  per page).
+- `POST /api/match/confirm` also returns the new `quantity` in `tcgCard`; nothing else in the response changed.
 - Tests for the import pipeline (`JsonFileReader`, `TcgCardImportService`, the Weiss Schwarz loader and the
   `app:load-tcg-cards` and `app:mongo:ensure-indexes` commands, end to end against PostgreSQL and MongoDB with small
   invented files), for `src/User` (repository, e-mail type, forms, verification links) and for the shared card
@@ -19,9 +40,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The collection is an entity (`CollectionEntry`) instead of a many-to-many link. Migration
+  `Version20261202090000` keeps the table `user_tcg_card` and all its rows, adds `quantity` (existing rows get 1) and
+  `added_at` (UTC, the time of the migration for existing rows) and a check `quantity >= 1`, and drops the unique index
+  `uniq_user_tcg_card` where it exists (a duplicate of the primary key left by a migration that no longer exists, so
+  `doctrine:schema:validate` is in sync again). Rolling the migration back loses the quantities and the times.
+- Quantity changes are single SQL statements (upsert and `UPDATE ... RETURNING`), so two scans of the same card at the
+  same moment cannot lose a copy.
+- After a card was saved, or was not recognised ("NO MATCH"), the scan page waits until the card has left the frame
+  before it scans again (status `REMOVE CARD`). Before, a card that stayed in view was sent again every few seconds:
+  a paid recognition call each time and, once the card was saved, another copy. Without a camera (demo) tapping a sample
+  card still works repeatedly.
+- The scan page has no inline script or style any more: the code is a Stimulus controller and plain ES modules in
+  `assets/scan/` (state machine, camera, card detection, API calls), the styles are `assets/styles/scan.css`, and
+  XState is imported as a module instead of `window.XState`. Webpack entry `match` is now `scan`. Behaviour, labels
+  and timings are unchanged; the values the template injected (URLs, CSRF token, demo flag) are `data-scan-*-value`
+  attributes of `<body>`. Inline `style` and `on*` attributes of the other templates are classes and Stimulus actions.
 - `make infection` works again: Infection is updated to 0.35 (0.32 cannot start with Symfony Console 8.2), runs the
   `Project Test Suite` in the default order and without path coverage, and `minMsi`/`minCoveredMsi` are set to
   measured values. The test stubs are no longer named in `#[UsesClass]` (that made PHPUnit warn under coverage).
+
+### Fixed
+
+- The card browser and Turbo work again. Since 0.2.0 the script `app.js` stopped with `require is not defined`
+  (`require.context` in `assets/stimulus_bootstrap.js` is not available in an ES module build), so no Stimulus
+  controller started: clicking a game or a set in the card browser did nothing. The scan page was not affected.
+- `/browse/game/{id}/sets` and `/browse/set/{id}/cards` answer 404 for an id that is not a number (or is too
+  long to be one) instead of 500.
 
 ## [0.2.0] - 2026-12-01
 

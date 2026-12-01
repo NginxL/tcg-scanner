@@ -6,14 +6,14 @@ namespace App\TcgCardMatching\UseCase;
 
 use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
 use App\User\Entity\User;
-use Doctrine\ORM\EntityManagerInterface;
+use App\User\Repository\CollectionEntryRepositoryInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final readonly class ConfirmMatchUseCase
 {
     public function __construct(
         private TcgCardRepositoryInterface $tcgCardRepository,
-        private EntityManagerInterface $entityManager,
+        private CollectionEntryRepositoryInterface $collection,
     ) {
     }
 
@@ -26,12 +26,13 @@ final readonly class ConfirmMatchUseCase
             throw new NotFoundHttpException('Card not found');
         }
 
-        $user->addCard($tcgCard);
-        $this->entityManager->flush();
+        // A card that is already in the collection gets one more copy
+        $quantity = $this->collection->add($user, $tcgCard);
 
         return new ConfirmResult(
             $tcgCard->getName() ?? '',
             $tcgCard->getFindId()?->value() ?? '',
+            $quantity,
         );
     }
 }
