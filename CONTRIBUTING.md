@@ -1,0 +1,56 @@
+# Contributing
+
+Thanks for your interest in TCG Scanner. Bug reports, fixes and small improvements are welcome. For larger changes,
+please open an issue first so we can agree on the direction before you invest time.
+
+## Getting started
+
+Docker and `make` are the only host dependencies.
+
+```bash
+make start     # build the images and frontend assets, start the stack
+make help      # list every target
+```
+
+See the [README](README.md) for configuration and for importing card data.
+
+## Before you open a pull request
+
+Run the same checks as CI:
+
+```bash
+make quality   # ECS, PHPStan (level max) and Rector dry-run
+make test      # PHPUnit
+```
+
+- Add or update tests for behaviour you change. Security fixes need a test that fails without the fix.
+- Keep pull requests focused: one topic per pull request.
+- Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages
+  (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `build:`).
+- Do not commit secrets. Local settings belong in `.env.local`, which is ignored by Git.
+
+## Code conventions
+
+The details live in [`.claude/coding-php.md`](.claude/coding-php.md) and [`.claude/testing.md`](.claude/testing.md).
+The short version:
+
+- `declare(strict_types=1)` in every PHP file; `final readonly class` by default.
+- `DateTimeImmutable` only, all timestamps in UTC.
+- No `empty()`, no `dump()`/`dd()`, no `ignoreErrors` in `phpstan.neon`.
+- Code is organised by domain (`src/TcgCardMatching/`, `src/Import/`, `src/User/`, `src/Shared/`), not by framework
+  layer.
+- Prefer an existing Symfony or Doctrine component, and its interface, over a custom implementation.
+
+## Card data and artwork
+
+This repository contains no card data and no card artwork, and it should stay that way. Card names, texts and images
+belong to their publishers. Please do not add them to pull requests, issues, tests or screenshots. Tests and the demo
+use invented cards only.
+
+## Security issues
+
+Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+
+## Licence
+
+By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).

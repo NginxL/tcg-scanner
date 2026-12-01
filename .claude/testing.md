@@ -1,6 +1,6 @@
 # Testing & Code Quality
 
-## PHPStan — Level 5 + 10 Extensions
+## PHPStan — Level max + 10 Extensions
 
 Configuration in `phpstan.neon`. Extensions:
 
@@ -53,14 +53,11 @@ PCOV doesn't work on ZTS builds — use `XDEBUG_MODE=coverage` for code coverage
 - MSI >= 80%, Covered MSI >= 80%
 - Excludes: Entity, Document, Kernel, Controller, Console
 
-## CI Pipeline (order)
+## CI Pipeline
 
-```
-1. ECS Check          — Coding standard (fastest check first)
-2. PHPStan            — Static analysis + all 10 extensions
-3. Rector --dry-run   — Outdated patterns?
-4. PHPUnit            — Tests
-5. Infection           — Mutation testing
-```
+One job runs these checks against the Docker stack and reports all failures together
+(`.github/workflows/ci.yaml`): `composer validate`, `composer audit`, PHPStan, ECS, Rector dry-run,
+Twig/YAML/container lint, schema validation, PHPUnit (unit, integration, functional) and the E2E browser tests.
+A second job builds and starts the production image. Infection is run locally with `make infection`.
 
-Steps 1–3 run in parallel (no DB needed). Steps 4–5 sequential.
+Locally: `make quality` (ECS, PHPStan, Rector dry-run) and `make test`.
