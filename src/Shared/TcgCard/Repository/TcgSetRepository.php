@@ -30,7 +30,7 @@ class TcgSetRepository extends ServiceEntityRepository
             return $set;
         }
 
-        $set = (new TcgSet())
+        $set = new TcgSet()
             ->setName($name)
             ->setCode($code)
             ->setTcgGame($tcgGame)

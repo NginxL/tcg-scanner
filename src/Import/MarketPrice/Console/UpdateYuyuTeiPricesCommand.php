@@ -37,6 +37,7 @@ class UpdateYuyuTeiPricesCommand extends Command
         $this->addArgument('url', InputArgument::REQUIRED, 'The yuyu-tei.jp URL to scrape');
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);

@@ -45,7 +45,7 @@ final readonly class ScanCardUseCase
 
         $cardRecognitionDto = $analysisResult->getDto();
 
-        if ($cardRecognitionDto === null || $cardRecognitionDto->metadata->confidenceCardNumber < self::CONFIDENCE_THRESHOLD) {
+        if (! $cardRecognitionDto instanceof \App\Shared\TcgCard\Dto\CardRecognitionDto || $cardRecognitionDto->metadata->confidenceCardNumber < self::CONFIDENCE_THRESHOLD) {
             unlink($movedImage);
 
             throw new LowConfidenceException('Card number confidence too low');
@@ -67,7 +67,7 @@ final readonly class ScanCardUseCase
     {
         $extension = $image->getClientOriginalExtension();
         $baseName = str_replace('.' . $extension, '', $image->getClientOriginalName());
-        $timestamp = (new \DateTimeImmutable())->getTimestamp();
+        $timestamp = new \DateTimeImmutable()->getTimestamp();
         $fileName = $baseName . '_' . $timestamp . '.' . $extension;
 
         $moved = $image->move($this->uploadsDir, $fileName);

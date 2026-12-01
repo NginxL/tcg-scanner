@@ -17,6 +17,7 @@ final class FindIdType extends StringType
         return self::NAME;
     }
 
+    #[\Override]
     public function convertToPHPValue(mixed $value, AbstractPlatform $platform): ?FindId
     {
         if (! \is_string($value) || $value === '') {
@@ -26,6 +27,7 @@ final class FindIdType extends StringType
         return new FindId($value);
     }
 
+    #[\Override]
     public function convertToDatabaseValue(mixed $value, AbstractPlatform $platform): ?string
     {
         if ($value === null) {

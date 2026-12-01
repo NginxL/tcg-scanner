@@ -29,7 +29,7 @@ class TcgGameRepository extends ServiceEntityRepository implements TcgGameReposi
             return $game;
         }
 
-        $game = (new TcgGame())
+        $game = new TcgGame()
             ->setName($name)
             ->setLanguage($language)
             ->setLogo($logo)

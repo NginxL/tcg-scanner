@@ -33,6 +33,7 @@ final class LoadTcgCardsCommand extends Command
         ;
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
@@ -67,7 +68,7 @@ final class LoadTcgCardsCommand extends Command
 
     private function importFiles(string $directory, string $language, SymfonyStyle $io): void
     {
-        $finder = (new Finder())->files()->name('*.json')->in($directory);
+        $finder = new Finder()->files()->name('*.json')->in($directory);
 
         foreach ($finder as $file) {
             $realPath = $file->getRealPath();

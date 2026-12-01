@@ -61,7 +61,7 @@ final class ApiMatchControllerTest extends WebTestCase
         $user->setIsVerified(true);
         $em->persist($user);
 
-        $card = (new TcgCardEntity())
+        $card = new TcgCardEntity()
             ->setName('Test Pikachu')
             ->setCardNumber(new CardNumber('TEST-001'))
             ->setRarity(new Rarity('RR'))
@@ -88,6 +88,7 @@ final class ApiMatchControllerTest extends WebTestCase
         self::ensureKernelShutdown();
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         self::bootKernel();

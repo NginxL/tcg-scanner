@@ -90,14 +90,14 @@ class TcgSet
     public function hasCardWithFindId(TcgCard $card): bool
     {
         $cardFindId = $card->getFindId();
-        if ($cardFindId === null) {
+        if (! $cardFindId instanceof \App\Shared\TcgCard\ValueObject\FindId) {
             return false;
         }
 
         return $this->cards->exists(static function (int $key, TcgCard $existingCard) use ($cardFindId): bool {
             $existingFindId = $existingCard->getFindId();
 
-            return $existingFindId !== null && $cardFindId->equals($existingFindId);
+            return $existingFindId instanceof \App\Shared\TcgCard\ValueObject\FindId && $cardFindId->equals($existingFindId);
         });
     }
 

@@ -102,7 +102,7 @@ final readonly class TcgCardWeissSchwarzLoader implements LoaderInterface, CardL
      */
     private function createEntityCard(string $name, string $code, string $rarity, string $image, array $sourceData): \App\Shared\TcgCard\Entity\TcgCard
     {
-        return (new \App\Shared\TcgCard\Entity\TcgCard())
+        return new \App\Shared\TcgCard\Entity\TcgCard()
             ->setName($name)
             ->setCardNumber(new CardNumber($code))
             ->setRarity(new Rarity($rarity))

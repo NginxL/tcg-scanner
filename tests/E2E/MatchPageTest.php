@@ -49,6 +49,7 @@ final class MatchPageTest extends PantherTestCase
         self::seedMongo();
     }
 
+    #[\Override]
     public static function tearDownAfterClass(): void
     {
         // Cleanup Postgres
@@ -508,7 +509,7 @@ final class MatchPageTest extends PantherTestCase
         $user->setIsVerified(true);
         self::$em->persist($user);
 
-        $card = (new TcgCardEntity())
+        $card = new TcgCardEntity()
             ->setName('E2E Test Pikachu')
             ->setCardNumber(new CardNumber('E2E-TEST-001'))
             ->setRarity(new Rarity('RR'))

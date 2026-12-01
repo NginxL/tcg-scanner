@@ -17,6 +17,7 @@ final class CardNumberType extends StringType
         return self::NAME;
     }
 
+    #[\Override]
     public function convertToPHPValue(mixed $value, AbstractPlatform $platform): ?CardNumber
     {
         if (! \is_string($value) || $value === '') {
@@ -26,6 +27,7 @@ final class CardNumberType extends StringType
         return new CardNumber($value);
     }
 
+    #[\Override]
     public function convertToDatabaseValue(mixed $value, AbstractPlatform $platform): ?string
     {
         if ($value === null) {

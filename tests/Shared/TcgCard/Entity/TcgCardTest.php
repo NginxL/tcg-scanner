@@ -20,7 +20,7 @@ final class TcgCardTest extends TestCase
 {
     public function testGetFindIdDerivedFromCardNumberAndRarity(): void
     {
-        $card = (new TcgCard())
+        $card = new TcgCard()
             ->setCardNumber(new CardNumber('SFN/S108-E001'))
             ->setRarity(new Rarity('RR'));
 
@@ -30,7 +30,7 @@ final class TcgCardTest extends TestCase
 
     public function testGetFindIdRecomputesWhenCardNumberChanges(): void
     {
-        $card = (new TcgCard())
+        $card = new TcgCard()
             ->setCardNumber(new CardNumber('SFN/S108-E001'))
             ->setRarity(new Rarity('C'));
 
@@ -47,7 +47,7 @@ final class TcgCardTest extends TestCase
 
     public function testGetFindIdRecomputesWhenRarityChanges(): void
     {
-        $card = (new TcgCard())
+        $card = new TcgCard()
             ->setCardNumber(new CardNumber('SFN/S108-E001'))
             ->setRarity(new Rarity('R'));
 
@@ -64,7 +64,7 @@ final class TcgCardTest extends TestCase
 
     public function testGetFindIdIsNullWhenOnlyCardNumberSet(): void
     {
-        $card = (new TcgCard())
+        $card = new TcgCard()
             ->setCardNumber(new CardNumber('SFN/S108-E001'));
 
         self::assertNull($card->getFindId());
@@ -72,7 +72,7 @@ final class TcgCardTest extends TestCase
 
     public function testGetFindIdIsNullWhenOnlyRaritySet(): void
     {
-        $card = (new TcgCard())
+        $card = new TcgCard()
             ->setRarity(new Rarity('RR'));
 
         self::assertNull($card->getFindId());
@@ -113,7 +113,7 @@ final class TcgCardTest extends TestCase
 
     public function testGetCardNumberReturnsValueObject(): void
     {
-        $card = (new TcgCard())
+        $card = new TcgCard()
             ->setCardNumber(new CardNumber('SFN/S108-E001'));
 
         self::assertInstanceOf(CardNumber::class, $card->getCardNumber());
@@ -122,7 +122,7 @@ final class TcgCardTest extends TestCase
 
     public function testGetRarityReturnsValueObject(): void
     {
-        $card = (new TcgCard())
+        $card = new TcgCard()
             ->setRarity(new Rarity('SR'));
 
         self::assertInstanceOf(Rarity::class, $card->getRarity());

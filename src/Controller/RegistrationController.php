@@ -47,7 +47,7 @@ class RegistrationController extends AbstractController
             $this->emailVerifier->sendEmailConfirmation(
                 'app_verify_email',
                 $user,
-                (new TemplatedEmail())
+                new TemplatedEmail()
                     ->from(new Address('info@tcg-hub.de', 'TCG Hub'))
                     ->to($user->getEmail()?->value() ?? '')
                     ->subject('Please Confirm your Email')

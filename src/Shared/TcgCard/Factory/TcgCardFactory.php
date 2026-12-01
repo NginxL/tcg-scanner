@@ -20,7 +20,7 @@ final class TcgCardFactory
         /** @var array<string, mixed> $llmData */
         $llmData = \is_string($encoded) ? (json_decode($encoded, true) ?? []) : [];
 
-        return (new TcgCard())
+        return new TcgCard()
             ->setCardNumber($cardNumber)
             ->setRarity($rarity)
             ->setSetCode($cardRecognitionDto->cardInfo->setCode)
