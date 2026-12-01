@@ -1,314 +1,230 @@
-# tcg-scanner
+# TCG Scanner
 
-A Symfony 8 web application for scanning and managing TCG (Trading Card Game) card collections. Point your camera at a card and the app identifies it via vector similarity search and adds it to your collection. LLM-based scanning is on the roadmap.
+Point a phone camera at a trading card: the app finds the card by vector search over card images and adds it to your
+collection.
 
-## Screenshots
+[![CI][ci-badge]][ci]
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4.svg)
+![Symfony 8.2](https://img.shields.io/badge/Symfony-8.2-000000.svg)
 
-| Login | Browse | Register |
-|:---:|:---:|:---:|
-| ![Login](docs/screenshots/login.png) | ![Browse](docs/screenshots/browse.png) | ![Register](docs/screenshots/register.png) |
+<!-- demo GIF: docs/assets/demo.gif (added by the lead) -->
+<!-- screenshot 1: docs/assets/screenshot-scan.png (added by the lead) -->
+<!-- screenshot 2: docs/assets/screenshot-collection.png (added by the lead) -->
 
-## How it works
+[ci]: https://github.com/tony-stark-eth/tcg-scanner/actions/workflows/ci.yaml
+[ci-badge]: https://github.com/tony-stark-eth/tcg-scanner/actions/workflows/ci.yaml/badge.svg
 
-**Vector similarity search** (`POST /api/match`): The image is vectorized using Voyage AI (`voyage-multimodal-3.5`) and matched against pre-computed embeddings stored in MongoDB Atlas Vector Search (dot-product similarity, 1024 dimensions). All candidates scoring above 0.85 are returned. When multiple candidates cluster, the user picks the correct card via a choice UI. A separate `POST /api/match/confirm` endpoint adds the chosen card to the user's collection.
+## Try it in two minutes
 
-### User flow
+Docker with Compose and `make` are all you need. No API key, no card data.
 
-```mermaid
-flowchart TD
-    A[User opens scanner] --> B[Camera initializes]
-    B --> C[Background learning 3s]
-    C --> D{Card detected?}
-    D -- No --> D
-    D -- Yes --> E[Stabilize 1.2s]
-    E -- Motion detected --> C
-    E -- Stable --> F[Send image to /api/match]
-    F --> G{Candidates > 0.85?}
-    G -- None --> C
-    G -- 1 match --> H[Auto-confirm]
-    G -- 2+ matches --> I[Show choice UI]
-    I -- User picks card --> H
-    H --> J[POST /api/match/confirm]
-    J --> K[Show result + progress bar]
-    K -- Card removed --> C
-    K -- 2.5s hold --> L[Saved to collection]
-    L --> C
+```bash
+git clone https://github.com/tony-stark-eth/tcg-scanner.git
+cd tcg-scanner
+make demo
 ```
 
-### System architecture
-
-```mermaid
-graph TB
-    subgraph Client
-        Browser[Browser / Camera]
-    end
-
-    subgraph FrankenPHP Container
-        Controller[Symfony Controllers]
-        Matcher[MatchQueryHandler]
-        Loader[TcgCardWeissSchwarzLoader]
-    end
-
-    subgraph External APIs
-        VoyageAI[Voyage AI<br/>voyage-multimodal-3.5]
-    end
-
-    subgraph Databases
-        Postgres[(PostgreSQL<br/>Cards, Users, Sets)]
-        MongoDB[(MongoDB<br/>Embeddings, Vector Search)]
-    end
-
-    Browser -->|POST /api/match| Controller
-    Browser -->|POST /api/match/confirm| Controller
-
-    Controller --> Matcher
-
-    Matcher -->|Vectorize query| VoyageAI
-    Matcher -->|Vector search| MongoDB
-
-    Loader -->|Import cards| Postgres
-    Loader -->|Import documents| MongoDB
-    Loader -->|Generate embeddings| VoyageAI
-
-    Controller -->|Read/write cards| Postgres
-    Controller -->|Read matches| MongoDB
-
-    style VoyageAI fill:#6c5ce7,color:#fff
-    style Postgres fill:#336791,color:#fff
-    style MongoDB fill:#4db33d,color:#fff
-```
-
-### Data flow: card import pipeline
-
-```mermaid
-flowchart LR
-    JSON[JSON files<br/>WeissSchwarz DB] --> Load[app:load-tcg-cards]
-    Load --> PG[(PostgreSQL<br/>Entity: TcgCard)]
-    Load --> MDB[(MongoDB<br/>Document: TcgCard)]
-    MDB --> Vec[ai:store:vectorize]
-    Vec --> VoyageAI[Voyage AI API]
-    VoyageAI --> MDB2[(MongoDB<br/>embeddingVector 1024d)]
-    MDB2 --> IDX[Vector Search Index<br/>dot-product]
-```
-
-## Tech stack
-
-| Layer | Technology |
-|---|---|
-| Runtime | FrankenPHP (worker mode) + Caddy |
-| Framework | Symfony 8 |
-| Relational DB | PostgreSQL (Doctrine ORM) |
-| Document/Vector DB | MongoDB (Doctrine ODM + Atlas Vector Search) |
-| Embedding model | Voyage AI — `voyage-multimodal-3.5` |
-| AI integration | Symfony AI Bundle (`symfony/ai-bundle`) |
-| Frontend | Webpack Encore, Stimulus, Tailwind CSS |
-
-## Requirements
-
-- Docker + Docker Compose
-- A Voyage AI API key
-- A MongoDB instance with Atlas Vector Search (local or Atlas)
-
-## Setup
-
-1. `make start` creates `.env.local` (never committed) with a random `APP_SECRET` when it does not exist, and never
-   touches an existing one. Put your own values there. `.env` holds the defaults and contains no secrets.
-
-Variables you will want to set in `.env.local`:
+`make demo` builds the images and the frontend assets, starts the stack in the `demo` environment, loads the sample
+cards and prints the URL. By default that is <https://localhost> (accept the self-signed certificate). Log in with:
 
 ```
-# Voyage AI (needed for embeddings and card matching)
-VOYAGE_API_KEY=your-voyage-key
+demo@example.com / demo-password-2026
 ```
 
-The database settings need no changes with Docker Compose.
+Card recognition in demo mode is simulated. The twelve sample cards of the invented game "Orrery Tactics" are
+bundled with the repository, and only those are recognised. On the scan page, tap a sample card to "scan" it. The demo
+makes no outbound calls and needs no Voyage key. It uses its own Postgres and MongoDB databases. `make up` brings the
+normal environment back; `make demo-smoke` checks a running demo.
 
-2. Build the images and the frontend assets, then start the containers (Docker and `make` are the only host
-   dependencies; the frontend is built in a bun container):
+The first run builds the images and takes a few minutes. If a port is taken, choose others, for example:
+
+```bash
+HTTP_PORT=8080 HTTPS_PORT=8443 HTTP3_PORT=8443 POSTGRES_PORT=15432 MONGODB_PORT=27117 make demo
+```
+
+## Run it with real data
+
+Prerequisites: Docker with Compose and `make`. Nothing else is needed on the host.
 
 ```bash
 make start
 ```
 
-   The MongoDB indexes, including the vector search index, are created when the `php` container starts.
+This builds the images and the frontend assets and starts the stack. On the first run it creates `.env.local`
+(never committed) with a random `APP_SECRET`. Put your own secrets into that file; `.env` only holds defaults:
 
-3. Run database migrations:
+```
+VOYAGE_API_KEY=...        # needed to create embeddings and to match; see https://www.voyageai.com
+# MAILER_DSN=smtp://...   # only if you enable self-registration
+```
+
+The dev stack is then reachable at <https://localhost> (HTTPS is needed for the camera). Migrations and the MongoDB
+indexes, including the vector search index, are applied when the `php` container starts.
+
+**Create a user.** Self-registration is off by default.
 
 ```bash
-make sf-migrate
+make sf c="app:user:create you@example.com"   # asks for a password, at least 12 characters
+make sf c="app:user:verify you@example.com"   # only for accounts that exist but are not verified yet
 ```
 
-## Importing card data
+Set `REGISTRATION_ENABLED=1` to open `/register`; that needs a working `MAILER_DSN` (the dev stack uses mailpit).
 
-Card data must be imported before vector search works. Currently only Weiss Schwarz is supported.
-
-1. Place JSON export files (one per set) in `files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-DB/`.
-
-2. Import into Postgres and MongoDB:
+**Import cards.** Card data is not part of this repository and you have to bring your own. Only the Weiss Schwarz
+loader exists. The directory names below are those of the community databases
+[CCondeluci/WeissSchwarz-ENG-DB](https://github.com/CCondeluci/WeissSchwarz-ENG-DB) and
+[CCondeluci/WeissSchwarz-JP-DB](https://github.com/CCondeluci/WeissSchwarz-JP-DB). Those repositories declare no
+licence: check their terms and the publisher's rights before you use the data. Put the JSON files (one per set) under
+`files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-DB/`, then:
 
 ```bash
-make sf-import-ws-jp   # Japanese
-make sf-import-ws-en   # English
+make sf-import-ws-jp     # app:load-tcg-cards --root files/WeissSchwarz-JP-DB --language=jp
+make sf-import-ws-en     # app:load-tcg-cards --root files/WeissSchwarz-ENG-DB --language=en
 ```
 
-3. Generate vector embeddings for the imported cards:
+Each file is a JSON array with one object per card. The loader (`TcgCardWeissSchwarzLoader`) reads the keys `code`,
+`rarity`, `name`, `image` (absolute URL), `set` and `expansion` and ignores the rest:
+
+```json
+[
+    {
+        "name": "Example Card",
+        "code": "ABC/W01-001",
+        "rarity": "RR",
+        "expansion": "Example Set",
+        "set": "ABC",
+        "image": "https://example.com/cards/ABC_W01_001.png"
+    }
+]
+```
+
+**Create the embeddings.** This calls Voyage AI for every card without a vector and uses your Voyage credits:
 
 ```bash
-make sf c="ai:store:vectorize --regex=<findId-pattern>"
-# e.g. all cards: --regex=.*
-# e.g. one set:   --regex=SFN
+make sf c="ai:store:vectorize --regex='.*'"   # all cards; a narrower regex on the findId limits the batch
 ```
 
-This runs in batches of 500 and can be re-run safely — it skips cards that already have embeddings.
+Chunks of 500 are sent per request and the command can be re-run: it only touches cards without a vector.
 
-## Common commands
+**Match.** Open `/match`, allow camera access and hold a card in front of the camera.
 
-```bash
-make up              # Start containers
-make down            # Stop containers
-make logs            # Follow logs
-make sh              # Shell into the PHP container
-make test            # Run PHPUnit
-make cc              # Clear Symfony cache
-make sf c="<cmd>"    # Run any bin/console command
-make assets          # Build the frontend assets once (bun container, production build)
-make assets-watch    # Rebuild the frontend assets on every change (development build)
-make sf-mongo-indexes # (Re)create the MongoDB indexes and the vector search index
-make help            # List every target
-```
+## Configuration
 
-### Code quality
+Compose reads `.env` and, through the Makefile, `.env.local`. Real environment variables win over both.
 
-```bash
-make quality         # Run all checks (ECS + PHPStan + Rector dry-run)
-make phpstan         # PHPStan static analysis (level max, 10 extensions)
-make ecs             # ECS coding standard check (PSR-12 + strict)
-make ecs-fix         # ECS auto-fix
-make rector          # Rector dry-run (PHP 8.4 + Symfony 8)
-make rector-fix      # Rector auto-fix
-make infection       # Infection mutation testing (XDEBUG_MODE=coverage)
-```
-
-### Database backup/restore
-
-```bash
-make export-postgres  # Dump Postgres to backup/postgres_backup.sql
-make import-postgres CONFIRM=yes  # Restore Postgres from that file (drops and recreates the tables)
-make export-mongo     # Dump MongoDB to backup/mongo_backup/
-make import-mongo CONFIRM=yes     # Restore MongoDB from that directory (drops the collections in the dump)
-```
-
-Destructive targets (`import-postgres`, `import-mongo`, `sf-setup-database`) refuse to run without `CONFIRM=yes`.
-
-## Application routes
-
-All routes require login except the ones marked "No" (default-deny `access_control` in `config/packages/security.yaml`).
-
-| Route | Method | Auth | Description |
-|---|---|---|---|
-| `/` | GET | Yes | Redirects to `/match` |
-| `/match` | GET | Yes | Camera scan page |
-| `/api/match` | POST | Yes | Vector-search match endpoint (multipart `image`: JPEG/PNG/WebP, max 5 MB) |
-| `/api/match/confirm` | POST | Yes | Confirm and add a matched card to collection |
-| `/browse` | GET | Yes | Browse games, sets, and cards |
-| `/collection` | GET | Yes | User's personal card collection |
-| `/register` | GET/POST | No | Registration with email verification; returns 404 unless `REGISTRATION_ENABLED=1` |
-| `/verify/email` | GET | No | Target of the verification link in the confirmation mail |
-| `/login` | GET/POST | No | Login (unverified accounts are rejected; 5 failed attempts per 15 minutes) |
-
-**Rate limiting:** `/api/match` (20 req/min) per logged-in user, sliding window. `/register` POSTs (5/hour) per client IP.
-
-## Accounts and deployment
-
-- **First user:** self-registration is off by default. Create a (verified) user with
-  `make sf c="app:user:create you@example.com"` (asks for the password; at least 12 characters). Use
-  `make sf c="app:user:verify you@example.com"` to verify an existing account manually.
-- **Registration:** set `REGISTRATION_ENABLED=1` to enable `/register`. This needs a real `MAILER_DSN`, otherwise the
-  verification mails are dropped and new users cannot log in. The dev stack delivers mail to mailpit.
-- **Reverse proxy:** set `CADDY_TRUSTED_PROXIES` (space-separated CIDRs of the proxies in front of Caddy). Without it all
-  clients behind a proxy share one IP for the login and registration limits.
-- **Production compose:** `docker compose -f compose.yaml -f compose.prod.yaml up -d` requires `APP_SECRET`,
-  `VOYAGE_API_KEY`, `POSTGRES_USER/PASSWORD/DB`, `MONGODB_USERNAME/PASSWORD/DB` and aborts if one is missing. Docker
-  Compose reads them from the shell or `--env-file`, not from `.env.local`. Database passwords end up in URLs
-  and must be URL-safe (or percent-encoded).
-- **Development stack:** `make start` runs the dev image with the Symfony profiler and debug mode enabled. Do not make
-  it reachable from untrusted networks.
-- **Bind addresses and ports:** in dev the app ports are published on `127.0.0.1` only (`APP_BIND_ADDRESS`, default
-  `127.0.0.1`); set `APP_BIND_ADDRESS=0.0.0.0` in `.env.local` for LAN access on a trusted network. Postgres, MongoDB,
-  Selenium and mailpit follow `DEV_BIND_ADDRESS` (default `127.0.0.1`). `compose.prod.yaml` publishes the app on all
-  interfaces. Every published port is configurable: `HTTP_PORT`, `HTTPS_PORT`, `HTTP3_PORT`, `POSTGRES_PORT`,
-  `MONGODB_PORT`, `SELENIUM_PORT`. To run a second clone next to a running stack, give it its own
-  `COMPOSE_PROJECT_NAME` and different ports.
-
-## Architecture
-
-### Domain structure
-
-```
-src/
-├── Controller/                  # HTTP layer — thin controllers delegating to services
-├── TcgCardMatching/             # Card recognition domain
-│   ├── CardMatcherInterface     # Port: vector-search matching
-│   ├── Query/                   # MatchQuery + MatchQueryHandler (CQRS query side)
-│   ├── Document/                # MongoDB result documents (MatchCandidate, MatchQueryResult)
-│   ├── Exception/               # Domain exceptions (VectorizationFailedException, etc.)
-│   └── ValueObject/             # RequestedObject (embeddable query)
-├── Import/
-│   ├── TcgCard/                 # Weiss Schwarz JSON loader + console commands
-│   │   └── Loader/
-│   │       └── CardLoaderInterface  # Strategy interface for card loaders
-│   └── Exception/               # Import-specific exceptions
-├── Shared/TcgCard/              # Cross-domain shared kernel
-│   ├── Entity/                  # Postgres: TcgCard, TcgSet, TcgGame
-│   ├── Document/                # MongoDB: TcgCard (with embeddingVector)
-│   └── Repository/              # TcgCardRepositoryInterface + implementations
-└── User/                        # User entity, registration, email verification
-```
-
-### Dual-database design
-
-Every card exists in two stores linked by `findId` (`cardNumber + ' ' + rarity`):
-
-- **PostgreSQL** — relational data: name, card number, rarity, set/game relations, source JSON, image URL
-- **MongoDB** — vector store: summary text, image URLs, 1024-dimensional embedding vector for Atlas Vector Search
-
-### AI integration
-
-The Symfony AI bundle (`symfony/ai-bundle`) provides the integration layer. The Voyage AI platform uses a scoped HTTP client with automatic retry (3 retries, exponential backoff, 30s timeout):
-
-| Platform | Service | HTTP Client | Purpose |
-|---|---|---|---|
-| Voyage AI | `ai.platform.voyage` | `ai.http_client.voyage` | Multimodal embeddings for vector search |
-
-### Code quality tooling
-
-| Tool | Config | Level/Sets |
+| Variable | Default | Meaning |
 |---|---|---|
-| PHPStan | `phpstan.neon` | Level max, 10 extensions, no baseline |
-| ECS | `ecs.php` | PSR-12 + common + strict + cleanCode |
-| Rector | `rector.php` | PHP 8.4 + Symfony 8 + Doctrine + PHPUnit |
-| Infection | `infection.json5` | Path coverage, MSI >= 80% |
+| `VOYAGE_API_KEY` | empty | Voyage AI key; required for matching and vectorizing outside the demo |
+| `APP_SECRET` | generated into `.env.local` | Symfony secret; required in `compose.prod.yaml` |
+| `REGISTRATION_ENABLED` | `0` | `1` enables `/register` (needs a real `MAILER_DSN`) |
+| `MAILER_DSN` | `null://null` | Mail transport; the dev stack overrides it with mailpit |
+| `MAILER_FROM` | `no-reply@example.com` | Sender of the verification mails |
+| `HTTP_PORT` / `HTTPS_PORT` / `HTTP3_PORT` | `80` / `443` / `443` | Host ports of the app |
+| `APP_BIND_ADDRESS` | `127.0.0.1` | Address the dev app ports are published on |
+| `DEV_BIND_ADDRESS` | `127.0.0.1` | Address of the Postgres, MongoDB, Selenium and mailpit ports in dev |
+| `POSTGRES_PORT` / `MONGODB_PORT` / `SELENIUM_PORT` | `5432` / `27017` / `4444` | Host ports of the dev services |
+| `CADDY_TRUSTED_PROXIES` | `127.0.0.1/32` | Space-separated CIDRs of reverse proxies in front of Caddy |
+| `SERVER_NAME` | `localhost` in Compose (`.env`: `localhost *.local`) | Host names Caddy serves |
+| `COMPOSE_PROJECT_NAME` | directory name | Set it, plus other ports, to run a second clone side by side |
 
-PHPStan extensions: `strict-rules`, `deprecation-rules`, `doctrine`, `phpunit`, `symfony`, `shipmonk/phpstan-rules`, `voku/phpstan-rules`, `tomasvotruba/cognitive-complexity`, `tomasvotruba/type-coverage`, `phpat/phpat`.
+### Accounts and deployment
 
-## Testing
+- **Development stack:** `make start` runs the dev image with the Symfony profiler and debug mode on. Do not make it
+  reachable from untrusted networks. For LAN access on a trusted network set `APP_BIND_ADDRESS=0.0.0.0`.
+- **Reverse proxy:** set `CADDY_TRUSTED_PROXIES`. Without it all clients behind a proxy share one IP for the login and
+  registration rate limits.
+- **Production compose:** `docker compose -f compose.yaml -f compose.prod.yaml up -d` requires `APP_SECRET`,
+  `VOYAGE_API_KEY`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `MONGODB_USERNAME`, `MONGODB_PASSWORD` and
+  `MONGODB_DB`, and aborts if one is missing. Compose reads them from the shell or `--env-file`, not from
+  `.env.local`. Database passwords end up in URLs and must be URL-safe or percent-encoded. The app is published on all
+  interfaces; Postgres and MongoDB are not published.
+- **MongoDB:** the stack uses the `mongodb-atlas-local` image because the vector search index needs Atlas Search. A
+  plain `mongod` will not work.
 
-```bash
-make test                                    # All tests (excluding E2E)
-make test c="--testsuite=E2E"                # E2E browser tests (requires Selenium)
-make test c="tests/path/to/FooTest.php"      # Single test file
+## How it works
+
+The browser opens the camera, waits until a card is held still in the frame and posts a cropped JPEG to
+`POST /api/match`. The server embeds the image with Voyage AI (`voyage-multimodal-3.5`, 1024 dimensions) and runs a
+MongoDB Atlas vector search (dot product, top 10) against embeddings that were created beforehand from the card
+images. Candidates scoring strictly above 0.85 are looked up in Postgres by `findId` (card number and rarity) and
+returned. One candidate is confirmed automatically, several are shown for the user to pick. `POST /api/match/confirm`
+then adds the card to the collection.
+
+```mermaid
+flowchart LR
+    Cam[Camera frame] -->|POST /api/match| API[Symfony app]
+    API -->|embed image| V[Voyage AI]
+    API -->|vector search| M[(MongoDB)]
+    API -->|findId lookup| P[(PostgreSQL)]
+    API -->|candidates| Cam
+    Cam -->|POST /api/match/confirm| API
+    API -->|add to collection| P
 ```
 
-E2E tests require the PHP container running with `APP_ENV=test` so the browser and the test kernel share the same database. CI handles this automatically. For local E2E:
+Details: [docs/architecture.md](docs/architecture.md) (stores, import pipeline, matching, tests and CI) and
+[docs/scanner.md](docs/scanner.md) (the scan page and its state machine).
+
+## Development
+
+Docker and `make` are the only host dependencies.
 
 ```bash
-APP_ENV=test docker compose up -d php
-make test c="--testsuite=E2E"
-docker compose up -d php   # switch back to dev
+make test c='--testsuite="Project Test Suite"'  # unit, functional and integration tests
+make quality                                    # ECS, PHPStan and Rector dry-run
+make assets                                     # build the frontend once (make assets-watch while developing)
+make release-check mode=static                  # release gate: static, prod, demo or all (default)
+make help                                       # every target
 ```
 
-## Documentation
+The browser tests (suite `E2E`) drive the scan page through the `selenium` service. They need the `php` container
+itself in the test environment, because the browser and the tests must share one database:
 
-- [`docs/scanner.md`](docs/scanner.md) — XState state machine, background learning, motion detection, pinch-to-zoom, frame capture, and and thresholds of the vector scanner
-- [`docs/camera.md`](docs/camera.md) — Camera calibration parameters (BG_LEARN_DURATION, BG_LEARN_ALPHA)
-- [`CLAUDE.md`](CLAUDE.md) — Instructions for Claude Code AI assistant
+```bash
+APP_ENV=test make up && make test c='--testsuite=E2E'; make up
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions and the pull request checklist. The `.claude/` folder and
+`CLAUDE.md` hold guidance for AI coding assistants and can be ignored by everyone else.
+
+## Scope and limitations
+
+- A hobby project, maintained in spare time.
+- One game loader only (Weiss Schwarz). `CardLoaderInterface` is the extension point for others.
+- Matching is vector search only; there is no re-ranking and no fallback when no candidate scores above 0.85. An
+  LLM-based scan existed once, was removed and is on the roadmap.
+- No hosted instance: you run it yourself. The setup is single-node (one app container, one Postgres, one MongoDB).
+- Recognition quality depends on the image data you embed and on lighting and camera. There are no accuracy numbers.
+- The project has not been security-audited. See [SECURITY.md](SECURITY.md) for reporting problems.
+
+## Roadmap
+
+Intentions, not promises:
+
+- LLM-assisted scanning as a second opinion next to vector search
+- Loaders for more card games
+- Market price data
+- UI polish
+
+## Data and privacy
+
+- **Camera frames** are sent to the server. Outside the demo, each frame that is matched is also sent to Voyage AI
+  to be embedded; check their terms before you scan anything you consider private. In demo mode nothing leaves the
+  machine.
+- **Not stored:** the uploaded image is read from PHP's temporary file and is never saved by this app.
+- **Stored in PostgreSQL:** accounts (email, password hash, roles, verified flag), the cards, sets and games you
+  imported, and each user's collection (a link between user and card).
+- **Stored in MongoDB:** the card documents with their embeddings, and a short-lived match result per request
+  (references to the matched cards and a timestamp), which a TTL index deletes after one hour.
+- **Third parties:** besides Voyage AI, the app contacts none. The templates and frontend assets load no analytics,
+  trackers, CDN scripts, fonts or other external resources; the frontend is built locally and served by the app.
+
+## Trademarks and card data
+
+This is an unofficial fan project. It is not affiliated with or endorsed by Bushiroad or any other card game
+publisher. Card names, texts and images belong to their owners. The repository ships no card images or card data,
+except the invented cards of the demo. You are responsible for the data you import and for having the right to use it.
+
+## License
+
+[MIT](LICENSE), copyright 2026 Kevin Mauel.
