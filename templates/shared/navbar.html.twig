@@ -1,6 +1,7 @@
 {# Navbar #}
 <nav aria-label="{{ 'nav.main'|trans }}" class="navbar bg-base-100 shadow-md px-4 sticky top-0 z-50">
-    <div class="navbar-start">
+    {# Start and end take the room they need (not half each), so the name stays on one line on a phone #}
+    <div class="navbar-start w-auto grow">
         <div class="dropdown">
             <div tabindex="0" class="btn btn-ghost lg:hidden" role="button" aria-label="{{ 'nav.open_menu'|trans }}">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -15,7 +16,7 @@
                 {% endblock %}
             </ul>
         </div>
-        <a href="{{ path('app_match') }}" class="flex items-center gap-2 text-xl font-bold text-primary">
+        <a href="{{ path('app_match') }}" class="flex items-center gap-2 text-lg sm:text-xl font-bold text-primary whitespace-nowrap">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                       d="M3 10h4l3-7 4 14 3-7h4" />
@@ -34,7 +35,7 @@
         </ul>
     </div>
 
-    <div class="navbar-end gap-2">
+    <div class="navbar-end w-auto shrink-0 gap-1 sm:gap-2">
         {% include 'shared/_language_switch.html.twig' %}
         {% if app.user %}
             <div class="dropdown dropdown-end">
