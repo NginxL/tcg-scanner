@@ -27,6 +27,7 @@ services:
     # please note that last definitions always *replace* previous ones
 
     App\Shared\TcgCard\Repository\TcgGameRepositoryInterface: '@App\Shared\TcgCard\Repository\TcgGameRepository'
+    App\Shared\TcgCard\Repository\TcgSetRepositoryInterface: '@App\Shared\TcgCard\Repository\TcgSetRepository'
     App\User\Repository\UserRepositoryInterface: '@App\User\Repository\UserRepository'
     App\User\Repository\CollectionEntryRepositoryInterface: '@App\User\Repository\CollectionEntryRepository'
 

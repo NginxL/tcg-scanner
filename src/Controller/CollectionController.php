@@ -19,6 +19,8 @@ final class CollectionController extends AbstractController
 {
     public const string CSRF_TOKEN_ID = 'collection';
 
+    public const string RETURN_TO_CARD = 'card';
+
     private const int PER_PAGE = 24;
 
     public function __construct(
@@ -42,39 +44,52 @@ final class CollectionController extends AbstractController
     }
 
     #[Route('/collection/card/{id}/increase', name: 'app_collection_increase', requirements: [
-        'id' => '\d+',
+        'id' => '\d{1,9}',
     ], methods: ['POST'])]
     #[IsGranted('ROLE_USER')]
     public function increase(Request $request, TcgCard $card): RedirectResponse
     {
         $this->denyUnlessTokenIsValid($request);
-        $this->collection->increase($this->currentUser(), $card);
+        $quantity = $this->collection->increase($this->currentUser(), $card);
+        if ($quantity > 0) {
+            $this->addFlash('success', sprintf('Added a copy of %s. You now own %d.', $card->getName(), $quantity));
+        }
 
-        return $this->backToCollection($request);
+        return $this->backAfterChange($request, $card);
     }
 
     #[Route('/collection/card/{id}/decrease', name: 'app_collection_decrease', requirements: [
-        'id' => '\d+',
+        'id' => '\d{1,9}',
     ], methods: ['POST'])]
     #[IsGranted('ROLE_USER')]
     public function decrease(Request $request, TcgCard $card): RedirectResponse
     {
         $this->denyUnlessTokenIsValid($request);
-        $this->collection->decrease($this->currentUser(), $card);
+        $user = $this->currentUser();
+        if ($this->collection->quantityOf($user, $card) > 0) {
+            $quantity = $this->collection->decrease($user, $card);
+            $this->addFlash('success', $quantity > 0
+                ? sprintf('Removed a copy of %s. You now own %d.', $card->getName(), $quantity)
+                : sprintf('Removed %s from your collection.', $card->getName()));
+        }
 
-        return $this->backToCollection($request);
+        return $this->backAfterChange($request, $card);
     }
 
     #[Route('/collection/card/{id}/remove', name: 'app_collection_remove', requirements: [
-        'id' => '\d+',
+        'id' => '\d{1,9}',
     ], methods: ['POST'])]
     #[IsGranted('ROLE_USER')]
     public function remove(Request $request, TcgCard $card): RedirectResponse
     {
         $this->denyUnlessTokenIsValid($request);
-        $this->collection->remove($this->currentUser(), $card);
+        $user = $this->currentUser();
+        if ($this->collection->quantityOf($user, $card) > 0) {
+            $this->collection->remove($user, $card);
+            $this->addFlash('success', sprintf('Removed %s from your collection.', $card->getName()));
+        }
 
-        return $this->backToCollection($request);
+        return $this->backAfterChange($request, $card);
     }
 
     private function currentUser(): User
@@ -97,6 +112,21 @@ final class CollectionController extends AbstractController
         if (! $this->isCsrfTokenValid(self::CSRF_TOKEN_ID, \is_string($token) ? $token : null)) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
+    }
+
+    /**
+     * The forms on the card page send `return=card`; every other value (the collection forms send none) goes back to
+     * the list. The target is chosen from this fixed set, a URL from the request is never used.
+     */
+    private function backAfterChange(Request $request, TcgCard $card): RedirectResponse
+    {
+        if ($request->request->getString('return') === self::RETURN_TO_CARD) {
+            return $this->redirectToRoute('app_card_show', [
+                'id' => $card->getId(),
+            ]);
+        }
+
+        return $this->backToCollection($request);
     }
 
     /**

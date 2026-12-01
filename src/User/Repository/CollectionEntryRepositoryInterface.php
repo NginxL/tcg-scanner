@@ -45,4 +45,9 @@ interface CollectionEntryRepositoryInterface
     public function totals(User $user): CollectionTotals;
 
     public function filterOptions(User $user): FilterOptions;
+
+    /**
+     * The number of copies the user owns of the card, 0 if the card is not in the collection.
+     */
+    public function quantityOf(User $user, TcgCard $card): int;
 }

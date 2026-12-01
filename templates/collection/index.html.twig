@@ -3,8 +3,9 @@
 
 {% block title %}My Collection{% endblock %}
 
-{% macro card_form(route, card, filter, page, label, text, class, buttonLabel) %}
-    <form method="post" action="{{ path(route, {id: card.id}) }}">
+{% macro card_form(route, card, filter, page, label, text, class, confirm = null) %}
+    <form method="post" action="{{ path(route, {id: card.id}) }}"
+          {% if confirm is not null %}data-controller="confirm" data-confirm-message-value="{{ confirm }}" data-action="submit->confirm#ask"{% endif %}>
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('collection') }}">
         {% if filter.query != '' %}<input type="hidden" name="q" value="{{ filter.query }}">{% endif %}
         {% if filter.gameId is not null %}<input type="hidden" name="game" value="{{ filter.gameId }}">{% endif %}
@@ -128,7 +129,7 @@
 
                             <div class="p-4 space-y-2">
                                 <h3 class="font-bold text-sm truncate group-hover:text-primary transition-colors">
-                                    {{ card.name }}
+                                    <a href="{{ path('app_card_show', {id: card.id}) }}" class="hover:underline">{{ card.name }}</a>
                                 </h3>
                                 <div class="flex flex-wrap gap-1">
                                     <span class="badge badge-ghost badge-xs opacity-70">{{ card.cardNumber }}</span>
@@ -140,7 +141,8 @@
                                     {{ ui.card_form('app_collection_increase', card, filter, page.page,
                                         'Add one copy of ' ~ card.name, '+1', 'btn-outline') }}
                                     {{ ui.card_form('app_collection_remove', card, filter, page.page,
-                                        'Remove ' ~ card.name ~ ' from the collection', 'Remove', 'btn-ghost text-error') }}
+                                        'Remove ' ~ card.name ~ ' from the collection', 'Remove', 'btn-ghost text-error',
+                                        'Remove ' ~ card.name ~ ' and all its copies from your collection?') }}
                                 </div>
                             </div>
                         </div>

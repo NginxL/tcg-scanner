@@ -174,6 +174,19 @@ class CollectionEntryRepository extends ServiceEntityRepository implements Colle
         return new FilterOptions($games, $sets, array_map(strval(...), $rarities));
     }
 
+    public function quantityOf(User $user, TcgCard $card): int
+    {
+        $quantity = $this->getEntityManager()->getConnection()->fetchOne(
+            sprintf('SELECT quantity FROM %s WHERE user_id = :user AND tcg_card_id = :card', $this->table()),
+            [
+                'user' => $user->getId(),
+                'card' => $card->getId(),
+            ],
+        );
+
+        return \is_int($quantity) ? $quantity : 0;
+    }
+
     private function filteredQuery(User $user, CollectionFilter $filter): QueryBuilder
     {
         $queryBuilder = $this->createQueryBuilder('e')

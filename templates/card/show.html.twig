@@ -1,0 +1,71 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ card.name }}{% endblock %}
+
+{% macro action_form(route, card, label, text, class, confirm = null) %}
+    <form method="post" action="{{ path(route, {id: card.id}) }}"
+          {% if confirm is not null %}data-controller="confirm" data-confirm-message-value="{{ confirm }}" data-action="submit->confirm#ask"{% endif %}>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('collection') }}">
+        <input type="hidden" name="return" value="card">
+        <button type="submit" class="btn btn-sm {{ class }}" aria-label="{{ label }}">{{ text }}</button>
+    </form>
+{% endmacro %}
+
+{% block content %}
+    {% import _self as ui %}
+    <div class="max-w-3xl mx-auto space-y-6">
+        <nav class="text-sm" aria-label="Back">
+            <a href="{{ path('app_collection') }}" class="link link-hover opacity-70">&larr; My collection</a>
+        </nav>
+
+        <article class="grid md:grid-cols-2 gap-8 bg-base-100 p-6 rounded-2xl shadow-sm border border-base-300" data-card-id="{{ card.id }}">
+            <div class="aspect-[2/3] overflow-hidden rounded-xl bg-base-200">
+                {% if card.image %}
+                    <img src="{{ asset(card.image) }}" alt="{{ card.name }}" class="w-full h-full object-contain" referrerpolicy="no-referrer">
+                {% endif %}
+            </div>
+
+            <div class="space-y-5">
+                <h1 class="text-2xl font-extrabold" data-testid="card-name">{{ card.name }}</h1>
+
+                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+                    <dt class="opacity-60">Number</dt>
+                    <dd data-testid="card-number">{{ card.cardNumber }}</dd>
+                    <dt class="opacity-60">Rarity</dt>
+                    <dd data-testid="card-rarity">{{ card.rarity }}</dd>
+                    <dt class="opacity-60">{{ sets|length == 1 ? 'Game and set' : 'Games and sets' }}</dt>
+                    <dd data-testid="card-sets">
+                        {% for set in sets %}
+                            <div>{{ set.tcgGame.name }} ({{ set.tcgGame.language|upper }}): {{ set.name }} <span class="font-mono opacity-70">{{ set.code }}</span></div>
+                        {% else %}
+                            <span class="opacity-60">Not listed in a set</span>
+                        {% endfor %}
+                    </dd>
+                </dl>
+
+                <section class="space-y-3 border-t border-base-300 pt-4" aria-labelledby="owned-heading">
+                    <h2 id="owned-heading" class="font-bold">In my collection</h2>
+                    <p data-testid="card-quantity">
+                        {% if quantity > 0 %}
+                            You own {{ quantity }} {{ quantity == 1 ? 'copy' : 'copies' }}.
+                        {% else %}
+                            You do not own this card yet.
+                        {% endif %}
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        {% if quantity > 0 %}
+                            {{ ui.action_form('app_collection_decrease', card, 'Remove one copy of ' ~ card.name, '−1', 'btn-outline') }}
+
+                            {{ ui.action_form('app_collection_increase', card, 'Add one copy of ' ~ card.name, '+1', 'btn-outline') }}
+                            {{ ui.action_form('app_collection_remove', card, 'Remove ' ~ card.name ~ ' from the collection', 'Remove', 'btn-ghost text-error',
+                                'Remove ' ~ card.name ~ ' and all its copies from your collection?') }}
+                        {% endif %}
+                    </div>
+                    {% if quantity == 0 %}
+                        <p class="text-sm opacity-60">Scan the card to add it to your collection.</p>
+                    {% endif %}
+                </section>
+            </div>
+        </article>
+    </div>
+{% endblock %}

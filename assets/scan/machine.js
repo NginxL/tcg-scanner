@@ -6,8 +6,16 @@ import { CONFIRMED_RESET, ERROR_DISPLAY, STABILIZE_DELAY } from './config.js';
 
 /** States in which the picture is watched for motion (a moving picture sends CARD_REMOVED). */
 export const MOTION_WATCHED_STATES = [
-    'stabilizing', 'scanning', 'choosing', 'confirming', 'success', 'confirmed', 'awaitingRemoval',
+    'stabilizing', 'scanning', 'choosing', 'confirming', 'success', 'confirmed', 'awaitingRemoval', 'undone',
 ];
+
+/**
+ * The candidates of the last match that are not the card that was confirmed: what a correction offers.
+ * @param {{candidates: object[], confirmedFindId: string|null}} context
+ */
+function alternativesOf(context) {
+    return context.candidates.filter((candidate) => candidate.tcgCard.findId !== context.confirmedFindId);
+}
 
 /**
  * @param {{
@@ -18,12 +26,18 @@ export const MOTION_WATCHED_STATES = [
  *   hasCamera: () => boolean,
  *   showResult: (event: object, actor: object) => void,
  *   showError: (label: string) => void,
- *   showChoices: (candidates: object[], choose: (findId: string) => void) => void,
+ *   showChoices: (candidates: object[], choose: (findId: string) => void, statusText?: string) => void,
+ *   showUndo: (canReselect: boolean) => void,
+ *   showUndone: () => void,
  *   scan: (sampleBlob: Blob|null) => Promise<{candidates: object[]}>,
  *   confirm: (findId: string) => Promise<{tcgCard: {name: string, findId: string}}>,
+ *   undo: (findId: string) => Promise<{tcgCard: {name: string, findId: string, quantity: number}}>,
  * }} hooks
  */
 export function createScanMachine(hooks) {
+    // UNDO (event field `reselect`: true for "wrong card") is accepted while the confirmed card is still in the frame
+    const undoTransition = { guard: 'hasConfirmedCard', target: 'undoing', actions: 'rememberUndoKind' };
+
     return setup({
         actions: {
             rememberError: assign({
@@ -37,6 +51,21 @@ export function createScanMachine(hooks) {
                 event.output.candidates,
                 (findId) => self.send({ type: 'CARD_CHOSEN', findId }),
             ),
+            // The correction: the same candidates as before, without the card that was taken back
+            showAlternatives: ({ context, self }) => hooks.showChoices(
+                alternativesOf(context),
+                (findId) => self.send({ type: 'CARD_CHOSEN', findId }),
+                'COPY TAKEN BACK - PICK THE RIGHT CARD',
+            ),
+            rememberCandidates: assign({ candidates: ({ event }) => event.output.candidates }),
+            rememberConfirmed: assign({ confirmedFindId: ({ context }) => context.pendingFindId }),
+            forgetConfirmed: assign({ confirmedFindId: null }),
+            rememberUndoKind: assign({ reselect: ({ event }) => event.reselect === true }),
+            // Only while there is a confirmed card to take back (not after NO MATCH or a finished undo)
+            showUndo: ({ context }) => {
+                if (context.confirmedFindId !== null) hooks.showUndo(alternativesOf(context).length > 0);
+            },
+            showUndone: () => hooks.showUndone(),
         },
         guards: {
             hasSingleCandidate: ({ event }) => event.output.candidates.length === 1,
@@ -45,20 +74,37 @@ export function createScanMachine(hooks) {
             hasCamera: () => hooks.hasCamera(),
             // A card that was not recognised would be sent again and again while it lies in the frame
             mustWaitForRemoval: ({ context }) => hooks.hasCamera() && context.errorLabel === LABEL_NO_MATCH,
+            // Something was confirmed on this card and not taken back yet
+            hasConfirmedCard: ({ context }) => context.confirmedFindId !== null,
+            wantsReselect: ({ context }) => context.reselect && alternativesOf(context).length > 0,
             isDailyLimit: ({ event }) => event.error instanceof ApiFailure && event.error.label === LABEL_DAILY_LIMIT,
         },
         actors: {
             doScan: fromPromise(({ input }) => hooks.scan(input.sampleBlob)),
             // Resolves with { tcgCard: { name, findId } }
             doConfirm: fromPromise(({ input }) => hooks.confirm(input.findId)),
+            // Takes one copy back (the undo of doConfirm)
+            doUndo: fromPromise(({ input }) => hooks.undo(input.findId)),
         },
     }).createMachine({
         id: 'scanner',
-        context: { pendingFindId: null, sampleBlob: null, errorLabel: null },
+        context: {
+            pendingFindId: null,
+            sampleBlob: null,
+            errorLabel: null,
+            // The candidates of the last match, the card that was confirmed (null: nothing to take back) and whether
+            // the undo was a correction ("wrong card": offer the other candidates)
+            candidates: [],
+            confirmedFindId: null,
+            reselect: false,
+        },
         initial: 'idle',
         states: {
             idle: {
-                entry: ['resetUI', assign({ sampleBlob: null })],
+                entry: [
+                    'resetUI',
+                    assign({ sampleBlob: null, candidates: [], confirmedFindId: null, reselect: false }),
+                ],
                 on: {
                     SCAN_TICK: 'stabilizing',
                     SAMPLE_PICKED: {
@@ -84,12 +130,15 @@ export function createScanMachine(hooks) {
                         {
                             guard: 'hasSingleCandidate',
                             target: 'confirming',
-                            actions: assign({ pendingFindId: ({ event }) => event.output.candidates[0].tcgCard.findId }),
+                            actions: [
+                                'rememberCandidates',
+                                assign({ pendingFindId: ({ event }) => event.output.candidates[0].tcgCard.findId }),
+                            ],
                         },
                         {
                             guard: 'hasMultipleCandidates',
                             target: 'choosing',
-                            actions: 'showChoices',
+                            actions: ['rememberCandidates', 'showChoices'],
                         },
                     ],
                     onError: [
@@ -112,7 +161,7 @@ export function createScanMachine(hooks) {
                 invoke: {
                     src: 'doConfirm',
                     input: ({ context }) => ({ findId: context.pendingFindId }),
-                    onDone: { target: 'success', actions: 'showResult' },
+                    onDone: { target: 'success', actions: ['rememberConfirmed', 'showResult'] },
                     onError: { target: 'failed', actions: 'rememberError' },
                 },
                 on: { CARD_REMOVED: 'idle' },
@@ -129,7 +178,10 @@ export function createScanMachine(hooks) {
             },
             // Final state: no further scans (and no further paid calls) until the page is reloaded
             limitReached: { entry: 'showError' },
-            success: { on: { CONFIRMED: 'confirmed', CARD_REMOVED: 'idle' } },
+            success: {
+                entry: 'showUndo',
+                on: { CONFIRMED: 'confirmed', CARD_REMOVED: 'idle', UNDO: undoTransition },
+            },
             confirmed: {
                 entry: 'showConfirmed',
                 after: {
@@ -138,14 +190,15 @@ export function createScanMachine(hooks) {
                         { target: 'idle' },
                     ],
                 },
-                on: { CARD_REMOVED: 'idle' },
+                on: { CARD_REMOVED: 'idle', UNDO: undoTransition },
             },
             // The card that was just handled is still in the frame: no new scan (a paid call, and another copy in the
             // collection) until it has left. CARD_GONE comes from the presence check of the controller; the camera
             // is not re-calibrated here, so the old background is still the reference.
             awaitingRemoval: {
-                entry: () => hooks.awaitRemoval(),
+                entry: [() => hooks.awaitRemoval(), 'showUndo'],
                 on: {
+                    UNDO: undoTransition,
                     CARD_GONE: 'idle',
                     CARD_REMOVED: 'idle',
                     SAMPLE_PICKED: {
@@ -153,6 +206,30 @@ export function createScanMachine(hooks) {
                         actions: assign({ sampleBlob: ({ event }) => event.blob }),
                     },
                 },
+            },
+            // One copy is being taken back (POST /api/collection/decrease). A correction goes to the choice among the
+            // other candidates of the same match, a plain undo ends here. No new match request is made either way.
+            undoing: {
+                entry: () => hooks.setStatus('TAKING BACK...'),
+                invoke: {
+                    src: 'doUndo',
+                    input: ({ context }) => ({ findId: context.confirmedFindId }),
+                    onDone: [
+                        { guard: 'wantsReselect', target: 'choosing', actions: ['showAlternatives', 'forgetConfirmed'] },
+                        { target: 'undone', actions: 'forgetConfirmed' },
+                    ],
+                    onError: { target: 'failed', actions: 'rememberError' },
+                },
+            },
+            undone: {
+                entry: 'showUndone',
+                after: {
+                    [ERROR_DISPLAY]: [
+                        { guard: 'hasCamera', target: 'awaitingRemoval' },
+                        { target: 'idle' },
+                    ],
+                },
+                on: { CARD_REMOVED: 'idle' },
             },
         },
     });

@@ -120,6 +120,12 @@ one. The response is `{"tcgCard": {"name", "findId", "quantity"}}`. The endpoint
 out of an earlier match. There is no server-side score check or auto-add; confirmation is always an explicit client
 call.
 
+`POST /api/collection/decrease` (`ApiCollectionController`) is the undo of that call: JSON `{"findId": "..."}`, 404 if
+the card is unknown, and one copy less for the user (`quantityOf()` first, then `decrease()`; the last copy removes the
+entry). A card the user does not own is not changed: the answer is `quantity: 0` and `removed: false`. The response is
+`{"tcgCard": {"name", "findId", "quantity"}, "removed": bool}`. It uses the same token id and header as the confirm
+call (`api_match`, `X-CSRF-Token`) and the same error format.
+
 ## Collection
 
 `User/Entity/CollectionEntry` is one row of `user_tcg_card`: user, card, `quantity` (at least 1, also a database
@@ -139,7 +145,16 @@ collection) are one query each: six queries per page view, independent of the si
 
 The buttons are `POST /collection/card/{id}/increase|decrease|remove` with the stateless CSRF token id `collection`
 (a request from another origin gets 403). They answer with a redirect to `/collection` with the validated search,
-filter and page parameters of the form; a card the user does not own is left alone and answered the same way.
+filter and page parameters of the form; a card the user does not own is left alone and answered the same way. A
+change that happened is announced by a flash message (shown as a toast by the base layout). The forms of the card page
+add `return=card` and are answered with a redirect to `/card/{id}`; the target comes from this one fixed value, no
+other value (and no URL) is used. "Remove" carries the Stimulus controller `confirm` (`assets/controllers/`), which
+asks before the form is sent.
+
+`GET /card/{id}` (`CardController`, `ROLE_USER`, `id` digits only, 404 otherwise) shows one card: image, name, number,
+rarity, its games and sets (`TcgSetRepository::findByCard()`, one query) and the number of copies the user owns
+(`quantityOf()`), four queries per view independent of the size of the collection
+(`CardControllerTest::testQueryCountDoesNotGrowWithTheCollection`). The card page has no prices.
 
 ## Accounts and security
 
@@ -170,7 +185,8 @@ filter and page parameters of the form; a card the user does not own is left alo
   `POST /api/match/confirm` additionally require the token id `api_match` in the `X-CSRF-Token` header (the scan page
   embeds it and its `fetch` helper sends it); otherwise they answer 403 with a JSON error, before the rate limiter and
   before any work. The buttons of the collection page use the token id `collection` the same way (the field is a
-  placeholder, the check is the origin check). Logout is `POST /logout` only (`logout.enable_csrf`); `GET /logout` is a 405. Form token fields carry no
+  placeholder, the check is the origin check). `POST /api/collection/decrease` uses the `api_match` token like the
+  confirm call. Logout is `POST /logout` only (`logout.enable_csrf`); `GET /logout` is a 405. Form token fields carry no
   `data-controller="csrf-protection"` (`framework.form.csrf_protection.field_attr: {}`), so browsers never add the
   double-submit cookie: the manager remembers per session which strategy it has seen and would later refuse the logout
   form and the API calls, which send no cookie. Scripts must stay on one strategy too: `bin/demo-smoke.sh` logs in

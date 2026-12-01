@@ -70,6 +70,10 @@ Four jobs (`.github/workflows/ci.yaml`):
 
 Infection is run locally with `make infection`.
 
+After rebuilding the frontend (`make assets`) clear the test cache and restart `php` (`APP_ENV=test php bin/console
+cache:clear --env=test`, `docker compose restart php`): the page lists the old bundle file names until then and the
+E2E tests wait for a status that never comes.
+
 Browser tests collect the browser console (`goog:loggingPrefs`) and fail on a Content-Security-Policy violation
 ("Refused to ..."); the Twig worker keeps compiled templates, so restart the `php` container after editing a template
 when you run the E2E suite against a running stack.

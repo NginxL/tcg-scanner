@@ -252,8 +252,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions and the pull request chec
 - One game loader only (Weiss Schwarz). `CardLoaderInterface` is the extension point for others.
 - Matching is vector search only; there is no re-ranking and no fallback when no candidate scores above 0.85. An
   LLM-based scan existed once, was removed and is on the roadmap.
-- A single candidate above the threshold is added to the collection without a confirmation tap, and the scan page has
-  no undo yet. Scanning a card you already own adds a copy; copies and cards are removed on the collection page.
+- A single candidate above the threshold is added to the collection without a confirmation tap; the scan page has an
+  Undo button (and "Wrong card" when the match had several candidates) while the card is in the frame. Scanning a card
+  you already own adds a copy; copies and cards are removed on the collection page or the card page.
 - No hosted instance: you run it yourself. The setup is single-node (one app container, one Postgres, one MongoDB).
 - Recognition quality depends on the image data you embed and on lighting and camera. There are no accuracy numbers.
 - The project has not been security-audited. See [SECURITY.md](SECURITY.md) for reporting problems.
