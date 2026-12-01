@@ -77,7 +77,8 @@ Card JSON files go under `files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-
 
 `POST /api/match` (`ApiMatchController::index`), in this order:
 
-1. `ROLE_USER` is required; anonymous requests are redirected to the login page like everywhere else.
+1. `ROLE_USER` is required; anonymous requests are redirected to the login page like everywhere else. The CSRF check
+   follows (403 JSON, see below under CSRF).
 2. Rate limit `api_match`: 20 requests per minute, sliding window, keyed by user (`config/packages/rate_limiter.yaml`).
    Exceeding it returns 429.
 3. The multipart field `image` must exist (400) and pass the `Image` constraint: at most 5 MB (413), JPEG, PNG or WebP
@@ -108,12 +109,36 @@ There is no server-side score check or auto-add; confirmation is always an expli
 ## Accounts and security
 
 - **Access control** (`config/packages/security.yaml`): default deny. Only `/login`, `/logout`, `/register`,
-  `/verify/email`, `/build/`, `/assets/` and `/favicon.svg` are public; everything else needs `ROLE_USER`.
+  `/verify/email`, `/verify/resend`, `/build/`, `/assets/` and `/favicon.svg` are public; everything else needs
+  `ROLE_USER`.
 - **Registration** is off by default: `/register` returns 404 unless `REGISTRATION_ENABLED=1`. POSTs are limited to
   5 per hour per client IP. Passwords need 12 characters (`StrongPassword`, also checked against the Have I Been
   Pwned list outside the test environment). The account stays unverified until the link in the confirmation mail is
   opened, and `UserChecker` rejects unverified logins after the password check. Enabling registration needs a real
   `MAILER_DSN`.
+- **No account enumeration on registration**: the database unique index on `user.email` is the only uniqueness check
+  (there is no `UniqueEntity` validator message). Registering an address that already has an account gives the same
+  redirect and flash as a new registration, creates nothing and mails the existing account a notice that points to the
+  login page and the resend form. The password is hashed before the lookup so both paths cost about the same; a race
+  between two registrations is caught as `UniqueConstraintViolationException` and treated the same way.
+- **Resending the confirmation mail**: `/verify/resend` (404 while registration is off) takes an address, sends the mail
+  through `EmailVerifier` only for an existing, unverified account, and always answers with the same flash and a
+  redirect to the login page. POSTs are limited to 5 per hour per client IP (`verification_resend`). The mail is sent
+  inside the request, so an answer for an existing unverified account takes as long as the SMTP exchange; that
+  difference is not hidden.
+- **E-mail addresses** are trimmed and lower-cased by the `Email` value object (the Doctrine `email` type applies the
+  same normalisation to plain string lookups), and `UserRepository::loadUserByIdentifier()` backs the user provider, so
+  login ignores the case. Existing rows were lower-cased by a migration, except those that would collide.
+- **CSRF**: the login form, the logout form and the registration and resend forms use Symfony's stateless CSRF
+  protection (`config/packages/csrf.yaml`, `SameOriginCsrfTokenManager`): a token is valid when the request is
+  same-origin (`Sec-Fetch-Site`, else `Origin`/`Referer`) or carries the double-submit cookie. `POST /api/match` and
+  `POST /api/match/confirm` additionally require the token id `api_match` in the `X-CSRF-Token` header (the scan page
+  embeds it and its `fetch` helper sends it); otherwise they answer 403 with a JSON error, before the rate limiter and
+  before any work. Logout is `POST /logout` only (`logout.enable_csrf`); `GET /logout` is a 405. Form token fields carry no
+  `data-controller="csrf-protection"` (`framework.form.csrf_protection.field_attr: {}`), so browsers never add the
+  double-submit cookie: the manager remembers per session which strategy it has seen and would later refuse the logout
+  form and the API calls, which send no cookie. Scripts must stay on one strategy too: `bin/demo-smoke.sh` logs in
+  with a constant token and an `Origin`, like a browser.
 - **Users from the console**: `app:user:create <email>` (verified user, asks for the password) and
   `app:user:verify <email>`.
 - **Login**: CSRF-protected form, `login_throttling` of 5 attempts per 15 minutes; session cookies are `httponly`,
@@ -128,6 +153,10 @@ There is no server-side score check or auto-add; confirmation is always an expli
   `CADDY_TRUSTED_PROXIES` (spaces to commas) unless it is set explicitly. Only `X-Forwarded-For/-Proto/-Port` are
   trusted, not the host header. Behind a reverse proxy set `CADDY_TRUSTED_PROXIES` to the proxy's CIDR, otherwise all
   clients share one IP for the login and registration limits.
+- **HSTS**: `compose.prod.yaml` sets `Strict-Transport-Security: max-age=31536000` (one year, no `includeSubDomains`, no
+  `preload`) through `CADDY_SERVER_EXTRA_DIRECTIVES`; dev, demo and test do not, because their certificates come from
+  Caddy's internal CA and HSTS would make the browser warning impossible to bypass. `bin/release-check.sh prod` asserts
+  the header and `bin/demo-smoke.sh` asserts its absence.
 - **TLS**: `frankenphp/Caddyfile` has no `tls` directive. The dev, demo and test stacks add `tls internal` through
   `CADDY_SERVER_EXTRA_DIRECTIVES` in `compose.override.yaml` (and serve `php:443` for the E2E browser). Production gets
   automatic HTTPS for `SERVER_NAME`, or `SERVER_NAME=:80` behind a TLS-terminating proxy.

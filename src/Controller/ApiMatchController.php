@@ -25,6 +25,10 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 final class ApiMatchController extends AbstractController
 {
+    public const string CSRF_TOKEN_ID = 'api_match';
+
+    public const string CSRF_HEADER = 'X-CSRF-Token';
+
     private const string MAX_UPLOAD_SIZE = '5Mi';
 
     private const string DEMO_NOTICE = 'Demo mode recognises only the sample cards. Pick one of the sample cards below the scanner.';
@@ -49,6 +53,10 @@ final class ApiMatchController extends AbstractController
     #[IsGranted('ROLE_USER')]
     public function index(Request $request): JsonResponse
     {
+        if (! $this->hasValidCsrfToken($request)) {
+            return $this->csrfRejection();
+        }
+
         // Keyed by the authenticated user, not the client IP: behind a proxy / NAT the IP is shared or spoofable.
         $limiter = $this->apiMatchLimiter->create($this->getUser()?->getUserIdentifier() ?? 'anonymous');
         if (! $limiter->consume()->isAccepted()) {
@@ -88,6 +96,10 @@ final class ApiMatchController extends AbstractController
     #[IsGranted('ROLE_USER')]
     public function confirm(Request $request): JsonResponse
     {
+        if (! $this->hasValidCsrfToken($request)) {
+            return $this->csrfRejection();
+        }
+
         $user = $this->getUser();
         if (! $user instanceof User) {
             throw $this->createAccessDeniedException();
@@ -111,6 +123,23 @@ final class ApiMatchController extends AbstractController
         }
 
         return new JsonResponse($confirmResult->toArray());
+    }
+
+    /**
+     * Stateless CSRF check (SameOriginCsrfTokenManager): the page sends the token in a custom header, which a
+     * cross-site form cannot set and a cross-site fetch() cannot send without a CORS preflight, and the manager
+     * additionally requires a same-origin Sec-Fetch-Site / Origin / Referer (or a double-submit cookie).
+     */
+    private function hasValidCsrfToken(Request $request): bool
+    {
+        return $this->isCsrfTokenValid(self::CSRF_TOKEN_ID, $request->headers->get(self::CSRF_HEADER));
+    }
+
+    private function csrfRejection(): JsonResponse
+    {
+        return $this->json([
+            'error' => 'Invalid CSRF token',
+        ], Response::HTTP_FORBIDDEN);
     }
 
     private function findUploadViolation(UploadedFile $image): ?ConstraintViolationInterface

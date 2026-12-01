@@ -1,0 +1,54 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Resend confirmation email · TCG Scanner{% endblock %}
+
+{% block content %}
+    <div class="min-h-[80vh] flex items-center justify-center py-8">
+        <div class="card bg-base-100 shadow-xl w-full max-w-md">
+            <div class="card-body gap-6">
+
+                <div class="text-center">
+                    <h1 class="text-2xl font-bold">Resend confirmation email</h1>
+                    <p class="text-base-content/60 text-sm mt-1">
+                        Enter the address you signed up with. If an unconfirmed account exists for it, we send a new link.
+                    </p>
+                </div>
+
+                {% if resendForm.vars.errors|length %}
+                    <div class="alert alert-error">
+                        <ul class="list-disc list-inside text-sm">
+                            {% for error in resendForm.vars.errors %}
+                                <li>{{ error.message }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+
+                {{ form_start(resendForm, { attr: { class: 'flex flex-col gap-4', novalidate: 'novalidate' } }) }}
+
+                <fieldset class="fieldset">
+                    <legend class="fieldset-legend">Email</legend>
+                    {{ form_widget(resendForm.email, {
+                        attr: { class: 'input input-bordered w-full', placeholder: 'you@example.com' }
+                    }) }}
+                    {% if resendForm.email.vars.errors|length %}
+                        <p class="fieldset-label text-error text-xs">
+                            {{ form_errors(resendForm.email) }}
+                        </p>
+                    {% endif %}
+                </fieldset>
+
+                <button type="submit" class="btn btn-primary w-full mt-2">
+                    Send confirmation email
+                </button>
+
+                {{ form_end(resendForm) }}
+
+                <p class="text-center text-sm text-base-content/60">
+                    <a href="{{ path('app_login') }}" class="link link-primary font-medium">Back to log in</a>
+                </p>
+
+            </div>
+        </div>
+    </div>
+{% endblock %}

@@ -17,6 +17,10 @@ services:
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-0}
       MAILER_DSN: ${MAILER_DSN:-null://null}
       MAILER_FROM: ${MAILER_FROM:-no-reply@example.com}
+      # HSTS for production only (dev, demo and test use Caddy's internal CA, where HSTS would make the certificate
+      # warning impossible to bypass). One year, no includeSubDomains, no preload. Set CADDY_SERVER_EXTRA_DIRECTIVES
+      # yourself (it may be empty) to replace this default.
+      CADDY_SERVER_EXTRA_DIRECTIVES: ${CADDY_SERVER_EXTRA_DIRECTIVES-header Strict-Transport-Security "max-age=31536000"}
     # All interfaces by default: in production the app is what you expose (usually behind a reverse proxy).
     # PROD_BIND_ADDRESS=127.0.0.1 publishes it on the host's loopback only (a proxy on the same host).
     ports:

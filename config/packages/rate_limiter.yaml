@@ -10,6 +10,11 @@ framework:
             policy: sliding_window
             limit: 5
             interval: '1 hour'
+        # /verify/resend: keyed by client IP, POST only (see RegistrationController)
+        verification_resend:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
 
 when@test:
     framework:
@@ -17,4 +22,6 @@ when@test:
             api_match:
                 storage_service: test.rate_limiter_storage
             registration:
+                storage_service: test.rate_limiter_storage
+            verification_resend:
                 storage_service: test.rate_limiter_storage
