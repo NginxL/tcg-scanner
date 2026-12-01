@@ -78,6 +78,10 @@
                 </form>
 
                 {% if registration_enabled %}
+                    <p class="text-center text-sm text-base-content/60 -mt-2">
+                        <a href="{{ path('app_verify_resend') }}" class="link link-hover">Resend the confirmation email</a>
+                    </p>
+
                     <div class="divider text-xs text-base-content/40">or</div>
 
                     <p class="text-center text-sm text-base-content/60">

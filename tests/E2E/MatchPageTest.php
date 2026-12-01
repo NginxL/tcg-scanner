@@ -215,7 +215,7 @@ final class MatchPageTest extends PantherTestCase
 
         self::assertSelectorExists('#scan-menu a[href="/collection"]');
         self::assertSelectorExists('#scan-menu a[href="/browse"]');
-        self::assertSelectorExists('#scan-menu a[href="/logout"]');
+        self::assertSelectorExists('#scan-menu form[action="/logout"][method="post"] button');
     }
 
     /**

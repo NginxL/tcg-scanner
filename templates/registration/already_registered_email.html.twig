@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Someone tried to register with your address · TCG Scanner</title>
+</head>
+<body style="margin: 0; padding: 24px; background-color: #1a1a2e; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #e2e8f0;">
+<div style="max-width: 520px; margin: 0 auto; padding: 32px; background-color: #1e2035; border-radius: 16px;">
+    <h1 style="margin: 0 0 16px; font-size: 20px; color: #f1f5f9;">TCG Scanner</h1>
+    <p style="font-size: 14px; line-height: 1.7; color: #94a3b8;">
+        Someone tried to register at TCG Scanner with this email address, but it already has an account.
+        Nothing was changed.
+    </p>
+    <p style="font-size: 14px; line-height: 1.7; color: #94a3b8;">
+        If it was you, <a href="{{ url('app_login') }}" style="color: #818cf8;">log in</a>. If you never confirmed
+        your address, use the
+        <a href="{{ url('app_verify_resend') }}" style="color: #818cf8;">resend link</a>
+        to get a new confirmation email.
+    </p>
+    <p style="font-size: 12px; line-height: 1.6; color: #64748b;">
+        If it was not you, you can ignore this email.
+    </p>
+</div>
+</body>
+</html>

@@ -54,7 +54,8 @@ final readonly class CreateUserCommand
         }
 
         $user = new User();
-        $user->setEmail(new Email($email));
+        $normalizedEmail = new Email($email);
+        $user->setEmail($normalizedEmail);
         \assert(\is_string($plainPassword));
         $user->setPassword($this->passwordHasher->hashPassword($user, $plainPassword));
         $user->setIsVerified(true);
@@ -62,7 +63,7 @@ final readonly class CreateUserCommand
         $this->entityManager->persist($user);
         $this->entityManager->flush();
 
-        $io->success(sprintf('User "%s" created and marked as verified.', $email));
+        $io->success(sprintf('User "%s" created and marked as verified.', $normalizedEmail->value()));
 
         return Command::SUCCESS;
     }

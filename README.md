@@ -180,6 +180,10 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
   your domain (ports 80 and 443 must be reachable for the ACME challenge). The dev, demo and test stacks use Caddy's
   internal CA instead (`tls internal`, set in `compose.override.yaml`). Behind a TLS-terminating proxy set
   `SERVER_NAME=:80` and publish only port 80 to the proxy.
+- **HSTS:** the production stack sends `Strict-Transport-Security: max-age=31536000` (no `includeSubDomains`, no
+  `preload`); dev and demo do not. Once a browser has seen it, plain HTTP and certificate errors for your domain can no
+  longer be clicked through for a year, so make sure HTTPS works before you expose the production stack. Set
+  `CADDY_SERVER_EXTRA_DIRECTIVES` (it may be empty) to replace the header.
 - **Production compose:** `docker compose -f compose.yaml -f compose.prod.yaml up -d` requires `APP_SECRET`,
   `VOYAGE_API_KEY`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `MONGODB_USERNAME`, `MONGODB_PASSWORD` and
   `MONGODB_DB`, and aborts if one is missing. Compose reads them from the shell or `--env-file`, not from

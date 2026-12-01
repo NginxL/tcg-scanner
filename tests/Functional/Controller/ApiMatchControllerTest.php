@@ -29,6 +29,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 #[CoversClass(ApiMatchController::class)]
 #[UsesClass(FixedVectorizer::class)]
@@ -329,6 +330,81 @@ final class ApiMatchControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function rejectedCsrfProvider(): iterable
+    {
+        yield 'no token, same origin' => ['', [
+            'HTTP_ORIGIN' => 'http://localhost',
+        ]];
+        yield 'token, no origin information' => ['csrf-token', []];
+        yield 'token, foreign Origin' => ['csrf-token', [
+            'HTTP_ORIGIN' => 'https://evil.example',
+        ]];
+        yield 'token, cross-site fetch metadata' => ['csrf-token', [
+            'HTTP_SEC_FETCH_SITE' => 'cross-site',
+            'HTTP_ORIGIN' => 'http://localhost',
+        ]];
+        yield 'wrong token, same origin' => ['x', [
+            'HTTP_ORIGIN' => 'http://localhost',
+        ]];
+    }
+
+    /**
+     * @param array<string, string> $server
+     */
+    #[DataProvider('rejectedCsrfProvider')]
+    public function testMatchWithoutValidCsrfProtectionIsForbidden(string $token, array $server): void
+    {
+        $client = $this->createAuthenticatedClient(false);
+        if ($token !== '') {
+            $server['HTTP_X_CSRF_TOKEN'] = $token;
+        }
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ], $server);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertResponseHeaderSame('content-type', 'application/json');
+        self::assertSame('{"error":"Invalid CSRF token"}', (string) $client->getResponse()->getContent());
+    }
+
+    public function testConfirmWithoutValidCsrfProtectionIsForbiddenAndAddsNothing(): void
+    {
+        $client = $this->createAuthenticatedClient(false);
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        assert($em instanceof EntityManagerInterface);
+        /** @var User $user */
+        $user = $em->getRepository(User::class)->findOneBy([
+            'email' => self::TEST_EMAIL,
+        ]);
+        $user->getCards()->clear();
+        $em->flush();
+
+        $client->request(
+            \Symfony\Component\HttpFoundation\Request::METHOD_POST,
+            '/api/match/confirm',
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ORIGIN' => 'https://evil.example',
+                'HTTP_X_CSRF_TOKEN' => 'csrf-token',
+            ],
+            '{"findId":"' . self::FIND_ID . '"}'
+        );
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertResponseHeaderSame('content-type', 'application/json');
+        $em->clear();
+        /** @var User $freshUser */
+        $freshUser = $em->getRepository(User::class)->findOneBy([
+            'email' => self::TEST_EMAIL,
+        ]);
+        self::assertCount(0, $freshUser->getCards());
+    }
+
     public function testConfirmEndpointRejectsUnauthenticated(): void
     {
         $client = self::createClient();
@@ -561,7 +637,10 @@ final class ApiMatchControllerTest extends WebTestCase
      * Each test that requires authentication should call this instead of createClient().
      * Using one createClient() call per test avoids the "kernel already booted" exception.
      */
-    private function createAuthenticatedClient(): KernelBrowser
+    /**
+     * By default the client behaves like the scan page: same-origin request carrying the CSRF header.
+     */
+    private function createAuthenticatedClient(bool $withCsrf = true): KernelBrowser
     {
         $client = self::createClient();
 
@@ -572,6 +651,13 @@ final class ApiMatchControllerTest extends WebTestCase
             'email' => self::TEST_EMAIL,
         ]);
         $client->loginUser($user);
+
+        if ($withCsrf) {
+            $tokenManager = self::getContainer()->get('security.csrf.token_manager');
+            \assert($tokenManager instanceof CsrfTokenManagerInterface);
+            $client->setServerParameter('HTTP_ORIGIN', 'http://localhost');
+            $client->setServerParameter('HTTP_X_CSRF_TOKEN', $tokenManager->getToken(ApiMatchController::CSRF_TOKEN_ID)->getValue());
+        }
 
         return $client;
     }
