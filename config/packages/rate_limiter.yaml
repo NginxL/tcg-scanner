@@ -10,6 +10,19 @@ framework:
             policy: sliding_window
             limit: 5
             interval: '1 hour'
+        # /verify/resend: keyed by client IP, POST only (see RegistrationController)
+        verification_resend:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
+        # Daily cap for paid recognition calls of the whole instance (see DailyRecognitionBudget). The state is kept
+        # in PostgreSQL (cache.voyage_budget, config/packages/cache.yaml) so that it survives restarts and cache clears.
+        # VOYAGE_DAILY_LIMIT=0 disables the cap (the budget then never creates the limiter, which requires limit >= 1).
+        voyage_daily:
+            policy: fixed_window
+            limit: '%env(int:VOYAGE_DAILY_LIMIT)%'
+            interval: '1 day'
+            cache_pool: cache.voyage_budget
 
 when@test:
     framework:
@@ -17,4 +30,8 @@ when@test:
             api_match:
                 storage_service: test.rate_limiter_storage
             registration:
+                storage_service: test.rate_limiter_storage
+            verification_resend:
+                storage_service: test.rate_limiter_storage
+            voyage_daily:
                 storage_service: test.rate_limiter_storage

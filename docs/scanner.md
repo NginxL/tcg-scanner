@@ -20,19 +20,20 @@ camera opens
   -> POST /api/match with a cropped JPEG of the scan frame
        no candidate above the server's score threshold -> "NO MATCH", then idle
        request failed -> "SERVICE ERROR" / "TOO MANY REQUESTS", then idle
+       daily budget used up (503 + Retry-After) -> "DAILY LIMIT REACHED", scanner stops until reload
        one candidate    -> confirmed right away
        several          -> user picks one
   -> POST /api/match/confirm adds the card to the user's collection
   -> progress bar (2.5 s), then "SAVED!", reset after 3 s
 ```
 
-Moving the card or taking it out of the frame at any point sends the machine back to `idle`. The card is already in the collection once `POST /api/match/confirm` has succeeded; the progress bar afterwards is only feedback and cannot undo the save. A failed match or confirm request shows a message in the status line for 2.5 s (`ERROR_DISPLAY`) and then returns to `idle`: `SERVICE ERROR` (HTTP 5xx, including 502 when Voyage or MongoDB fail, or no network), `TOO MANY REQUESTS` (HTTP 429) and `NO MATCH` (no candidate above the threshold). An expired session (HTTP 401 or a redirect to the login page) sends the browser to the login page. In demo mode the notice that only the sample cards are recognised is still shown below the scanner.
+Moving the card or taking it out of the frame at any point sends the machine back to `idle`. The card is already in the collection once `POST /api/match/confirm` has succeeded; the progress bar afterwards is only feedback and cannot undo the save. A failed match or confirm request shows a message in the status line for 2.5 s (`ERROR_DISPLAY`) and then returns to `idle`: `SERVICE ERROR` (HTTP 5xx, including 502 when Voyage or MongoDB fail, or no network), `TOO MANY REQUESTS` (HTTP 429) and `NO MATCH` (no candidate above the threshold). `DAILY LIMIT REACHED` (HTTP 503 with a `Retry-After` header: the instance's daily recognition budget is used up) is different: it is not cleared after 2.5 s but moves the machine to the final state `limitReached`, so the page stops sending images until it is reloaded. An expired session (HTTP 401 or a redirect to the login page) sends the browser to the login page. In demo mode the notice that only the sample cards are recognised is still shown below the scanner.
 
 Without a camera, or after the permission prompt was declined, the status line says `CAMERA ERROR`, or `NO CAMERA - TAP A SAMPLE CARD` in demo mode, where the sample cards still work. The page does not poll for a stream in that case. A small menu in the top right corner links to the collection, the card browser and log out.
 
 ## State machine
 
-The page is driven by an XState v5 machine with the states `idle`, `stabilizing`, `scanning`, `choosing`, `confirming`, `failed` (error message, then back to `idle`), `success` and `confirmed`. Events: `SCAN_TICK` (card present), `CARD_REMOVED` (motion detected), `CARD_CHOSEN` (user picked a candidate), `CONFIRMED` (progress bar finished).
+The page is driven by an XState v5 machine with the states `idle`, `stabilizing`, `scanning`, `choosing`, `confirming`, `failed` (error message, then back to `idle`), `limitReached` (final), `success` and `confirmed`. Events: `SCAN_TICK` (card present), `CARD_REMOVED` (motion detected), `CARD_CHOSEN` (user picked a candidate), `CONFIRMED` (progress bar finished).
 
 ## Tunable constants
 
@@ -60,4 +61,4 @@ Declared at the top of the script block.
 
 ## Server side
 
-`POST /api/match` is rate limited (`api_match`, 20 requests per minute and user). The image is embedded with the Voyage multimodal model and matched against the MongoDB vector index; the response contains `candidates` (score, `tcgCard.name`, `tcgCard.findId`), already filtered to scores above 0.85. See [architecture.md](architecture.md#matching) for the matching pipeline.
+`POST /api/match` is rate limited (`api_match`, 20 requests per minute and user) and every call to Voyage counts against the daily budget (`VOYAGE_DAILY_LIMIT`, see [architecture.md](architecture.md#matching)). The image is embedded with the Voyage multimodal model and matched against the MongoDB vector index; the response contains `candidates` (score, `tcgCard.name`, `tcgCard.findId`), already filtered to scores above 0.85. See [architecture.md](architecture.md#matching) for the matching pipeline.

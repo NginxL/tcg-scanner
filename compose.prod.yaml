@@ -11,12 +11,17 @@ services:
     environment:
       APP_SECRET: ${APP_SECRET:?Set APP_SECRET to a long random string}
       VOYAGE_API_KEY: ${VOYAGE_API_KEY:?Set VOYAGE_API_KEY}
+      VOYAGE_DAILY_LIMIT: ${VOYAGE_DAILY_LIMIT:-2000}
       DATABASE_URL: postgresql://${POSTGRES_USER:?Set POSTGRES_USER}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB:?Set POSTGRES_DB}?serverVersion=16&charset=${POSTGRES_CHARSET:-utf8}
       MONGODB_URI: mongodb://${MONGODB_USERNAME:?Set MONGODB_USERNAME}:${MONGODB_PASSWORD:?Set MONGODB_PASSWORD}@mongodb:27017/?directConnection=true
       MONGODB_DB: ${MONGODB_DB:?Set MONGODB_DB}
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-0}
       MAILER_DSN: ${MAILER_DSN:-null://null}
       MAILER_FROM: ${MAILER_FROM:-no-reply@example.com}
+      # HSTS for production only (dev, demo and test use Caddy's internal CA, where HSTS would make the certificate
+      # warning impossible to bypass). One year, no includeSubDomains, no preload. Set CADDY_SERVER_EXTRA_DIRECTIVES
+      # yourself (it may be empty) to replace this default.
+      CADDY_SERVER_EXTRA_DIRECTIVES: ${CADDY_SERVER_EXTRA_DIRECTIVES-header Strict-Transport-Security "max-age=31536000"}
     # All interfaces by default: in production the app is what you expose (usually behind a reverse proxy).
     # PROD_BIND_ADDRESS=127.0.0.1 publishes it on the host's loopback only (a proxy on the same host).
     ports:

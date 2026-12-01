@@ -361,6 +361,15 @@ for pair in "login:$T/h-login" "asset:$T/h-asset-1"; do
 	verdict "security headers on $what" "$([ -z "$miss" ] && echo 0 || echo 1)" "missing:$miss" "nosniff, Referrer-Policy, CSP frame-ancestors 'none'"
 done
 
+# HSTS: production only, exactly one year, no includeSubDomains, no preload
+hsts_ok=1
+for f in "$T/h-login" "$T/h-asset-1"; do
+	n_hsts="$(tr -d '\r' <"$f" | grep -ci '^strict-transport-security:')"
+	tr -d '\r' <"$f" | grep -qix 'strict-transport-security: max-age=31536000' || hsts_ok=0
+	[ "$n_hsts" = 1 ] || hsts_ok=0
+done
+verdict "HSTS header (max-age=31536000 only)" "$([ "$hsts_ok" = 1 ] && echo 0 || echo 1)" "Strict-Transport-Security is missing, duplicated or has other directives on /login or an asset: $(tr -d '\r' <"$T/h-login" | grep -i '^strict-transport-security' | tr '\n' ' ')" "max-age=31536000 on /login and on a static asset"
+
 # routes that must not exist or must require a login
 for path in /register /_profiler/; do
 	code="$(c -o /dev/null -w '%{http_code}' "$B$path")"
@@ -375,18 +384,28 @@ r="$(c -o /dev/null -w '%{http_code} %{redirect_url}' -X POST -F 'image=@/etc/ho
 case "$r" in "302 "*/login) ok=0 ;; *) ok=1 ;; esac
 verdict "anonymous POST /api/match redirects to /login" "$ok" "got: ${r}" "302 to /login, controller not reached"
 
-# log in. The form carries the id of a stateless CSRF token ("authenticate"); like assets/controllers/
-# csrf_protection_controller.js the client double-submits a random token as form field and as cookie
-# "__Host-<id>_<token>=<id>" (Symfony's SameOriginCsrfTokenManager).
+# log in. The form carries the constant of a stateless CSRF token; like a browser the client sends it with a
+# same-origin Origin header (Symfony's SameOriginCsrfTokenManager). No double-submit cookie: the server remembers which
+# strategy a session used, and the API calls below send none.
 csrf_id="$(sed -n 's/.*name="_csrf_token" value="\([^"]*\)".*/\1/p' "$T/login.html" | head -n 1)"
-csrf="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
-code="$(c -D "$T/h-post" -b "$T/jar" -b "__Host-${csrf_id}_${csrf}=${csrf_id}" -c "$T/jar" -o /dev/null -w '%{http_code}' \
-	--data-urlencode "_username=${PROBE_USER}" --data-urlencode "_password=${PROBE_PASS}" --data-urlencode "_csrf_token=${csrf}" "$B/login")"
+code="$(c -D "$T/h-post" -b "$T/jar" -c "$T/jar" -H "Origin: $B" -o /dev/null -w '%{http_code}' \
+	--data-urlencode "_username=${PROBE_USER}" --data-urlencode "_password=${PROBE_PASS}" --data-urlencode "_csrf_token=${csrf_id}" "$B/login")"
 loc="$(sed -n 's/^[Ll]ocation: *//p' "$T/h-post" | tr -d '\r')"
 case "$code $loc" in "302 "*/login*) ok=1 ;; 302\ *) ok=0 ;; *) ok=1 ;; esac
 verdict "form login with CSRF token" "$ok" "POST /login returned ${code}, Location=${loc}, csrf token id '${csrf_id}'" "302 to ${loc}"
 code="$(c -b "$T/jar" -c "$T/jar" -o /dev/null -w '%{http_code}' "$B/match")"
 verdict "logged-in GET /match" "$([ "$code" = 200 ] && echo 0 || echo 1)" "returned ${code}" "200"
+
+# The scan page hands out the stateless CSRF token for /api/match; like the page's fetch() the probe sends it in a
+# header together with a same-origin Origin. Without it the API answers 403 (JSON), with a GET /logout does nothing.
+csrf_api="$(c -b "$T/jar" -c "$T/jar" "$B/match" | sed -n 's/.*const CSRF_TOKEN *= *"\([^"]*\)".*/\1/p' | head -n 1)"
+api_c() { c -b "$T/jar" -H "Origin: $B" -H "X-CSRF-Token: ${csrf_api}" "$@"; }
+code="$(c -b "$T/jar" -H "Origin: $B" -o "$T/body" -w '%{http_code}' -F 'other=1' "$B/api/match")"
+json=0; head -c 1 "$T/body" | grep -q '{' && json=1
+verdict "POST /api/match without CSRF header is 403" "$([ "$code" = 403 ] && [ "$json" = 1 ] && echo 0 || echo 1)" "status ${code}, JSON body: ${json}" "403 JSON"
+code="$(c -b "$T/jar" -c "$T/jar" -o /dev/null -w '%{http_code}' "$B/logout")"
+code2="$(c -b "$T/jar" -c "$T/jar" -o /dev/null -w '%{http_code}' "$B/match")"
+verdict "GET /logout does not log out" "$([ "$code" = 405 ] && [ "$code2" = 200 ] && echo 0 || echo 1)" "GET /logout returned ${code}, /match afterwards ${code2}" "405, session intact"
 
 # session cookie flags (PHPSESSID, on the anonymous /login response and on the login response; the stateless CSRF
 # cookie that Symfony clears on login is not a session cookie and has its own flags)
@@ -411,7 +430,7 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
 { printf '\377\330\377\340'; head -c 5500000 /dev/zero; } >"$T/big.jpg"
 { printf '\377\330\377\340'; head -c 7000000 /dev/zero; } >"$T/huge.jpg"
 upload() { # upload <name> <file> <mime> <expected status regex> <JSON body required: 1|0>
-	code="$(c -b "$T/jar" -o "$T/body" -w '%{http_code}' -F "image=@$2;type=$3" "$B/api/match")"
+	code="$(api_c -o "$T/body" -w '%{http_code}' -F "image=@$2;type=$3" "$B/api/match")"
 	json=0; head -c 1 "$T/body" | grep -q '{' && json=1
 	ok=1
 	if printf '%s' "$code" | grep -Eq "$4" && { [ "$5" = 0 ] || [ "$json" = 1 ]; }; then ok=0; fi
@@ -421,7 +440,7 @@ upload "upload .html rejected" "$T/x.html" text/html '^4[0-9][0-9]$' 1
 upload "upload .svg rejected" "$T/x.svg" image/svg+xml '^4[0-9][0-9]$' 1
 upload "upload 5.5 MB image rejected" "$T/big.jpg" image/jpeg '^413$' 1
 upload "upload 7 MB cut by Caddy" "$T/huge.jpg" image/jpeg '^413$' 0
-code="$(c -b "$T/jar" -o "$T/body" -w '%{http_code}' -F 'other=1' "$B/api/match")"
+code="$(api_c -o "$T/body" -w '%{http_code}' -F 'other=1' "$B/api/match")"
 json=0; head -c 1 "$T/body" | grep -q '{' && json=1
 verdict "upload without file is 400" "$([ "$code" = 400 ] && [ "$json" = 1 ] && echo 0 || echo 1)" "status ${code}, JSON body: ${json}" "400 JSON"
 rm -rf "$T"

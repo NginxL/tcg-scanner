@@ -38,8 +38,9 @@ final class EmailType extends StringType
             return $value->value();
         }
 
+        // Lookups by a plain string (findOneBy, the user provider) match the normalised, stored form
         if (\is_string($value)) {
-            return $value;
+            return Email::normalize($value);
         }
 
         return null;

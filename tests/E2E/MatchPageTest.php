@@ -215,7 +215,7 @@ final class MatchPageTest extends PantherTestCase
 
         self::assertSelectorExists('#scan-menu a[href="/collection"]');
         self::assertSelectorExists('#scan-menu a[href="/browse"]');
-        self::assertSelectorExists('#scan-menu a[href="/logout"]');
+        self::assertSelectorExists('#scan-menu form[action="/logout"][method="post"] button');
     }
 
     /**
@@ -251,6 +251,32 @@ final class MatchPageTest extends PantherTestCase
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'CALIBRATING...'
         );
+    }
+
+    public function testUsedUpDailyBudgetShowsALastingMessageAndStopsScanning(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        $client->executeScript(
+            'window.scanRequests = 0;' .
+            'window.fetch = () => { window.scanRequests++; return Promise.resolve(new Response(' .
+            json_encode('{"error":"The daily recognition budget is used up"}', JSON_THROW_ON_ERROR) .
+            ', { status: 503, headers: { "Content-Type": "application/json", "Retry-After": "3600" } })); };'
+        );
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        $crawler = $client->waitForElementToContain('#status-indicator', 'DAILY LIMIT REACHED', 8);
+        self::assertStringContainsString('DAILY LIMIT REACHED', $crawler->filter('#status-indicator')->text());
+
+        // Longer than the error display time: the message stays, and further ticks send nothing
+        sleep(4);
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' }); window.tcgActor.send({ type: 'CARD_REMOVED' })");
+        sleep(1);
+        self::assertStringContainsString('DAILY LIMIT REACHED', $client->getCrawler()->filter('#status-indicator')->text());
+        self::assertSame(1, $client->executeScript('return window.scanRequests'));
     }
 
     public function testNetworkFailureShowsServiceError(): void

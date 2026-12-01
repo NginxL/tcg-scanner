@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\TcgCardMatching\Query;
 
 use App\Shared\TcgCard\Document\TcgCard;
+use App\TcgCardMatching\Budget\RecognitionBudgetInterface;
 use App\TcgCardMatching\CardMatcherInterface;
 use App\TcgCardMatching\Document\MatchCandidate;
 use App\TcgCardMatching\Document\MatchQueryResult;
@@ -24,6 +25,7 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
         private VectorizerInterface $vectorizer,
         private DocumentManager $dm,
         private LoggerInterface $logger,
+        private RecognitionBudgetInterface $budget,
     ) {
     }
 
@@ -33,6 +35,9 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
 
         $images = $query->images;
         $image = array_pop($images);
+
+        // Outside the try block: a used-up budget is not a provider failure and must not be translated
+        $this->budget->consume();
 
         try {
             $vectorized = $this->vectorizer->vectorize(RequestedObject::new($description, $image));
