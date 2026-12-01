@@ -19,6 +19,11 @@ doctrine_mongodb:
                     dir: '%kernel.project_dir%/src/Shared/TcgCard/Document'
                     prefix: 'App\Shared\TcgCard\Document'
 
+when@demo:
+    doctrine_mongodb:
+        # Own MongoDB database, so demo data can never mix with real data
+        default_database: '%env(MONGODB_DB)%_demo'
+
 when@prod:
     doctrine_mongodb:
         auto_generate_proxy_classes: false

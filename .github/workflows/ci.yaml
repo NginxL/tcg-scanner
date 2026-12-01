@@ -163,3 +163,37 @@ jobs:
       # secrets and probes login, assets, headers, access control, upload limits and cookie flags.
       - name: Production image and stack checks
         run: bin/release-check.sh prod
+
+  demo:
+    name: Demo from a fresh clone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # A stranger's checkout: no .env.local and no API key at all ("make demo" creates .env.local).
+      VOYAGE_API_KEY: ""
+      HTTP_PORT: "18080"
+      HTTPS_PORT: "18443"
+      HTTP3_PORT: "18443"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Start the demo
+        # Builds the images and the assets, starts the stack with APP_ENV=demo and loads the sample cards.
+        run: make demo
+
+      - name: Smoke test
+        run: bin/demo-smoke.sh "https://localhost:${HTTPS_PORT}"
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: APP_ENV=demo docker compose logs
+
+      - name: Stop the demo
+        if: always()
+        run: APP_ENV=demo docker compose down --volumes --remove-orphans

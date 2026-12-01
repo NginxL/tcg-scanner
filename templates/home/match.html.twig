@@ -155,11 +155,36 @@
         .choice-btn:active { background: rgba(0,255,136,0.15); border-color: var(--primary); }
         .choice-name { font-weight: bold; }
         .choice-score { opacity: 0.7; font-size: 0.8rem; }
+        {% if demo_mode %}
+        /* Demo mode: banner on top, strip of sample cards at the bottom (below the result panel, z-index 20) */
+        #status-indicator { top: 44px; }
+        /* The hidden result panel (opacity 0) lies over the strip and must not swallow the clicks */
+        #ui-layer:not(.visible) { pointer-events: none; }
+        #zoom-indicator { bottom: calc(env(safe-area-inset-bottom, 0px) + 200px); }
+        #demo-samples {
+            position: absolute; left: 0; right: 0; z-index: 15;
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+            padding: 0 12px;
+        }
+        #demo-samples-title { margin: 0 0 6px; font-size: 0.75rem; text-align: center; opacity: 0.85; }
+        #demo-hint { margin: 0 0 6px; font-size: 0.8rem; text-align: center; color: var(--accent); min-height: 1em; }
+        #demo-sample-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+        .demo-sample {
+            flex: 0 0 auto; width: 64px; padding: 0; cursor: pointer; color: white; text-align: center;
+            background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; overflow: hidden;
+        }
+        .demo-sample:focus-visible, .demo-sample:hover { border-color: var(--primary); }
+        .demo-sample img { display: block; width: 64px; height: 89px; object-fit: cover; }
+        .demo-sample span { display: block; padding: 2px 3px; font-size: 0.6rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        {% endif %}
     </style>
 {% endblock %}
 
 {% block body %}
     <div id="scanner-container">
+        {% if demo_mode %}
+            {% include 'shared/_demo_banner.html.twig' with {overlay: true} only %}
+        {% endif %}
         <div id="status-indicator">INITIALISIERE...</div>
         <div id="debug-log"></div>
         <div id="zoom-indicator">🔍 1.0×</div>
@@ -188,6 +213,21 @@
                 </div>
             </div>
         </div>
+
+        {% if demo_mode %}
+            <div id="demo-samples" role="group" aria-labelledby="demo-samples-title">
+                <p id="demo-samples-title">Demo mode: tap a sample card to scan it</p>
+                <p id="demo-hint" role="status"></p>
+                <div id="demo-sample-row">
+                    {% for sample in demo_samples %}
+                        <button type="button" class="demo-sample" data-sample-url="{{ sample.url }}" title="{{ sample.name }} ({{ sample.code }})">
+                            <img src="{{ sample.url }}" alt="{{ sample.name }}" width="64" height="89">
+                            <span>{{ sample.name }}</span>
+                        </button>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
     </div>
 
     {{ encore_entry_script_tags('match') }}
@@ -514,15 +554,18 @@
                 hasMultipleCandidates: ({ event }) => event.output.candidates.length > 1,
             },
             actors: {
-                doScan: fromPromise(async () => {
-                    const blob = await captureFrame();
+                doScan: fromPromise(async ({ input }) => {
+                    // A picked demo sample is sent exactly like a captured frame; the camera path is unchanged.
+                    const blob = input.sampleBlob ?? await captureFrame();
                     const formData = new FormData();
-                    formData.append('image', blob, 'image.jpg');
+                    formData.append('image', blob, input.sampleBlob ? 'sample.png' : 'image.jpg');
                     const res = await fetch('/api/match', { method: 'POST', body: formData });
                     if (!res.ok) throw new Error('API error');
                     const data = await res.json();
                     log(JSON.stringify(data));
                     if (!data.candidates || data.candidates.length === 0) {
+                        // Demo mode only: the API says that just the sample cards are recognised
+                        if (demoHint && typeof data.notice === 'string') demoHint.textContent = data.notice;
                         throw new Error('No match');
                     }
                     return data;
@@ -539,10 +582,19 @@
             }
         }).createMachine({
             id: 'scanner',
-            context: { pendingFindId: null },
+            context: { pendingFindId: null, sampleBlob: null },
             initial: 'idle',
             states: {
-                idle:        { entry: 'resetUI', on: { SCAN_TICK: 'stabilizing' } },
+                idle: {
+                    entry: ['resetUI', assign({ sampleBlob: null })],
+                    on: {
+                        SCAN_TICK: 'stabilizing',
+                        SAMPLE_PICKED: {
+                            target: 'scanning',
+                            actions: assign({ sampleBlob: ({ event }) => event.blob }),
+                        },
+                    },
+                },
                 stabilizing: {
                     entry: () => { statusEl.innerText = "STILLHALTEN..."; },
                     on:    { CARD_REMOVED: 'idle' },
@@ -552,6 +604,7 @@
                     entry: () => { statusEl.innerText = "ABGLEICH..."; isScanning = true; },
                     invoke: {
                         src: 'doScan',
+                        input: ({ context }) => ({ sampleBlob: context.sampleBlob }),
                         onDone: [
                             {
                                 guard: 'hasSingleCandidate',
@@ -601,6 +654,23 @@
         if (new URLSearchParams(window.location.search).has('_test')) {
             window.tcgActor = actor;
         }
+
+        // --- DEMO MODE: strip of sample cards (rendered by Twig in the demo environment only) ---
+        const demoHint = document.getElementById('demo-hint');
+        document.querySelectorAll('[data-sample-url]').forEach((button) => {
+            button.addEventListener('click', async () => {
+                if (!actor.getSnapshot().matches('idle')) return;
+                demoHint.textContent = '';
+                try {
+                    const res = await fetch(button.dataset.sampleUrl);
+                    if (!res.ok) throw new Error('Sample image not available');
+                    actor.send({ type: 'SAMPLE_PICKED', blob: await res.blob() });
+                } catch (err) {
+                    demoHint.textContent = 'The sample image could not be loaded.';
+                    console.error(err);
+                }
+            });
+        });
 
         // --- KAMERA INIT ---
         async function startCamera(stream) {

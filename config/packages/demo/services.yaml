@@ -1,0 +1,20 @@
+# The demo environment (APP_ENV=demo, "make demo") runs without any paid or outbound API call.
+services:
+    # Recognises only the bundled sample images, see App\Demo\Vectorizer\DemoVectorizer
+    ai.vectorizer.voyage:
+        alias: App\Demo\Vectorizer\DemoVectorizer
+        public: true
+
+    # Both HTTP clients that could reach a provider are replaced: any request fails loudly (and is logged)
+    # instead of leaving the container. Public so that tests can assert it.
+    http_client:
+        class: Symfony\Component\HttpClient\MockHttpClient
+        public: true
+        arguments:
+            - '@App\Demo\Http\OutboundRequestBlocker'
+
+    ai.http_client.voyage:
+        class: Symfony\Component\HttpClient\MockHttpClient
+        public: true
+        arguments:
+            - '@App\Demo\Http\OutboundRequestBlocker'
