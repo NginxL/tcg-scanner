@@ -72,7 +72,7 @@ final readonly class TcgCardWeissSchwarzLoader implements LoaderInterface, CardL
         }
 
         $language = $this->extractString($options, 'language');
-        $tcgGame = $this->tcgGameRepository->createOrGet('Weiss Schwarz', $language, 'https://ws-tcg.com/wordpress/wp-content/themes/ws-tcg/img/logo-ws.png');
+        $tcgGame = $this->tcgGameRepository->createOrGet('Weiss Schwarz', $language, '');
         $tcgSet = $this->tcgSetRepository->createOrGet($tcgGame, $this->extractString($row, 'expansion'), $this->extractString($row, 'set'));
 
         $name = $this->extractString($row, 'name');

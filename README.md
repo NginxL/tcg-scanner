@@ -45,6 +45,8 @@ bundled with the repository, and only those are recognised. On the scan page, ta
 makes no outbound calls and needs no Voyage key. It uses its own Postgres and MongoDB databases. `make up` brings the
 normal environment back; `make demo-smoke` checks a running demo.
 
+The demo has a published password and simulated data. It is meant for localhost only: do not expose it to a network.
+
 The first run builds the images and takes a few minutes. If a port is taken, choose others, for example:
 
 ```bash
@@ -132,21 +134,30 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
 | `APP_BIND_ADDRESS` | `127.0.0.1` | Address the dev app ports are published on |
 | `DEV_BIND_ADDRESS` | `127.0.0.1` | Address of the Postgres, MongoDB, Selenium and mailpit ports in dev |
 | `POSTGRES_PORT` / `MONGODB_PORT` / `SELENIUM_PORT` | `5432` / `27017` / `4444` | Host ports of the dev services |
-| `CADDY_TRUSTED_PROXIES` | `127.0.0.1/32` | Space-separated CIDRs of reverse proxies in front of Caddy |
-| `SERVER_NAME` | `localhost` in Compose (`.env`: `localhost *.local`) | Host names Caddy serves |
+| `CADDY_TRUSTED_PROXIES` | `127.0.0.1/32` | Space-separated CIDRs of reverse proxies in front of Caddy; the entrypoint passes the same list to Symfony |
+| `SYMFONY_TRUSTED_PROXIES` | derived from `CADDY_TRUSTED_PROXIES` | Comma-separated proxies Symfony trusts for `X-Forwarded-For/-Proto/-Port`; set it only to override |
+| `SERVER_NAME` | `localhost` in Compose (`.env`: `localhost *.local`) | Host names Caddy serves; set it to your domain in production |
+| `APP_DEFAULT_URI` | `https://localhost` | Base URL for links generated outside a request (CLI) |
+| `PROD_BIND_ADDRESS` | `0.0.0.0` | Address `compose.prod.yaml` publishes the app ports on, for example `127.0.0.1` when a proxy on the same host fronts it |
 | `COMPOSE_PROJECT_NAME` | directory name | Set it, plus other ports, to run a second clone side by side |
 
 ### Accounts and deployment
 
 - **Development stack:** `make start` runs the dev image with the Symfony profiler and debug mode on. Do not make it
   reachable from untrusted networks. For LAN access on a trusted network set `APP_BIND_ADDRESS=0.0.0.0`.
-- **Reverse proxy:** set `CADDY_TRUSTED_PROXIES`. Without it all clients behind a proxy share one IP for the login and
-  registration rate limits.
+- **Reverse proxy:** set `CADDY_TRUSTED_PROXIES` to the proxy's CIDRs (space-separated). The container derives
+  `SYMFONY_TRUSTED_PROXIES` from it, so Caddy and Symfony both take the client IP from `X-Forwarded-For`. Without it all
+  clients behind a proxy share the proxy's IP for the login and registration rate limits.
+- **TLS and host name:** the production stack (`compose.prod.yaml`) uses Caddy's automatic HTTPS. Set `SERVER_NAME` to
+  your domain (ports 80 and 443 must be reachable for the ACME challenge). The dev, demo and test stacks use Caddy's
+  internal CA instead (`tls internal`, set in `compose.override.yaml`). Behind a TLS-terminating proxy set
+  `SERVER_NAME=:80` and publish only port 80 to the proxy.
 - **Production compose:** `docker compose -f compose.yaml -f compose.prod.yaml up -d` requires `APP_SECRET`,
   `VOYAGE_API_KEY`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `MONGODB_USERNAME`, `MONGODB_PASSWORD` and
   `MONGODB_DB`, and aborts if one is missing. Compose reads them from the shell or `--env-file`, not from
   `.env.local`. Database passwords end up in URLs and must be URL-safe or percent-encoded. The app is published on all
-  interfaces; Postgres and MongoDB are not published.
+  interfaces unless `PROD_BIND_ADDRESS` says otherwise (for example `127.0.0.1` with a proxy on the same host). The
+  container runs as an unprivileged user; Caddy volumes from an older root-run container need a one-time `chown`. Postgres and MongoDB are not published.
 - **MongoDB:** the stack uses the `mongodb-atlas-local` image because the vector search index needs Atlas Search. A
   plain `mongod` will not work.
 
@@ -228,6 +239,8 @@ Intentions, not promises:
   the pictures from that host when you browse cards, and Voyage AI fetches them when embeddings are created.
 - **Passwords:** when an account is created, the first five characters of the password's SHA-1 hash are sent to the
   Have I Been Pwned range API to reject leaked passwords (Symfony's `NotCompromisedPassword`). Not in demo mode.
+- **No publisher assets:** game logos are only shown when the app serves them itself (the demo does); the importer stores
+  none, and a remote logo URL left over from an older import is ignored, the game name is shown instead.
 - **Nothing else:** the templates and frontend assets load no analytics, trackers, CDN scripts or fonts; the
   frontend is built locally and served by the app.
 - **Costs:** every scan and every vectorized card is a paid Voyage API call. `/api/match` is limited to 20 requests

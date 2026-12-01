@@ -15,6 +15,11 @@ services:
       #  from the bind-mount for better performance by enabling the next line:
       #- /app/vendor
     environment:
+      # php:443 / php:80: the E2E browser container reaches the app by service name
+      SERVER_NAME: ${SERVER_NAME:-localhost}, php:443, php:80
+      # Dev, demo and test serve a certificate from Caddy's internal CA. Production (compose.prod.yaml) does not set
+      # this and gets automatic HTTPS for the SERVER_NAME domain.
+      CADDY_SERVER_EXTRA_DIRECTIVES: tls internal
       FRANKENPHP_WORKER_CONFIG: watch
       # See https://xdebug.org/docs/all_settings#mode
       XDEBUG_MODE: "${XDEBUG_MODE:-off}"

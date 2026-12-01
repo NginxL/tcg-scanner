@@ -93,7 +93,7 @@ ENV PHP_INI_SCAN_DIR=":$PHP_INI_DIR/app.conf.d"
 
 ###> recipes ###
 ###> doctrine/mongodb-odm-bundle ###
-RUN install-php-extensions mongodb-^2.4
+# The mongodb extension is installed with the other extensions above (latest 2.x; composer.json needs ^2.5).
 ###< doctrine/mongodb-odm-bundle ###
 ###> doctrine/doctrine-bundle ###
 RUN install-php-extensions pdo_pgsql
@@ -157,3 +157,18 @@ RUN set -eux; \
 		php bin/console asset-map:compile; \
 	fi; \
 	chmod +x bin/console; sync;
+
+# Run as an unprivileged user (FrankenPHP's non-root recipe, https://frankenphp.dev/docs/docker/#running-as-a-non-root-user).
+# The application files stay owned by root and read-only for the app user; only the Caddy state and var/ are writable.
+# frankenphp needs CAP_NET_BIND_SERVICE to listen on ports 80 and 443.
+# hadolint ignore=DL3008
+RUN set -eux; \
+	apt-get update; \
+	apt-get install -y --no-install-recommends libcap2-bin; \
+	rm -rf /var/lib/apt/lists/*; \
+	useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin app; \
+	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
+	mkdir -p /config/caddy /data/caddy; \
+	chown -R app:app /config/caddy /data/caddy /app/var
+
+USER app

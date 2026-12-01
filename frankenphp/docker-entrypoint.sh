@@ -1,6 +1,13 @@
 #!/bin/sh
 set -e
 
+# Symfony must trust the same reverse proxies as Caddy, otherwise it sees the proxy's address as the client IP.
+# CADDY_TRUSTED_PROXIES is space-separated, SYMFONY_TRUSTED_PROXIES comma-separated.
+if [ -z "${SYMFONY_TRUSTED_PROXIES:-}" ] && [ -n "${CADDY_TRUSTED_PROXIES:-}" ]; then
+	SYMFONY_TRUSTED_PROXIES=$(printf '%s' "$CADDY_TRUSTED_PROXIES" | tr -s ' ' ',')
+	export SYMFONY_TRUSTED_PROXIES
+fi
+
 if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 	if [ -z "$(ls -A 'vendor/' 2>/dev/null)" ]; then
 		composer install --prefer-dist --no-progress --no-interaction
