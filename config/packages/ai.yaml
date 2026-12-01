@@ -1,13 +1,4 @@
 ai:
-    #platform:
-        # Inference Platform configuration
-        # see https://github.com/symfony/ai/tree/main/src/platform#platform-bridges
-
-        # openai:
-        #    api_key: '%env(OPENAI_API_KEY)%'
-        #openrouter:
-         #   api_key: '%env(OPENROUTER_API_KEY)%'
-
     agent:
         # Agent configuration
         # see https://symfony.com/doc/current/ai/bundles/ai-bundle.html

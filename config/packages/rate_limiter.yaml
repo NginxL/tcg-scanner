@@ -1,9 +1,5 @@
 framework:
     rate_limiter:
-        api_scan:
-            policy: sliding_window
-            limit: 10
-            interval: '1 minute'
         api_match:
             policy: sliding_window
             limit: 20

@@ -1,11 +1,6 @@
 # Scanner — Technical Documentation
 
-Two scanner pages exist, each using a different card identification pipeline.
-
-| Template | Route | Pipeline | Trigger |
-|---|---|---|---|
-| `templates/home/match.html.twig` | `/scan` (MatchController) | Vector similarity search (`/api/match`) | Fully automatic |
-| `templates/home/scan.html.twig` | `/scan` (ScanController) | LLM image analysis (`/api/scan`) | Manual capture button |
+The scanner page (`templates/home/match.html.twig`, served by `MatchController`) identifies cards via vector similarity search (`/api/match`) and runs fully automatically.
 
 ---
 
@@ -246,7 +241,7 @@ POST /api/match/confirm  (JSON body: { "findId": "..." })
 
 Adds the chosen card to the authenticated user's collection. The collection write is decoupled from the scan — the client decides which card to confirm.
 
-**Rate limits:** `/api/match` is limited to 20 requests per minute per IP (sliding window). `/api/scan` is limited to 10 per minute.
+**Rate limits:** `/api/match` is limited to 20 requests per minute per IP (sliding window).
 
 ---
 
@@ -259,75 +254,3 @@ log(msg, level)   // level: 'default' | 'info' | 'warn' | 'error'
 ```
 
 Colour-coded by level (green = info, yellow = warn, red = error). Also mirrors to the native browser console. To disable for production, set `DEBUG_LOG_ACTIVE = false`.
-
----
-
-## scan.html.twig — Manual LLM Scanner
-
-A simpler, earlier scanner. Uses a `<canvas>` overlay drawn on every animation frame rather than CSS overlays.
-
-### High-level flow
-
-```
-Camera opens
-    → processFrame() loop (requestAnimationFrame)
-        → draws card guide rect + corner accents on overlayCanvas
-        → pixel diff against previous frame (160×112 sample)
-            → diff < DIFF_THRESHOLD for STABLE_THRESHOLD frames → enable capture button (green)
-            → partially stable → yellow border, button disabled
-            → moving → white border, button disabled
-    → user taps capture button
-        → crops guide region at full native resolution
-        → resizes to max 1024 px
-        → POST /api/scan (LLM analysis)
-        → thumbnail added to right-side strip (yellow=uploading, green=done, red=error)
-```
-
-### Stability detection constants
-
-| Constant | Default | Purpose |
-|---|---|---|
-| `STABLE_THRESHOLD` | 15 frames | Consecutive stable frames before capture is enabled |
-| `DIFF_THRESHOLD` | 8 | Max average per-channel pixel difference to count a frame as stable |
-| `PRESENCE_THRESHOLD` | 30 | Defined but not used — leftover from an earlier version |
-
-### Card guide dimensions
-
-```js
-cardHeight = vh × 0.7
-cardWidth  = cardHeight × (5/7)   // TCG card ratio: 2.5" × 3.5"
-// clamped to vw × 0.8 if too wide
-```
-
-### Camera controls
-
-| Button | Action |
-|---|---|
-| Switch | Toggles `facingMode` between `environment` and `user`, restarts stream |
-| Flash | Toggles `torch` constraint on the video track (disabled if not supported) |
-| Rotate | Increments `currentRotation` by 90°, applied as `video.style.transform` |
-
-### Capture and upload
-
-1. Draws only the guide region to a temporary canvas at native resolution
-2. Downscales to max 1024 px on the longer edge
-3. Exports as JPEG at 95% quality via `canvas.toBlob`
-4. `POST /api/scan` — on success the server returns the saved filename; on failure the thumbnail border turns red
-5. The `confidence_card_number` threshold (0.9) is enforced server-side in `ApiScanController` — the client only sees HTTP 400 on a low-confidence result
-
----
-
-## Differences between the two scanners
-
-| | match.html.twig | scan.html.twig |
-|---|---|---|
-| Trigger | Automatic (background model + motion) | Manual button tap |
-| API | `/api/match` + `/api/match/confirm` (vector search) | `/api/scan` (LLM) |
-| Requires auth | Yes (`ROLE_USER`) | Yes (`ROLE_USER`) |
-| Rate limit | 20 req/min (match), 10 req/min (scan) | 10 req/min |
-| State management | XState v5 state machine (7 states) | Ad-hoc flags |
-| Multi-candidate | Yes — `choosing` state with picker UI | No — single result only |
-| Zoom | Pinch-to-zoom + hardware zoom | None |
-| Canvas approach | CSS overlays + OffscreenCanvas | `requestAnimationFrame` canvas redraw |
-| Collection update | User confirms via `choosing` or auto-confirm (single match) | Not implemented — only saves card to DB |
-| Debug log | On-screen overlay | Browser console only |

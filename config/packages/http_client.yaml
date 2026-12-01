@@ -1,17 +1,6 @@
 framework:
     http_client:
         scoped_clients:
-            ai.http_client.vertex_ai:
-                scope: 'https://.*googleapis\.com'
-                timeout: 30
-                max_duration: 60
-                retry_failed:
-                    enabled: true
-                    max_retries: 3
-                    delay: 200
-                    multiplier: 2.0
-                    jitter: 0.1
-
             ai.http_client.voyage:
                 scope: 'https://api\.voyageai\.com'
                 timeout: 30
