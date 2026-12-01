@@ -5,6 +5,11 @@ framework:
             policy: sliding_window
             limit: 20
             interval: '1 minute'
+        # POST /collection/import: keyed by the authenticated user identifier (see CollectionTransferController)
+        collection_import:
+            policy: sliding_window
+            limit: 10
+            interval: '1 minute'
         # /register: keyed by client IP, POST only (see RegistrationController)
         registration:
             policy: sliding_window
@@ -28,6 +33,8 @@ when@test:
     framework:
         rate_limiter:
             api_match:
+                storage_service: test.rate_limiter_storage
+            collection_import:
                 storage_service: test.rate_limiter_storage
             registration:
                 storage_service: test.rate_limiter_storage

@@ -6,13 +6,17 @@ namespace App\User\Repository;
 
 use App\Shared\TcgCard\Entity\TcgCard;
 use App\Shared\TcgCard\Entity\TcgSet;
+use App\User\Collection\CollectionExportRow;
 use App\User\Collection\CollectionFilter;
+use App\User\Collection\CollectionImportCounts;
 use App\User\Collection\CollectionPage;
 use App\User\Collection\CollectionTotals;
 use App\User\Collection\FilterOptions;
 use App\User\Entity\CollectionEntry;
 use App\User\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Clock\ClockInterface;
@@ -102,6 +106,75 @@ class CollectionEntryRepository extends ServiceEntityRepository implements Colle
         );
     }
 
+    public function exportChunks(User $user, int $chunkSize = 500): iterable
+    {
+        $lastCardId = 0;
+        do {
+            $rows = $this->fetchExportChunk($user, $lastCardId, $chunkSize);
+            if ($rows === []) {
+                return;
+            }
+            $lastCardId = $rows[array_key_last($rows)]['card_id'];
+            yield array_map($this->exportRow(...), $rows);
+        } while (\count($rows) === $chunkSize);
+    }
+
+    public function findCardIdsByFindIds(array $findIds): array
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $cardIds = [];
+        foreach (array_chunk(array_values(array_unique($findIds)), 2000) as $chunk) {
+            $rows = $connection->fetchAllKeyValue(
+                'SELECT find_id, id FROM tcg_card WHERE find_id IN (:ids)',
+                [
+                    'ids' => $chunk,
+                ],
+                [
+                    'ids' => ArrayParameterType::STRING,
+                ],
+            );
+            foreach ($rows as $findId => $cardId) {
+                if (\is_numeric($cardId)) {
+                    $cardIds[(string) $findId] = (int) $cardId;
+                }
+            }
+        }
+
+        return $cardIds;
+    }
+
+    public function setQuantities(User $user, array $entries): CollectionImportCounts
+    {
+        $created = 0;
+        $updated = 0;
+        $this->getEntityManager()->getConnection()->transactional(function (Connection $connection) use ($user, $entries, &$created, &$updated): void {
+            foreach ($entries as $entry) {
+                // No row comes back when the quantity is already the one in the file
+                $inserted = $connection->fetchOne(
+                    sprintf(
+                        'INSERT INTO %1$s (user_id, tcg_card_id, quantity, added_at) VALUES (:user, :card, :quantity, :added)'
+                        . ' ON CONFLICT (user_id, tcg_card_id) DO UPDATE SET quantity = EXCLUDED.quantity'
+                        . ' WHERE %1$s.quantity <> EXCLUDED.quantity RETURNING (xmax = 0)::int',
+                        $this->table(),
+                    ),
+                    [
+                        'user' => $user->getId(),
+                        'card' => $entry->cardId,
+                        'quantity' => $entry->quantity,
+                        'added' => ($entry->addedAt ?? $this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+                    ],
+                );
+                if ($inserted === 1) {
+                    ++$created;
+                } elseif ($inserted === 0) {
+                    ++$updated;
+                }
+            }
+        });
+
+        return new CollectionImportCounts($created, $updated, \count($entries) - $created - $updated);
+    }
+
     public function findPage(User $user, CollectionFilter $filter, int $page, int $perPage): CollectionPage
     {
         $page = max(1, $page);
@@ -172,6 +245,52 @@ class CollectionEntryRepository extends ServiceEntityRepository implements Colle
             ->getSingleColumnResult();
 
         return new FilterOptions($games, $sets, array_map(strval(...), $rarities));
+    }
+
+    /**
+     * One chunk of the export: a card can be in several sets, the one with the lowest id names it. Keyset pagination
+     * on the card id keeps every chunk as cheap as the first.
+     *
+     * @return list<array{card_id: int, find_id: string, game: string|null, set_name: string|null, card_number: string, name: string, rarity: string, quantity: int|string, added_at: string}>
+     */
+    private function fetchExportChunk(User $user, int $afterCardId, int $limit): array
+    {
+        /** @var list<array{card_id: int, find_id: string, game: string|null, set_name: string|null, card_number: string, name: string, rarity: string, quantity: int|string, added_at: string}> $rows */
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            sprintf(
+                'SELECT e.tcg_card_id AS card_id, c.find_id, g.name AS game, s.name AS set_name, c.card_number, c.name,'
+                . ' c.rarity, e.quantity, e.added_at FROM %s e JOIN tcg_card c ON c.id = e.tcg_card_id'
+                . ' LEFT JOIN LATERAL (SELECT ts.name, ts.tcg_game_id FROM tcg_set_tcg_card sc'
+                . ' JOIN tcg_set ts ON ts.id = sc.tcg_set_id WHERE sc.tcg_card_id = c.id ORDER BY ts.id LIMIT 1) s ON TRUE'
+                . ' LEFT JOIN tcg_game g ON g.id = s.tcg_game_id'
+                . ' WHERE e.user_id = :user AND e.tcg_card_id > :after ORDER BY e.tcg_card_id LIMIT :limit',
+                $this->table(),
+            ),
+            [
+                'user' => $user->getId(),
+                'after' => $afterCardId,
+                'limit' => $limit,
+            ],
+        );
+
+        return $rows;
+    }
+
+    /**
+     * @param array{find_id: string, game: string|null, set_name: string|null, card_number: string, name: string, rarity: string, quantity: int|string, added_at: string} $row
+     */
+    private function exportRow(array $row): CollectionExportRow
+    {
+        return new CollectionExportRow(
+            $row['find_id'],
+            $row['game'] ?? '',
+            $row['set_name'] ?? '',
+            $row['card_number'],
+            $row['name'],
+            $row['rarity'],
+            (int) $row['quantity'],
+            new \DateTimeImmutable($row['added_at'], new \DateTimeZone('UTC')),
+        );
     }
 
     private function filteredQuery(User $user, CollectionFilter $filter): QueryBuilder

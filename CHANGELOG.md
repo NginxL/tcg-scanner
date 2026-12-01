@@ -30,6 +30,14 @@ Upgrading: run `make sf-migrate` (one migration, see Changed). The migration kee
   shared. The choices list only games, sets and rarities that occur in the collection. The list is paginated (24 cards
   per page).
 - `POST /api/match/confirm` also returns the new `quantity` in `tcgCard`; nothing else in the response changed.
+- CSV export and import of the collection. `GET /collection/export.csv` streams the logged-in user's collection (card
+  key `find_id`, game, set, card number, name, rarity, quantity, `added_at` in UTC; RFC 4180, cells that start with
+  `=`, `+`, `-`, `@`, tab or carriage return get a leading apostrophe against spreadsheet formula injection).
+  `POST /collection/import` (form on the collection page, CSRF token id `collection_transfer`, 10 per minute and
+  user) sets the quantity of each card in the file, creates missing entries, leaves other cards alone and changes
+  nothing when the same file is imported again. Bad rows are skipped and reported by row number; a file over 2 MB, with
+  more than 20,000 rows or that is not UTF-8 CSV is refused with a message and writes nothing. See
+  [docs/collection-csv.md](docs/collection-csv.md).
 
 ### Changed
 
