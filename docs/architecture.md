@@ -30,7 +30,7 @@ Services (`compose.yaml`, `compose.override.yaml`):
 | `database` | PostgreSQL: users, cards, sets, games, collections |
 | `mongodb` | MongoDB Atlas Local: card embeddings and the vector search index |
 | Voyage AI | External API (`api.voyageai.com`) that creates the embeddings; needs `VOYAGE_API_KEY` |
-| `mailer`, `selenium`, `assets` | Dev only: mailpit, a Chromium for the E2E tests, and a bun container that builds the frontend |
+| `mailer`, `selenium`, `assets` | Dev only: mailpit, a Chromium for the E2E tests (Compose profile `e2e`, started by `make test` and CI), and a bun container that builds the frontend (profile `tools`) |
 
 The match page itself is described in [scanner.md](scanner.md).
 
@@ -136,6 +136,11 @@ There is no server-side score check or auto-add; confirmation is always an expli
   production overlay (`compose.prod.yaml`) publishes the app on `PROD_BIND_ADDRESS` (default all interfaces; the
   release gate uses `127.0.0.1`), runs the container as the unprivileged user `app` (the dev image stays root for the
   bind mount), publishes no database ports, and refuses to start unless the secrets are set.
+- **Image stages**: `Dockerfile` has a runtime base (`frankenphp_base`: PHP extensions, curl), a tooling stage on top of
+  it (`frankenphp_tools`: Composer, git), the dev image (tools plus `pg_dump`/`psql`, `mongodump`/`mongorestore` for the
+  backup targets, Xdebug) and a production build stage (`frankenphp_prod_build`: vendors, autoloader, compiled
+  environment). The production image starts again from the runtime base and copies only `/app` from the build stage, so
+  it carries no Composer, git or database client tools; `bin/release-check.sh prod` asserts that.
 
 ## Source layout
 
@@ -185,11 +190,11 @@ not registered. `demo/` and `.env.demo` are not part of the production image.
 | `tests/Functional` | controller and console tests (`WebTestCase`) | PostgreSQL, MongoDB |
 | `tests/Integration` | vector search against a real index, with a fixed vectorizer (`tests/Stub`) | MongoDB Atlas Local |
 | `tests/Architecture` | phpat rules, executed by PHPStan, not by PHPUnit | |
-| `tests/E2E` | Panther test driving the match page in Chromium with a fake camera | the `selenium` service, `APP_ENV=test` on `php` |
+| `tests/E2E` | Panther test driving the match page in Chromium with a fake camera | the `selenium` service (`--profile e2e`), `APP_ENV=test` on `php` |
 
 PHPUnit suites are `Project Test Suite` (everything except `E2E` and `Architecture`) and `E2E`.
 
-`.github/workflows/ci.yaml` has four jobs. `ci` builds the dev stack, then runs `composer validate` and `audit`,
+`.github/workflows/ci.yaml` has four jobs. `ci` builds the dev stack (with `--profile e2e`, which adds Selenium), then runs `composer validate` and `audit`,
 PHPStan, ECS, Rector (dry run), Twig/YAML/container lint, schema validation, the PHPUnit suite and the E2E suite, and
 fails at the end if any step failed. `release-gate-static` and `prod-image` run `bin/release-check.sh static` and
 `prod` (`make release-check mode=static|prod|all` locally): dependency audits, deny lists for tracked files and for the

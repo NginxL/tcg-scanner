@@ -7,6 +7,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- The production image no longer contains Composer, git, `pg_dump`/`psql`, `mongodump`/`mongorestore` or the
+  `imagick` extension. They stay in the dev image (the backup targets of the `Makefile` run there); vendors are
+  installed in a separate build stage. `bin/release-check.sh prod` asserts that the tools are absent.
+- Selenium (the E2E browser) is in the Compose profile `e2e`: `make up` and `make start` no longer pull or start it.
+  `make test` starts it itself; CI and `make down` use the profile too.
+- Frontend build: `@symfony/webpack-encore` 7, Babel 8, webpack-cli 7 and webpack 5.113 (`bun audit` reports no
+  vulnerabilities and the `overrides` pins are gone). `webpack.config.js` is an ES module now; Babel 8 has no
+  `core-js` polyfill injection, so `core-js` and `regenerator-runtime` were dropped.
+
+### Removed
+
+- Unused Composer packages and their configuration: `symfony/notifier`, `symfony/doctrine-messenger` (and with it
+  `symfony/messenger`; mails are sent synchronously as before), `symfony/web-link`, `symfony/expression-language`,
+  `symfony/intl`, `symfony/process` (still installed for the dev tools), `twig/extra-bundle` and
+  `tales-from-a-dev/twig-tailwind-extra`.
+
 ## [0.1.0] - 2026-12-01
 
 First public release.

@@ -58,11 +58,12 @@ jobs:
         run: HOST_UID="$(id -u)" HOST_GID="$(id -g)" docker compose --profile tools run --rm assets
 
       - name: Start services
-        run: docker compose up --wait --no-build
+        # The "e2e" profile adds the Selenium browser that the E2E tests drive.
+        run: docker compose --profile e2e up --wait --no-build
 
       - name: Dump container logs on failure
         if: failure()
-        run: docker compose logs
+        run: docker compose --profile e2e logs
 
       - name: Create and migrate test database
         run: docker compose exec -T php bin/console doctrine:migrations:migrate --env=test --no-interaction

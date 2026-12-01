@@ -225,8 +225,9 @@ make release-check mode=static                  # release gate: static, prod, de
 make help                                       # every target
 ```
 
-`make test` creates and migrates the test database first. The browser tests (suite `E2E`) drive the scan page
-through the `selenium` service. They need the `php` container itself in the test environment, because the browser
+`make test` starts the `selenium` service (Compose profile `e2e`, so a plain `make up` does not pull or start it),
+then creates and migrates the test database. The browser tests (suite `E2E`) drive the scan page through that
+service. They need the `php` container itself in the test environment, because the browser
 and the tests must share one database:
 
 ```bash
