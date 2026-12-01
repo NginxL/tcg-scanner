@@ -8,6 +8,7 @@ use Symfony\AI\Platform\Vector\Vector;
 use Symfony\AI\Store\Document\EmbeddableDocumentInterface;
 use Symfony\AI\Store\Document\Metadata;
 use Symfony\AI\Store\Document\VectorDocument;
+use Symfony\AI\Store\Document\VectorDocumentInterface;
 use Symfony\AI\Store\Document\VectorizerInterface;
 
 /**
@@ -27,10 +28,24 @@ final class FixedVectorizer implements VectorizerInterface
         return $data;
     }
 
+    /**
+     * @param string|\Stringable|EmbeddableDocumentInterface|array<string|\Stringable>|array<EmbeddableDocumentInterface> $values
+     * @param array<string, mixed> $options
+     *
+     * @return Vector|VectorDocumentInterface|array<Vector>|array<VectorDocumentInterface>
+     *
+     * @phpstan-return (
+     *     $values is string|\Stringable ? Vector : (
+     *         $values is EmbeddableDocumentInterface ? VectorDocumentInterface : (
+     *             $values is array<string|\Stringable> ? array<Vector> : array<VectorDocumentInterface>
+     *         )
+     *     )
+     * )
+     */
     public function vectorize(
         string|\Stringable|EmbeddableDocumentInterface|array $values,
         array $options = [],
-    ): Vector|VectorDocument|array {
+    ): Vector|VectorDocumentInterface|array {
         $vector = new Vector(self::vectorData());
 
         if ($values instanceof EmbeddableDocumentInterface) {

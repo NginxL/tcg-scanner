@@ -1,4 +1,15 @@
 ai:
+    model:
+        # voyage-multimodal-3.5 is not in the bridge's model catalog yet. The input-multimodal
+        # capability routes requests to the multimodal embeddings endpoint.
+        voyage:
+            voyage-multimodal-3.5:
+                class: 'Symfony\AI\Platform\Bridge\Voyage\Voyage'
+                capabilities:
+                    - input-text
+                    - input-multimodal
+                    - embeddings
+
     agent:
         # Agent configuration
         # see https://symfony.com/doc/current/ai/bundles/ai-bundle.html
