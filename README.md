@@ -8,9 +8,17 @@ collection.
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4.svg)
 ![Symfony 8.2](https://img.shields.io/badge/Symfony-8.2-000000.svg)
 
-<!-- demo GIF: docs/assets/demo.gif (added by the lead) -->
-<!-- screenshot 1: docs/assets/screenshot-scan.png (added by the lead) -->
-<!-- screenshot 2: docs/assets/screenshot-collection.png (added by the lead) -->
+<p align="center">
+  <img src="docs/assets/demo.gif" width="300"
+       alt="Demo: log in, tap a sample card on the scan page, the card is found, saved and shown in the collection">
+</p>
+<p align="center">
+  <img src="docs/assets/screenshot-scan.png" width="240" alt="Scan page: a card was found">
+  <img src="docs/assets/screenshot-collection.png" width="240" alt="Collection page with four cards">
+  <img src="docs/assets/screenshot-browse.png" width="240" alt="Card browser showing a set">
+</p>
+
+Recorded in demo mode with invented sample cards; recognition is simulated there.
 
 [ci]: https://github.com/tony-stark-eth/tcg-scanner/actions/workflows/ci.yaml
 [ci-badge]: https://github.com/tony-stark-eth/tcg-scanner/actions/workflows/ci.yaml/badge.svg
@@ -216,8 +224,14 @@ Intentions, not promises:
   imported, and each user's collection (a link between user and card).
 - **Stored in MongoDB:** the card documents with their embeddings, and a short-lived match result per request
   (references to the matched cards and a timestamp), which a TTL index deletes after one hour.
-- **Third parties:** besides Voyage AI, the app contacts none. The templates and frontend assets load no analytics,
-  trackers, CDN scripts, fonts or other external resources; the frontend is built locally and served by the app.
+- **Card images are not copied.** The app stores only the image URL from the data you import. Your browser loads
+  the pictures from that host when you browse cards, and Voyage AI fetches them when embeddings are created.
+- **Passwords:** when an account is created, the first five characters of the password's SHA-1 hash are sent to the
+  Have I Been Pwned range API to reject leaked passwords (Symfony's `NotCompromisedPassword`). Not in demo mode.
+- **Nothing else:** the templates and frontend assets load no analytics, trackers, CDN scripts or fonts; the
+  frontend is built locally and served by the app.
+- **Costs:** every scan and every vectorized card is a paid Voyage API call. `/api/match` is limited to 20 requests
+  per minute and user; set a spending limit in your Voyage account before you open the app to others.
 
 ## Trademarks and card data
 
