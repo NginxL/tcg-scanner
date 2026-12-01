@@ -37,6 +37,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Frontend build: `@symfony/webpack-encore` 7, Babel 8, webpack-cli 7 and webpack 5.113 (`bun audit` reports no
   vulnerabilities and the `overrides` pins are gone). `webpack.config.js` is an ES module now; Babel 8 has no
   `core-js` polyfill injection, so `core-js` and `regenerator-runtime` were dropped.
+- The MongoDB Atlas Local image moves from 8.2.6 to 8.3.17 (still pinned by tag and digest) and Renovate may update it
+  again; the block that held it back is removed.
+  Existing data volumes upgrade in place (documents and the feature compatibility version are kept; back up with
+  `make export-mongo` first; a downgrade needs a fresh volume). The search index itself lives in the container, not in
+  the volume, so recreating the `mongodb` container drops it: run `make sf-mongo-indexes` (or restart the `php`
+  container) afterwards; the index is rebuilt from the stored documents.
 
 ### Added
 

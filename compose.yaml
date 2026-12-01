@@ -39,8 +39,8 @@ services:
 ###> doctrine/mongodb-odm-bundle ###
   mongodb:
     # In production, you may want to use a managed database service
-    # Pinned: newer builds did not make the vector search index queryable within the tests' 30 s wait.
-    image: mongodb/mongodb-atlas-local:8.2.6@sha256:a3a49321a2be227f5de99015ac939be2c89d90725d8548c6f81147f175f70d8f
+    # Pinned by tag and digest; Renovate proposes updates, CI (vector search tests) decides.
+    image: mongodb/mongodb-atlas-local:8.3.17@sha256:fb1a87032dfdfee3f232067853ff9adaa36cf253b2a59486e3cba5907c0b6f09
     hostname: mongodb
     environment:
       - MONGODB_INITDB_DATABASE=${MONGODB_DB:-app}
