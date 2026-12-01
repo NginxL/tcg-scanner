@@ -26,6 +26,8 @@ public/build/
 config/secrets/prod/prod.decrypt.private.php
 public/bundles/
 public/uploads/
+bin/release-check.sh
+bin/demo-smoke.sh
 **/.DS_Store
 **/._*
 **/Thumbs.db
