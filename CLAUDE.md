@@ -89,6 +89,10 @@ The Voyage platform is wired in `config/packages/ai_voyage_platform.yaml`.
 
 `tests/` contains only `bootstrap.php`. PHPUnit is configured and `make test` works, but there are no test classes.
 
+### Demo mode
+
+`make demo` starts the stack with `APP_ENV=demo` (own databases `<db>_demo`, no paid or outbound calls) and runs `app:demo:seed`. `src/Demo/` holds the demo-only services (`#[When('demo')]`): `DemoVectorizer` replaces `ai.vectorizer.voyage` and recognises only the sample images in `demo/` by SHA-256; `http_client` and `ai.http_client.voyage` fail loudly. `bin/demo-smoke.sh <base-url>` (or `make demo-smoke`) checks a running demo. The demo user and password live in `App\Demo\DemoAccount` (the Makefile and the README repeat them).
+
 ## Guidelines
 
 - `.claude/coding-php.md` — PHP Coding Guidelines

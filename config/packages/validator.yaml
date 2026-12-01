@@ -9,3 +9,9 @@ when@test:
     framework:
         validation:
             not_compromised_password: false
+
+when@demo:
+    framework:
+        validation:
+            # No outbound call to the Have I Been Pwned API
+            not_compromised_password: false

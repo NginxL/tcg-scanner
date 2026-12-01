@@ -30,7 +30,7 @@ endef
 
 # Misc
 .DEFAULT_GOAL = help
-.PHONY        : help build up start down logs sh bash test assets assets-watch \
+.PHONY        : help build up start down logs sh bash test assets assets-watch demo demo-images demo-smoke \
                 phpstan ecs ecs-fix rector rector-fix infection quality \
                 composer vendor sf cc sf-migrate sf-mongo-indexes sf-money-update sf-setup-database \
                 sf-import-ws-jp sf-import-ws-en \
@@ -70,6 +70,24 @@ bash: ## Connect to the FrankenPHP container via bash so up and down arrows go t
 test: ## Start tests with phpunit, pass the parameter "c=" to add options to phpunit, example: make test c="--group e2e --stop-on-failure"
 	@$(eval c ?=)
 	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/phpunit $(c)
+
+## —— Demo ————————————————————————————————————————————————————————————————————
+# APP_ENV=demo gives the stack its own Postgres and MongoDB database, a simulated card recognition and no
+# outbound API call. "make up" afterwards starts the normal environment again (the demo data stays in its databases).
+demo: .env.local build assets ## Try the app without any API key: build, start in demo mode, load the sample cards
+	@APP_ENV=demo $(DOCKER_COMP) up --detach --wait --wait-timeout 300 php database mongodb
+	@APP_ENV=demo $(DOCKER_COMP) exec -T php bin/console app:demo:seed
+	@echo ""
+	@echo "Demo is ready: https://$$(APP_ENV=demo $(DOCKER_COMP) port php 443 | sed 's/^0\.0\.0\.0:/localhost:/;s/^127\.0\.0\.1:/localhost:/') (accept the self-signed certificate)"
+	@echo "Login: demo@example.com / demo-password-2026"
+	@echo "Card recognition is simulated: only the sample cards on the scan page are recognised."
+	@echo "Back to the normal environment: make up"
+
+demo-smoke: ## Check a running demo (login, sample match, no-match, pages), inside the php container
+	@APP_ENV=demo $(DOCKER_COMP) exec -T php sh -c 'bash bin/demo-smoke.sh https://localhost'
+
+demo-images: ## Regenerate the sample card images in demo/images (deterministic, needs the php container)
+	@$(DOCKER_COMP) exec php php demo/generate-images.php
 
 ## —— Frontend assets ——————————————————————————————————————————————————————————
 assets: ## Build the frontend assets once (production build into public/build, runs in the bun container)
