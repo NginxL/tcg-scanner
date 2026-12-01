@@ -22,7 +22,9 @@ class TcgSetRepository extends ServiceEntityRepository implements TcgSetReposito
 
     public function createOrGet(TcgGame $tcgGame, string $name, string $code): TcgSet
     {
+        // Per game: the same set name and code in another game (or in another language of the game) is another set
         $set = $this->findOneBy([
+            'tcgGame' => $tcgGame,
             'name' => $name,
             'code' => $code,
         ]);

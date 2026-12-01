@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- The card import keeps sets of different games apart: a set with the same name and code in another game, or in
+  another language of the same game, was merged into the set that was imported first, so its cards were listed under
+  the wrong game in the card browser. Existing imports are not changed; importing the affected game again creates the
+  missing set.
+
 ## [0.3.0] - 2026-12-01
 
 Upgrading from 0.2.0: run `make start` (rebuilds the images and the frontend assets), `make vendor` and
