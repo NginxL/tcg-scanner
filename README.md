@@ -2,6 +2,35 @@
 
 A Symfony 8 web application for scanning and managing TCG (Trading Card Game) card collections. Point your camera at a card and the app identifies it via vector similarity search and adds it to your collection. LLM-based scanning is on the roadmap.
 
+## Try the demo
+
+Docker with Compose and `make` are all you need, and no API key:
+
+```bash
+git clone <this repository> && cd tcg-scanner
+make demo
+```
+
+The first run builds the images and the frontend assets, which takes a few minutes. When it finishes it prints the URL
+(`https://localhost` unless you changed `HTTPS_PORT`; the certificate is self-signed, so the browser asks you to accept
+it) and the login: **`demo@example.com` / `demo-password-2026`**. If port 80 or 443 is taken, run for example
+`HTTP_PORT=8080 HTTPS_PORT=8443 HTTP3_PORT=8443 make demo`.
+
+What is simulated: the demo ships 12 invented cards of an invented game ("Orrery Tactics") with generated artwork, so no
+real card names or images are involved. Card recognition does not call Voyage AI. The demo vectorizer only knows the
+sample images (matched by the SHA-256 of the uploaded bytes) and returns a fixed vector per card, so the real MongoDB
+vector search, the 0.85 score threshold and the confirm/collection flow run unchanged. Every other image finds nothing,
+and a notice says so. On the scan page, tap a sample card below the viewfinder to scan it; the camera path is untouched
+but cannot recognise anything else. Every page shows the notice "Demo mode: card recognition is simulated". Any other
+outgoing HTTP request from the app fails with an error in the log.
+
+The demo runs with `APP_ENV=demo` and its own databases (`<POSTGRES_DB>_demo` in Postgres, `<MONGODB_DB>_demo` in
+MongoDB), so it never touches data of a normal stack in the same Compose project. `make up` returns to the normal
+environment; `make demo` again reloads the samples (the seeder is idempotent). `make demo-smoke` checks a running demo
+(login, a sample match, a non-sample image, `/match`, `/browse`); `bin/demo-smoke.sh <base-url>` does the same from the
+host. The samples live in `demo/` (`make demo-images` regenerates the artwork with `demo/generate-images.php`); the
+directory is not part of the production image, and the demo services (`App\Demo\`) exist only in `APP_ENV=demo`.
+
 ## Screenshots
 
 | Login | Browse | Register |
@@ -106,7 +135,7 @@ flowchart LR
 ## Requirements
 
 - Docker + Docker Compose
-- A Voyage AI API key
+- A Voyage AI API key (not needed for the demo)
 - A MongoDB instance with Atlas Vector Search (local or Atlas)
 
 ## Setup
@@ -138,11 +167,69 @@ make start
 make sf-migrate
 ```
 
+### Environment variables
+
+Symfony reads `.env` (defaults, committed), then `.env.local` (yours, git-ignored), then `.env.<APP_ENV>`; real
+environment variables win. Docker Compose reads `.env` and `.env.local` through `make` (see the `Makefile`).
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `APP_SECRET` | yes | empty in `.env`; `make` writes a random value to `.env.local` | Symfony secret (CSRF, remember-me, signed URLs) |
+| `VOYAGE_API_KEY` | yes, except in the demo | empty | Voyage AI key for card matching and `ai:store:vectorize` |
+| `DATABASE_URL` | with Compose: set by `compose.yaml` | Postgres service `database` | Doctrine ORM connection |
+| `MONGODB_URI` | with Compose: set by `compose.yaml` | MongoDB service `mongodb` | MongoDB connection (needs Atlas Vector Search, as the bundled `mongodb-atlas-local` image has) |
+| `MONGODB_DB` | no | `symfony` | MongoDB database name (`_demo` is appended in the demo, the test environment uses `symfony_test`) |
+| `APP_ENV` | no | `dev` | `dev`, `test`, `demo` (see above) or `prod` |
+| `APP_DEBUG` | no | by environment | Symfony debug mode |
+| `REGISTRATION_ENABLED` | no | `0` | Enables `/register` (needs a real `MAILER_DSN`) |
+| `MAILER_DSN` / `MAILER_FROM` | no | `null://null` / `no-reply@example.com` | Mail transport and sender (the dev stack delivers to mailpit) |
+| `DEFAULT_URI` | no | built from `SERVER_NAME` and `HTTPS_PORT` by Compose | Base URL for links generated in console commands |
+| `SERVER_NAME` | no | `localhost *.local` (in `.env`) | Host names Caddy answers to |
+| `CADDY_TRUSTED_PROXIES` | no | `127.0.0.1/32` | CIDRs of reverse proxies in front of Caddy |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_VERSION` | no (required by `compose.prod.yaml`, except the version) | `app`, `!ChangeMe!`, `app`, `16` | Compose Postgres service and `DATABASE_URL` |
+| `MONGODB_USERNAME`, `MONGODB_PASSWORD` | no (required by `compose.prod.yaml`) | `root`, `root` | Compose MongoDB service and `MONGODB_URI` |
+| `HTTP_PORT`, `HTTPS_PORT`, `HTTP3_PORT` | no | `80`, `443`, `443` | Published app ports |
+| `POSTGRES_PORT`, `MONGODB_PORT`, `SELENIUM_PORT` | no | `5432`, `27017`, `4444` | Published dev ports |
+| `APP_BIND_ADDRESS`, `DEV_BIND_ADDRESS` | no | `127.0.0.1` | Interface the dev ports are published on |
+
 ## Importing card data
 
 Card data must be imported before vector search works. Currently only Weiss Schwarz is supported.
 
-1. Place JSON export files (one per set) in `files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-DB/`.
+Card data is not part of this repository (`files/` is git-ignored), and the app ships no real card data. The two
+directory names the `make` targets expect are the names of the public community databases
+[CCondeluci/WeissSchwarz-ENG-DB](https://github.com/CCondeluci/WeissSchwarz-ENG-DB) and
+[CCondeluci/WeissSchwarz-JP-DB](https://github.com/CCondeluci/WeissSchwarz-JP-DB) on GitHub. Cloning them into `files/`
+works, since the importer reads every `*.json` below the directory. Those repositories declare no license: check their
+terms and the card publisher's rights before you use or redistribute the data.
+
+1. Place the JSON files in `files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-DB/` (or pass another directory with
+   `app:load-tcg-cards --root=<dir> --language=<language>`).
+
+   Each file is a JSON array with one object per card. The loader (`TcgCardWeissSchwarzLoader`) reads these keys and
+   ignores the others; a card without a string `rarity` is skipped, any other missing key becomes an empty string:
+
+   | Key | Meaning |
+   |---|---|
+   | `code` | Card number, for example `5HY/W101-E001` |
+   | `rarity` | Rarity, for example `RR` (`code` + space + `rarity` is the cross-store key `findId`) |
+   | `name` | Card name |
+   | `image` | Absolute URL of the card image |
+   | `set` | Set code, for example `5HY` |
+   | `expansion` | Set name |
+
+   ```json
+   [
+       {
+           "name": "Example Card",
+           "code": "ABC/W01-001",
+           "rarity": "RR",
+           "expansion": "Example Set",
+           "set": "ABC",
+           "image": "https://example.com/cards/ABC_W01_001.png"
+       }
+   ]
+   ```
 
 2. Import into Postgres and MongoDB:
 

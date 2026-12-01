@@ -19,4 +19,6 @@ First public release.
 - Import pipeline for Weiss Schwarz card data (JSON) and a command that generates the embeddings.
 - Accounts with email verification. Self-registration is off by default; `app:user:create` and `app:user:verify`
   manage users from the command line.
+- Demo mode (`make demo`): try the app without an API key or card data. It uses its own databases, twelve invented
+  sample cards and a simulated recognition, and makes no outbound calls.
 - Docker setup with FrankenPHP, PostgreSQL and MongoDB: development stack, production image and CI.
