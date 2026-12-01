@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+Upgrading from 0.1.0: run `make start` (rebuilds the images and the frontend assets), `make vendor`, `make sf-migrate`
+(two migrations) and `make sf-mongo-indexes` (the recreated `mongodb` container starts without its search index).
+Scripts that call `POST /api/match` directly must send the CSRF header (see Security).
+
 ### Security
 
 - `POST /api/match` and `POST /api/match/confirm` now require a stateless CSRF token (Symfony's
