@@ -183,6 +183,12 @@
     width: 100%;
     text-align: left;
 }
+#retry-btn {
+    display: block; width: 100%; margin-top: 10px; min-height: 44px; padding: 10px 16px; cursor: pointer;
+    background: none; color: white; font-size: 0.9rem; border: 1px solid rgba(255,255,255,0.35); border-radius: 12px;
+}
+#retry-btn[hidden] { display: none; }
+#retry-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .choice-btn:active { background: rgba(0,255,136,0.15); border-color: var(--primary); }
 .choice-name { font-weight: bold; }
 .choice-score { opacity: 0.7; font-size: 0.8rem; }
@@ -193,6 +199,9 @@
 /* The hidden result panel (opacity 0) lies over the strip and must not swallow the clicks */
 .is-demo #ui-layer:not(.visible) { pointer-events: none; }
 .is-demo #zoom-indicator { bottom: calc(env(safe-area-inset-bottom, 0px) + 200px); }
+/* While the panel (result, choices, question) shows, the strip is hidden: the panel would cover it, and a sample
+   can only be tapped when the machine is idle anyway. visibility keeps the layout, so nothing jumps. */
+.is-demo:has(#ui-layer.visible) #demo-samples { visibility: hidden; }
 #demo-samples {
     position: absolute; left: 0; right: 0; z-index: 15;
     bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);

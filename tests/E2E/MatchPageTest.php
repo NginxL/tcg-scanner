@@ -593,6 +593,121 @@ final class MatchPageTest extends PantherTestCase
         self::assertStringContainsString('Confirmed', $displayInfo);
     }
 
+    // --- Not sure: the server says autoSave false, the page asks instead of saving ---
+
+    public function testAMatchThatIsNotClearIsOnlySavedAfterTheTap(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+        $this->waitForReadyState($client);
+        $this->answerMatchWith($client, [[
+            'score' => 0.88,
+            'name' => 'E2E Test Cinder Fox',
+            'findId' => 'E2E-TEST-001 RR',
+        ]], false);
+        $before = $this->copiesOfTheTestCard();
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+        $client->waitFor('#choices-list.visible', 8);
+
+        self::assertSame('IS THIS YOUR CARD?', $client->getCrawler()->filter('#status-indicator')->text());
+        $buttons = $client->getCrawler()->filter('#choices-list .choice-btn');
+        self::assertCount(1, $buttons, 'the single candidate is shown as the question');
+        self::assertStringContainsString('E2E Test Cinder Fox', $buttons->text());
+        self::assertStringContainsString('88%', $buttons->text());
+        self::assertTrue($client->executeScript('return document.getElementById("retry-btn").getClientRects().length > 0'), '"Try again" is offered');
+        // Nothing is saved while the question is open (longer than the progress bar and the stabilising delay)
+        sleep(4);
+        self::assertSame(0, $client->executeScript('return window.confirmRequests'), 'no confirm request before the tap');
+        self::assertSame($before, $this->copiesOfTheTestCard(), 'the collection is unchanged before the tap');
+
+        $buttons->click();
+        $client->getWebDriver()->wait(8)->until(
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
+                ->getText() === 'CARD FOUND - HOLD...'
+        );
+        self::assertSame(1, $client->executeScript('return window.confirmRequests'));
+        self::assertSame($before + 1, $this->copiesOfTheTestCard(), 'the tap saved one copy');
+    }
+
+    public function testTryAgainSavesNothingAndWaitsForTheCardToLeave(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+        $this->waitForReadyState($client);
+        $this->answerMatchWith($client, [[
+            'score' => 0.88,
+            'name' => 'E2E Test Cinder Fox',
+            'findId' => 'E2E-TEST-001 RR',
+        ]], false);
+        $before = $this->copiesOfTheTestCard();
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+        $client->waitFor('#choices-list.visible', 8);
+        $client->findElement(WebDriverBy::id('retry-btn'))->click();
+
+        // The camera still sees the card: it must leave before the next scan, or the same picture would be sent again
+        $client->waitForElementToContain('#status-indicator', 'REMOVE CARD', 8);
+        self::assertFalse($client->executeScript('return document.getElementById("retry-btn").getClientRects().length > 0'), 'the question is gone');
+        self::assertSame(0, $client->executeScript('return window.confirmRequests'));
+        self::assertSame($before, $this->copiesOfTheTestCard());
+    }
+
+    public function testSeveralCandidatesWithoutAClearWinnerOfferAllOfThem(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+        $this->waitForReadyState($client);
+        $this->answerMatchWith($client, [
+            [
+                'score' => 0.97,
+                'name' => 'E2E Test Cinder Fox',
+                'findId' => 'E2E-TEST-001 RR',
+            ],
+            [
+                'score' => 0.96,
+                'name' => 'E2E Test Cinder Fox R',
+                'findId' => 'E2E-TEST-001 R',
+            ],
+        ], false);
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+        $client->waitFor('#choices-list.visible', 8);
+
+        self::assertSame('SELECT CARD...', $client->getCrawler()->filter('#status-indicator')->text());
+        self::assertCount(2, $client->getCrawler()->filter('#choices-list .choice-btn'));
+        self::assertTrue($client->executeScript('return document.getElementById("retry-btn").getClientRects().length > 0'));
+    }
+
+    public function testAClearMatchIsSavedOnItsOwnWhenTheServerSaysSo(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+        $this->waitForReadyState($client);
+        $this->answerMatchWith($client, [
+            [
+                'score' => 0.97,
+                'name' => 'E2E Test Cinder Fox',
+                'findId' => 'E2E-TEST-001 RR',
+            ],
+            [
+                'score' => 0.86,
+                'name' => 'E2E Test Cinder Fox R',
+                'findId' => 'E2E-TEST-001 R',
+            ],
+        ], true);
+        $before = $this->copiesOfTheTestCard();
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+        $this->waitForMatchResult($client);
+
+        // Two candidates, but the first is clear: no question, the first one is saved
+        self::assertSame($before + 1, $this->copiesOfTheTestCard());
+        self::assertSame('E2E Test Cinder Fox', $client->getCrawler()->filter('#display-name')->text());
+        self::assertFalse($client->executeScript('return document.getElementById("choices-list").classList.contains("visible")'));
+    }
+
     public function testFullScanFlowRaisesNoContentSecurityPolicyViolation(): void
     {
         $client = $this->createAuthenticatedClient();
@@ -649,6 +764,50 @@ final class MatchPageTest extends PantherTestCase
 
         $violations = $this->consoleViolations($client);
         self::assertSame([], $violations, $path . ' must run its scripts without violating the Content-Security-Policy');
+    }
+
+    private function copiesOfTheTestCard(): int
+    {
+        self::$em->clear();
+
+        return Sql::int(self::$em->getConnection()->fetchOne(
+            'SELECT COALESCE(SUM(quantity), 0) FROM user_tcg_card WHERE user_id = (SELECT id FROM "user" WHERE email = :email)',
+            [
+                'email' => self::$testEmail,
+            ],
+        ));
+    }
+
+    /**
+     * Answers POST /api/match with the given candidates and the given decision, and counts the confirm calls in
+     * window.confirmRequests; everything else goes to the server.
+     *
+     * @param list<array{score: float, name: string, findId: string}> $cards
+     */
+    private function answerMatchWith(\Symfony\Component\Panther\Client $client, array $cards, bool $autoSave): void
+    {
+        $candidates = array_map(static fn (array $card): array => [
+            'score' => $card['score'],
+            'tcgCard' => [
+                'name' => $card['name'],
+                'findId' => $card['findId'],
+            ],
+        ], $cards);
+        $body = json_encode([
+            'candidates' => $candidates,
+            'autoSave' => $autoSave,
+        ], JSON_THROW_ON_ERROR);
+        $client->executeScript(
+            'window.confirmRequests = 0; const realFetch = window.fetch.bind(window);' .
+            'window.fetch = (url, opts) => {' .
+            '    if (typeof url === "string" && url.endsWith("/api/match")) {' .
+            '        return Promise.resolve(new Response(JSON.stringify(' . $body . '),' .
+            '            { status: 200, headers: { "Content-Type": "application/json" } }));' .
+            '    }' .
+            '    if (typeof url === "string" && url.endsWith("/api/match/confirm")) { window.confirmRequests++; }' .
+            '    return realFetch(url, opts);' .
+            '};'
+        );
     }
 
     /**

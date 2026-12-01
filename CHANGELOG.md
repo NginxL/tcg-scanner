@@ -7,6 +7,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The scan page saves a match on its own only when it is clear: the answer of `POST /api/match` has a new field
+  `autoSave`, true when the best score is at least `MATCH_AUTO_SAVE_SCORE` (default 0.90) and leads the second best by
+  at least `MATCH_AUTO_SAVE_MARGIN` (default 0.03; a single candidate has no runner-up). The decision is made in PHP
+  (`MatchPolicy`); the scan page only follows it. Otherwise it shows the candidates, a single one as the question
+  "Is this your card?", with a "Try again" button that waits for the card to leave the frame. The defaults are
+  placeholders until they are calibrated with real scans.
+- `MATCH_MIN_SCORE` (0.85), `MATCH_MAX_CANDIDATES` (5) and the two auto-save variables are configuration instead of
+  constants, documented in `.env` and `README.md`, validated (scores 0 to 1, candidates 1 to 20) with an error that
+  names the variable. `bin/console app:match:settings` shows the effective values; the container entrypoint runs it, so
+  a wrong value stops the start. `compose.prod.yaml` passes them on.
+- Demo mode: the sample cards now give realistic candidate lists. Tidal Warden and Velvet Tide are each other's
+  runner-up (1.0 and 0.90, saved on its own, "Wrong card" offers the other one), Glass Comet and Quartz Sprite are
+  too close to tell apart (both offered), Salt Pilgrim is scanned poorly (0.87, one candidate that asks). `cards.json`
+  takes the optional keys `similarTo`, `similarity` and `scanScore` for this. `bin/demo-smoke.sh` checks the three
+  cases.
+
+### Changed
+
+- `POST /api/match` returns at most `MATCH_MAX_CANDIDATES` (5) candidates instead of up to 10, and the vector search
+  asks for that many with 20 times as many `numCandidates` (before: limit 10, 200 candidates). Behaviour change: a
+  single candidate scoring 0.85 to 0.90 or a best candidate with a runner-up less than 0.03 behind is no longer saved
+  or listed as before but put to the user (single: asked, several: chosen from).
+- Demo, 390 px wide phone: the strip of sample cards is hidden while the result panel shows, instead of lying under it.
+
+### Removed
+
+- The unused `MIN_SCORE` constant of `assets/scan/config.js` (the threshold has always been applied on the server).
+
 ## [0.3.0] - 2026-12-01
 
 Upgrading from 0.2.0: run `make start` (rebuilds the images and the frontend assets), `make vendor` and

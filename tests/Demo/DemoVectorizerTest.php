@@ -41,7 +41,7 @@ final class DemoVectorizerTest extends TestCase
             $result = $this->vectorizer->vectorize(RequestedObject::new('', Image::fromFile($path)));
 
             self::assertInstanceOf(VectorDocumentInterface::class, $result);
-            self::assertSame($card->vector(), $result->getVector()->getData());
+            self::assertSame($card->queryVector(), $result->getVector()->getData());
         }
     }
 
@@ -55,7 +55,7 @@ final class DemoVectorizerTest extends TestCase
 
         self::assertIsArray($result);
         self::assertCount(1, $result);
-        self::assertSame([$card->vector()], array_map(static fn (VectorDocumentInterface $document): array => $document->getVector()->getData(), $result));
+        self::assertSame([$card->queryVector()], array_map(static fn (VectorDocumentInterface $document): array => $document->getVector()->getData(), $result));
     }
 
     public function testAnyOtherImageIsNotRecognised(): void

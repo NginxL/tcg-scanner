@@ -156,6 +156,9 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
 |---|---|---|
 | `VOYAGE_API_KEY` | empty | Voyage AI key; required for matching and vectorizing outside the demo |
 | `VOYAGE_DAILY_LIMIT` | `2000` | Paid recognition calls (scans) per day for the whole instance; `0` turns the cap off, see [Costs](#data-and-privacy) |
+| `MATCH_MIN_SCORE` | `0.85` | Candidates are shown only above this score (0 to 1) |
+| `MATCH_MAX_CANDIDATES` | `5` | Candidates shown at most, best first (1 to 20) |
+| `MATCH_AUTO_SAVE_SCORE` / `MATCH_AUTO_SAVE_MARGIN` | `0.90` / `0.03` | A scan is saved without asking only when the best score is at least the first and leads the runner-up by at least the second; otherwise the page asks. Placeholders until calibrated with your own scans, see [docs/architecture.md](docs/architecture.md#matching) |
 | `APP_SECRET` | generated into `.env.local` | Symfony secret; required in `compose.prod.yaml` |
 | `REGISTRATION_ENABLED` | `0` | `1` enables `/register` (needs a real `MAILER_DSN`) |
 | `MAILER_DSN` | `null://null` | Mail transport; the dev stack overrides it with mailpit |
@@ -204,10 +207,12 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
 
 The browser opens the camera, waits until a card is held still in the frame and posts a cropped JPEG to
 `POST /api/match`. The server embeds the image with Voyage AI (`voyage-multimodal-3.5`, 1024 dimensions) and runs a
-MongoDB Atlas vector search (dot product, top 10) against embeddings that were created beforehand from the card
-images. Candidates scoring strictly above 0.85 are looked up in Postgres by `findId` (card number and rarity) and
-returned. One candidate is confirmed automatically, several are shown for the user to pick. `POST /api/match/confirm`
-then adds the card to the collection.
+MongoDB Atlas vector search (dot product, the best 5 by default) against embeddings that were created beforehand from
+the card images. Candidates scoring strictly above 0.85 (`MATCH_MIN_SCORE`) are looked up in Postgres by `findId` (card
+number and rarity) and returned, together with the server's advice `autoSave`: true when the best candidate scores at
+least 0.90 and leads the runner-up by at least 0.03. Then the scan page saves it on its own (with Undo), otherwise it
+shows the candidates, also a single one ("Is this your card?"), for the user to tap or to try again.
+`POST /api/match/confirm` adds the card to the collection.
 
 ```mermaid
 flowchart LR
@@ -260,11 +265,12 @@ documentation stay English.
 
 - A hobby project, maintained in spare time.
 - One game loader only (Weiss Schwarz). `CardLoaderInterface` is the extension point for others.
-- Matching is vector search only; there is no re-ranking and no fallback when no candidate scores above 0.85. An
-  LLM-based scan existed once, was removed and is on the roadmap.
-- A single candidate above the threshold is added to the collection without a confirmation tap; the scan page has an
-  Undo button (and "Wrong card" when the match had several candidates) while the card is in the frame. Scanning a card
-  you already own adds a copy; copies and cards are removed on the collection page or the card page.
+- Matching is vector search only; there is no re-ranking and no fallback when no candidate scores above
+  `MATCH_MIN_SCORE` (0.85). An LLM-based scan existed once, was removed and is on the roadmap.
+- A clear match (see `MATCH_AUTO_SAVE_SCORE` and `MATCH_AUTO_SAVE_MARGIN`) is added to the collection without a
+  confirmation tap; the scan page has an Undo button (and "Wrong card" when the match had other candidates) while the
+  card is in the frame. A match that is not clear is shown as a question or a list. Scanning a card you already own
+  adds a copy; copies and cards are removed on the collection page or the card page.
 - No hosted instance: you run it yourself. The setup is single-node (one app container, one Postgres, one MongoDB).
 - Recognition quality depends on the image data you embed and on lighting and camera. There are no accuracy numbers.
 - The project has not been security-audited. See [SECURITY.md](SECURITY.md) for reporting problems.

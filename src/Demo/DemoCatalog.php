@@ -64,9 +64,10 @@ final readonly class DemoCatalog
 
         $cards = [];
         $cardsByHash = [];
+        $positions = $this->positionsByCode($spec['cards']);
         foreach ($spec['cards'] as $position => $row) {
-            if ($position >= DemoCard::VECTOR_DIMENSIONS) {
-                throw new DemoDataUnavailableException(\sprintf('At most %d demo cards are supported.', DemoCard::VECTOR_DIMENSIONS));
+            if ($position >= DemoCard::MAX_CARDS) {
+                throw new DemoDataUnavailableException(\sprintf('At most %d demo cards are supported.', DemoCard::MAX_CARDS));
             }
 
             $imageFile = $this->string($row, 'image');
@@ -75,7 +76,7 @@ final readonly class DemoCatalog
                 throw new DemoDataUnavailableException(\sprintf('The demo image "%s" is identical to the image of another card.', $imageFile));
             }
 
-            $card = new DemoCard($position, $this->string($row, 'code'), $this->string($row, 'rarity'), $this->string($row, 'name'), $imageFile, $sha256);
+            $card = new DemoCard($position, $this->string($row, 'code'), $this->string($row, 'rarity'), $this->string($row, 'name'), $imageFile, $sha256, ...$this->scanTraits($row, $positions));
             $cards[] = $card;
             $cardsByHash[$sha256] = $card;
         }
@@ -117,6 +118,75 @@ final readonly class DemoCatalog
     private function isCardImage(string $file): bool
     {
         return array_any($this->cards, fn (DemoCard $card): bool => $card->imageFile === $file);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return array<string, int<0, 511>> position in cards.json by card code
+     */
+    private function positionsByCode(array $rows): array
+    {
+        $positions = [];
+        foreach ($rows as $position => $row) {
+            if ($position < DemoCard::MAX_CARDS) {
+                $positions[$this->string($row, 'code')] = $position;
+            }
+        }
+
+        return $positions;
+    }
+
+    /**
+     * The optional keys of a card that shape what the demo recognition returns for its sample image: "similarTo" (the
+     * code of another card, which becomes the runner-up) with "similarity" (0 to 1, exclusive), and "scanScore" (0.5
+     * to 1: how well the sample image scans, 1 is perfect).
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, int<0, 511>> $positions
+     *
+     * @return array{lookalikePosition: int<0, 511>|null, similarity: float, scanScore: float}
+     */
+    private function scanTraits(array $row, array $positions): array
+    {
+        $code = $this->string($row, 'code');
+        $similarTo = $row['similarTo'] ?? null;
+        $lookalike = null;
+        if ($similarTo !== null) {
+            $lookalike = \is_string($similarTo) && $similarTo !== $code ? ($positions[$similarTo] ?? null) : null;
+            if ($lookalike === null) {
+                throw new DemoDataUnavailableException(\sprintf('cards.json: "similarTo" of %s must be the code of another card.', $code));
+            }
+        }
+
+        $similarity = $this->fraction($row, 'similarity', 0.0, 'similarity');
+        if (($lookalike !== null) !== ($similarity > 0.0) || $similarity >= 1.0) {
+            throw new DemoDataUnavailableException(\sprintf('cards.json: %s needs "similarTo" and a "similarity" between 0 and 1 (exclusive) together.', $code));
+        }
+
+        $scanScore = $this->fraction($row, 'scanScore', 1.0, 'scanScore');
+        if ($scanScore <= 0.5) {
+            throw new DemoDataUnavailableException(\sprintf('cards.json: "scanScore" of %s must be above 0.5 and at most 1.', $code));
+        }
+
+        return [
+            'lookalikePosition' => $lookalike,
+            'similarity' => $similarity,
+            'scanScore' => $scanScore,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function fraction(array $row, string $key, float $default, string $label): float
+    {
+        $value = $row[$key] ?? $default;
+        if (! \is_int($value) && ! \is_float($value) || $value < 0 || $value > 1) {
+            throw new DemoDataUnavailableException(\sprintf('cards.json: "%s" must be a number from 0 to 1.', $label));
+        }
+
+        return (float) $value;
     }
 
     /**

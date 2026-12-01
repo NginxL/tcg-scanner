@@ -29,7 +29,7 @@ function alternativesOf(context) {
  *   showChoices: (candidates: object[], choose: (findId: string) => void, statusKey?: string) => void,
  *   showUndo: (canReselect: boolean) => void,
  *   showUndone: () => void,
- *   scan: (sampleBlob: Blob|null) => Promise<{candidates: object[]}>,
+ *   scan: (sampleBlob: Blob|null) => Promise<{candidates: object[], autoSave: boolean}>,
  *   confirm: (findId: string) => Promise<{tcgCard: {name: string, findId: string}}>,
  *   undo: (findId: string) => Promise<{tcgCard: {name: string, findId: string, quantity: number}}>,
  * }} hooks
@@ -47,9 +47,12 @@ export function createScanMachine(hooks) {
             showResult: ({ event, self }) => hooks.showResult(event, self),
             showConfirmed: () => hooks.setStatus('saved'),
             showError: ({ context }) => hooks.showError(context.errorLabel),
+            // Not clear enough to save on its own (the server decides, see MatchPolicy): a single candidate is a
+            // question ("Is this your card?"), several are a choice
             showChoices: ({ event, self }) => hooks.showChoices(
                 event.output.candidates,
                 (findId) => self.send({ type: 'CARD_CHOSEN', findId }),
+                event.output.candidates.length === 1 ? 'is_this_your_card' : 'select_card',
             ),
             // The correction: the same candidates as before, without the card that was taken back
             showAlternatives: ({ context, self }) => hooks.showChoices(
@@ -68,8 +71,13 @@ export function createScanMachine(hooks) {
             showUndone: () => hooks.showUndone(),
         },
         guards: {
-            hasSingleCandidate: ({ event }) => event.output.candidates.length === 1,
-            hasMultipleCandidates: ({ event }) => event.output.candidates.length > 1,
+            // The server says whether the best candidate may be saved without asking (`autoSave`, see MatchPolicy); the
+            // machine does not weigh scores. An answer without the field keeps the old rule: one candidate is saved.
+            isClearMatch: ({ event }) => {
+                const { autoSave, candidates } = event.output;
+                return candidates.length > 0 && (autoSave ?? candidates.length === 1) === true;
+            },
+            hasCandidates: ({ event }) => event.output.candidates.length > 0,
             // Without a camera loop there is nothing that could notice the card leaving (demo: tapping a sample card)
             hasCamera: () => hooks.hasCamera(),
             // A card that was not recognised would be sent again and again while it lies in the frame
@@ -128,7 +136,7 @@ export function createScanMachine(hooks) {
                     input: ({ context }) => ({ sampleBlob: context.sampleBlob }),
                     onDone: [
                         {
-                            guard: 'hasSingleCandidate',
+                            guard: 'isClearMatch',
                             target: 'confirming',
                             actions: [
                                 'rememberCandidates',
@@ -136,7 +144,7 @@ export function createScanMachine(hooks) {
                             ],
                         },
                         {
-                            guard: 'hasMultipleCandidates',
+                            guard: 'hasCandidates',
                             target: 'choosing',
                             actions: ['rememberCandidates', 'showChoices'],
                         },
@@ -148,12 +156,18 @@ export function createScanMachine(hooks) {
                 },
                 on: { CARD_REMOVED: 'idle' },
             },
+            // The user decides: tap a candidate to save it, or RETRY ("try again": the card has to leave the frame
+            // first, otherwise the same picture would be sent again)
             choosing: {
                 on: {
                     CARD_CHOSEN: {
                         target: 'confirming',
                         actions: assign({ pendingFindId: ({ event }) => event.findId }),
                     },
+                    RETRY: [
+                        { guard: 'hasCamera', target: 'awaitingRemoval' },
+                        { target: 'idle' },
+                    ],
                     CARD_REMOVED: 'idle',
                 },
             },

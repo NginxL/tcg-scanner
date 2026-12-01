@@ -18,7 +18,7 @@ const MAX_LOG_LINES = 20;
 export default class extends Controller {
     static targets = [
         'video', 'frame', 'status', 'zoom', 'uiLayer', 'choices', 'result', 'name', 'info', 'progress',
-        'debugLog', 'demoHint', 'sample', 'undoBar', 'wrongButton',
+        'debugLog', 'demoHint', 'sample', 'undoBar', 'wrongButton', 'retryButton',
     ];
 
     static values = {
@@ -109,6 +109,7 @@ export default class extends Controller {
         this.progressTarget.style.width = '0%';
         this.choicesTarget.innerHTML = '';
         this.choicesTarget.classList.remove('visible');
+        this.retryButtonTarget.hidden = true;
         this.resultTarget.style.display = '';
         this.statusTarget.classList.remove('error');
         this.undoBarTarget.hidden = true;
@@ -134,6 +135,11 @@ export default class extends Controller {
 
     wrongCard() {
         this.actor.send({ type: 'UNDO', reselect: true });
+    }
+
+    // "Try again" under the candidates: none of them is the card
+    retry() {
+        this.actor.send({ type: 'RETRY' });
     }
 
     // The handled card is still in front of the camera: hide the result, keep the background model, wait.
@@ -178,6 +184,8 @@ export default class extends Controller {
         requestAnimationFrame(animate);
     }
 
+    // The candidates as buttons (a tap saves that card), with "Try again" below. One candidate is the question
+    // "Is this your card?"; the status line says which, the machine passes its key.
     showChoices(candidates, choose, statusKey = 'select_card') {
         const list = this.choicesTarget;
         list.innerHTML = '';
@@ -196,6 +204,7 @@ export default class extends Controller {
             list.appendChild(btn);
         });
         list.classList.add('visible');
+        this.retryButtonTarget.hidden = false;
         this.resultTarget.style.display = 'none';
         this.uiLayerTarget.classList.add('visible');
         this.undoBarTarget.hidden = true;

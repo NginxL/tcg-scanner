@@ -10,14 +10,14 @@
     },
     "cards": [
         {"code": "EMB-001", "rarity": "C",   "name": "Cinder Fox",        "image": "emb-001.png"},
-        {"code": "EMB-002", "rarity": "C",   "name": "Tidal Warden",      "image": "emb-002.png"},
+        {"code": "EMB-002", "rarity": "C",   "name": "Tidal Warden",      "image": "emb-002.png", "similarTo": "EMB-011", "similarity": 0.80},
         {"code": "EMB-003", "rarity": "C",   "name": "Moss Golem",        "image": "emb-003.png"},
-        {"code": "EMB-004", "rarity": "U",   "name": "Glass Comet",       "image": "emb-004.png"},
+        {"code": "EMB-004", "rarity": "U",   "name": "Glass Comet",       "image": "emb-004.png", "similarTo": "EMB-008", "similarity": 0.97},
         {"code": "EMB-005", "rarity": "U",   "name": "Hollow Lantern",    "image": "emb-005.png"},
         {"code": "EMB-006", "rarity": "U",   "name": "Iron Heron",        "image": "emb-006.png"},
         {"code": "EMB-007", "rarity": "R",   "name": "Dusk Weaver",       "image": "emb-007.png"},
         {"code": "EMB-008", "rarity": "R",   "name": "Quartz Sprite",     "image": "emb-008.png"},
-        {"code": "EMB-009", "rarity": "R",   "name": "Salt Pilgrim",      "image": "emb-009.png"},
+        {"code": "EMB-009", "rarity": "R",   "name": "Salt Pilgrim",      "image": "emb-009.png", "scanScore": 0.87},
         {"code": "EMB-010", "rarity": "SR",  "name": "Amber Archivist",   "image": "emb-010.png"},
         {"code": "EMB-011", "rarity": "SR",  "name": "Velvet Tide",       "image": "emb-011.png"},
         {"code": "EMB-012", "rarity": "SSR", "name": "Orrery Sovereign",  "image": "emb-012.png"}

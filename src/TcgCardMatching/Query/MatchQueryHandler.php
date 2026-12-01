@@ -11,6 +11,7 @@ use App\TcgCardMatching\Document\MatchCandidate;
 use App\TcgCardMatching\Exception\ImageNotRecognisedExceptionInterface;
 use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\Exception\VectorSearchFailedException;
+use App\TcgCardMatching\MatchPolicy;
 use App\TcgCardMatching\ValueObject\RequestedObject;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Psr\Log\LoggerInterface;
@@ -25,6 +26,7 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
         private DocumentManager $dm,
         private LoggerInterface $logger,
         private RecognitionBudgetInterface $budget,
+        private MatchPolicy $policy,
     ) {
     }
 
@@ -60,8 +62,8 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
 
             $builder
                 ->vectorSearch()
-                ->limit(10)
-                ->numCandidates(200)
+                ->limit($this->policy->maxCandidates)
+                ->numCandidates($this->policy->numCandidates())
                 ->index('default')
                 ->path('embeddingVector')
                 ->queryVector($vectorized->getVector()->getData())

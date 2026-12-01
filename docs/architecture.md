@@ -85,10 +85,30 @@ Card JSON files go under `files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-
    (415), anything else 422. PHP and Caddy enforce the same size cap (`upload_max_filesize=5M`, `post_max_size=6M`,
    Caddy `request_body max_size 6MB`).
 4. `MatchCardUseCase` converts the file to a data URL and calls `MatchQueryHandler` (the `CardMatcherInterface`
-   implementation). Right before the paid request the handler takes one unit of the daily budget (see below). It embeds the image through Voyage and runs an Atlas `$vectorSearch` with limit 10 and
-   200 candidates on index `default`.
-5. The use case keeps candidates with a score strictly above `0.85` and loads their Postgres cards. The response is
-   `{"candidates": [{"score", "tcgCard": {"name", "findId"}}]}`, possibly empty.
+   implementation). Right before the paid request the handler takes one unit of the daily budget (see below). It embeds
+   the image through Voyage and runs an Atlas `$vectorSearch` on index `default` with `MATCH_MAX_CANDIDATES` as limit
+   and 20 times as many `numCandidates` (MongoDB advises 10 to 20 times the limit; at most 10 000).
+5. The use case keeps the candidates with a score strictly above `MATCH_MIN_SCORE`, sorts them best first, cuts them at
+   `MATCH_MAX_CANDIDATES` and loads their Postgres cards. It then asks `MatchPolicy` whether the best one may be saved
+   without asking. The response is
+   `{"candidates": [{"score", "tcgCard": {"name", "findId"}}], "autoSave": bool}`, `candidates` possibly empty (then
+   `autoSave` is false); in demo mode an empty answer also carries a `notice`.
+
+The settings (`MatchPolicy`, environment variables documented in `.env`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MATCH_MIN_SCORE` | `0.85` | Candidates are shown only when their score is strictly above this (0 to 1) |
+| `MATCH_MAX_CANDIDATES` | `5` | Candidates returned, best first (1 to 20); the vector search considers 20 times as many |
+| `MATCH_AUTO_SAVE_SCORE` | `0.90` | `autoSave` needs a best score of at least this (0 to 1) ... |
+| `MATCH_AUTO_SAVE_MARGIN` | `0.03` | ... and a lead over the second best of at least this (0 to 1); a single candidate has no runner-up and always leads |
+
+The defaults keep a clear single match behaving as before (it is saved on its own), but a weak single match (best score
+0.85 to 0.90) and a best candidate that leads the runner-up by less than 0.03 are now put to the user instead of being
+saved or listed; they are placeholders until they are calibrated with real scans. Values outside their range fail the
+construction of `MatchPolicy` with an error that names the variable. `bin/console app:match:settings` shows the
+effective values; the container entrypoint runs it, so a wrong value stops the start instead of failing the first scan.
+Because the decision is made on the server, the scan page needs no thresholds and every client behaves the same.
 
 Daily budget: `RecognitionBudgetInterface` is the cost brake for paid calls made through the web app.
 `DailyRecognitionBudget` consumes the rate limiter `voyage_daily` (fixed window, one day, one key for the whole
@@ -111,14 +131,15 @@ What is stored: nothing. The uploaded image is read from PHP's temp file and is 
 document (the match candidates live in memory for the length of the request). The image does leave the server, as
 input to the Voyage API.
 
-What the client does with the result is in [scanner.md](scanner.md): one candidate is confirmed automatically, several
-candidates are shown and the user picks one, none returns to idle.
+What the client does with the result is in [scanner.md](scanner.md): with `autoSave` true the best candidate is saved on
+its own; otherwise the candidates (also a single one, as the question "Is this your card?") are shown and the user
+taps one or tries again; none returns to idle.
 
 `POST /api/match/confirm` takes JSON `{"findId": "..."}`, looks the card up in Postgres (404 if unknown) and adds it to
 the user's collection (`user_tcg_card`): a card that is not in it yet gets quantity 1, otherwise the quantity grows by
 one. The response is `{"tcgCard": {"name", "findId", "quantity"}}`. The endpoint does not check that the `findId` came
-out of an earlier match. There is no server-side score check or auto-add; confirmation is always an explicit client
-call.
+out of an earlier match. There is no server-side score check or auto-add (`autoSave` of the match answer is advice for the client);
+confirmation is always an explicit client call.
 
 `POST /api/collection/decrease` (`ApiCollectionController`) is the undo of that call: JSON `{"findId": "..."}`, 404 if
 the card is unknown, and one copy less for the user (`quantityOf()` first, then `decrease()`; the last copy removes the
@@ -254,7 +275,7 @@ rarity, its games and sets (`TcgSetRepository::findByCard()`, one query) and the
 ```
 src/
   Controller/          HTTP layer: match page and API, browse, collection, login, registration
-  TcgCardMatching/     Query/ (MatchQueryHandler), UseCase/ (match, confirm), Document/ (MongoDB results), ValueObject/
+  TcgCardMatching/     MatchPolicy (thresholds), Console/, Query/ (MatchQueryHandler), UseCase/ (match, confirm), Document/ (MongoDB results), ValueObject/
   Import/              TcgCard/ (loader, reader, service, commands), Console/ (index command), MarketPrice/ (entity only)
   Shared/TcgCard/      Entity/, Document/, Repository/, ValueObject/ (FindId, CardNumber, Rarity), Doctrine/ (DBAL types)
   Shared/Http/         ApiExceptionSubscriber
@@ -305,8 +326,15 @@ data. The environment differs from the normal one in four ways:
 
 - **Own databases.** Postgres uses `<db>_demo` and MongoDB `<db>_demo`; demo data never mixes with real data.
 - **Simulated recognition.** `DemoVectorizer` replaces `ai.vectorizer.voyage`. It recognises the bundled sample
-  images in `demo/images` by the SHA-256 of their bytes and answers with the stored vector of that card. Every other
-  image yields no candidate. The vector search itself runs unchanged against MongoDB.
+  images in `demo/images` by the SHA-256 of their bytes and answers with the vector of that card's image. Every other
+  image yields no candidate. The vector search itself runs unchanged against MongoDB. Most sample cards have a unit
+  vector of their own, so the card is the only candidate with the score 1.0. `demo/cards.json` shapes three special
+  cases with optional keys: `similarTo` with `similarity` (the stored vector leans towards another card, dot product
+  `similarity`, so the two are each other's runner-up with the score `(1 + similarity) / 2`: Tidal Warden and Velvet
+  Tide 1.0 and 0.90, a clear winner with a runner-up; Glass Comet and Quartz Sprite 1.0 and 0.985, too close to save
+  unasked) and `scanScore` (the sample image is "scanned" with that best score: Salt Pilgrim 0.87, a single candidate
+  that is not sure). The scores are worked out from the vectors, not by a paid call; with the default `MatchPolicy`
+  they show every outcome of the scan page. `DemoSeeder` waits until each card is found with the score of its image.
 - **No outbound calls.** `http_client` and `ai.http_client.voyage` are `MockHttpClient`s whose factory
   (`OutboundRequestBlocker`) logs and throws. The compromised-password lookup is off.
 - **Sample data.** `app:demo:seed` loads twelve invented cards from `demo/cards.json` and creates the demo user
@@ -352,4 +380,4 @@ no match for a foreign image, pages); `make release-check mode=demo` does the sa
 - Matching is vector search only. An LLM-based scan existed once, was removed, and is on the roadmap.
 - The `/match` page needs a camera with `getUserMedia` (HTTPS, hence Caddy's internal certificate in dev).
 - Match quality depends entirely on the imported embeddings; there is no re-ranking and no fallback when none score
-  above 0.85.
+  above `MATCH_MIN_SCORE` (default 0.85).

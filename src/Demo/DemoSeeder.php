@@ -31,7 +31,10 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[When(DemoCatalog::ENVIRONMENT)]
 final readonly class DemoSeeder
 {
-    private const float MIN_SCORE = 0.99;
+    /**
+     * How far below the expected score of the sample image the best candidate may be and still count as found.
+     */
+    private const float SCORE_TOLERANCE = 0.01;
 
     public function __construct(
         private DemoCatalog $catalog,
@@ -57,8 +60,9 @@ final readonly class DemoSeeder
     }
 
     /**
-     * Polls the real match pipeline (demo vectorizer + vector search) until every sample card is found with the top
-     * score: the Atlas search index is built asynchronously, so inserted documents are not searchable right away.
+     * Polls the real match pipeline (demo vectorizer + vector search) until every sample card is found as the best
+     * candidate with the score of its sample image: the Atlas search index is built asynchronously, so inserted
+     * documents are not searchable right away.
      *
      * @return int number of cards that are searchable (all of them on success)
      */
@@ -87,7 +91,7 @@ final readonly class DemoSeeder
 
         $best = $this->cardMatcher->match(new MatchQuery(null, 'data:image/png;base64,' . base64_encode($bytes)))[0] ?? null;
 
-        return $best instanceof MatchCandidate && $best->tcgCard->findId === $card->findId() && $best->score >= self::MIN_SCORE;
+        return $best instanceof MatchCandidate && $best->tcgCard->findId === $card->findId() && $best->score >= $card->scanScore - self::SCORE_TOLERANCE;
     }
 
     private function seedRelationalData(): void

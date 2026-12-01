@@ -84,6 +84,7 @@ final class ApiMatchController extends AbstractController
 
         $response = [
             'candidates' => $matchResult->toArray(),
+            'autoSave' => $matchResult->autoSave,
         ];
         if ($this->demoMode && $matchResult->candidates === []) {
             $response['notice'] = $this->translator->trans('scan.demo.notice');
