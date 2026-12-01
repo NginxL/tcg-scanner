@@ -1,0 +1,52 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits",
+    "schedule:weekly"
+  ],
+  "timezone": "Europe/Berlin",
+  "prConcurrentLimit": 5,
+  "osvVulnerabilityAlerts": true,
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "description": "Symfony core moves together; the minor is also pinned in composer.json (extra.symfony.require).",
+      "matchManagers": ["composer"],
+      "matchPackageNames": ["symfony/**", "!symfony/ai-**"],
+      "groupName": "symfony"
+    },
+    {
+      "description": "Symfony AI is 0.x: every minor may break, so it gets its own pull request.",
+      "matchManagers": ["composer"],
+      "matchPackageNames": ["symfony/ai-**"],
+      "groupName": "symfony-ai"
+    },
+    {
+      "matchManagers": ["composer"],
+      "matchPackageNames": ["doctrine/**", "mongodb/**"],
+      "groupName": "doctrine and mongodb"
+    },
+    {
+      "matchManagers": ["composer"],
+      "matchDepTypes": ["require-dev"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "php dev tools"
+    },
+    {
+      "matchManagers": ["bun", "npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "frontend dependencies"
+    },
+    {
+      "description": "Held back: newer builds did not make the vector search index queryable within the tests' 30 s wait.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["mongodb/mongodb-atlas-local"],
+      "enabled": false
+    }
+  ]
+}
