@@ -12,7 +12,6 @@ use App\Shared\TcgCard\ValueObject\CardNumber;
 use App\Shared\TcgCard\ValueObject\Rarity;
 use App\TcgCardMatching\Budget\DailyRecognitionBudget;
 use App\TcgCardMatching\CardMatcherInterface;
-use App\TcgCardMatching\Document\MatchQueryResult;
 use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\Query\MatchQuery;
 use App\TcgCardMatching\Query\MatchQueryHandler;
@@ -461,32 +460,26 @@ final class ApiMatchControllerTest extends WebTestCase
     }
 
     /**
-     * The upload must be analysed and discarded: nothing but references and metadata is stored per match.
+     * The upload must be analysed and discarded: a scan writes no document to MongoDB at all.
      */
-    public function testUploadedImageIsNotPersisted(): void
+    public function testScanWritesNoMatchResultDocument(): void
     {
         $client = $this->createAuthenticatedClient();
         /** @var DocumentManager $dm */
         $dm = self::getContainer()->get(DocumentManager::class);
-        $collection = $dm->getDocumentDatabase(TcgCardDocument::class)->selectCollection($dm->getClassMetadata(MatchQueryResult::class)->getCollection());
-        $collection->deleteMany([]);
+        $database = $dm->getDocumentDatabase(TcgCardDocument::class);
+        $database->selectCollection('MatchQueryResult')->drop();
 
         $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
             'image' => $this->createTestJpeg(),
         ]);
         self::assertResponseIsSuccessful();
 
-        $stored = $collection->find()->toArray();
-        self::assertNotSame([], $stored, 'a match result document is expected');
-        foreach ($stored as $document) {
-            $json = (string) json_encode($document);
-            /** @var array<string, mixed> $fields */
-            $fields = json_decode($json, true);
-            self::assertStringNotContainsString('data:image', $json);
-            self::assertStringNotContainsString('base64', $json);
-            self::assertSame([], array_diff(array_keys($fields), ['_id', 'objectDescription', 'createdAt', 'matches']));
-            self::assertSame('', $fields['objectDescription'] ?? null);
+        $names = [];
+        foreach ($database->listCollectionNames() as $name) {
+            $names[] = $name;
         }
+        self::assertNotContains('MatchQueryResult', $names);
     }
 
     /**
@@ -606,14 +599,12 @@ final class ApiMatchControllerTest extends WebTestCase
         $client = $this->createAuthenticatedClient();
         $client->disableReboot();
         $matcher = new class() implements CardMatcherInterface {
-            public function match(MatchQuery $query): MatchQueryResult
+            public function match(MatchQuery $query): array
             {
                 throw new \RuntimeException('mongodb://root:s3cr3t@mongodb:27017 refused connection');
             }
         };
-        $dm = self::getContainer()->get(DocumentManager::class);
-        assert($dm instanceof DocumentManager);
-        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, self::createStub(TcgCardRepositoryInterface::class), $dm));
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, self::createStub(TcgCardRepositoryInterface::class)));
 
         $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
             'image' => $this->createTestJpeg(),
@@ -627,14 +618,12 @@ final class ApiMatchControllerTest extends WebTestCase
         $client = $this->createAuthenticatedClient();
         $client->disableReboot();
         $matcher = new class() implements CardMatcherInterface {
-            public function match(MatchQuery $query): MatchQueryResult
+            public function match(MatchQuery $query): array
             {
                 throw VectorizationFailedException::fromPrevious('Failed to vectorize', new \RuntimeException('Voyage key abc rejected'));
             }
         };
-        $dm = self::getContainer()->get(DocumentManager::class);
-        assert($dm instanceof DocumentManager);
-        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, self::createStub(TcgCardRepositoryInterface::class), $dm));
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, self::createStub(TcgCardRepositoryInterface::class)));
 
         $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
             'image' => $this->createTestJpeg(),
@@ -716,9 +705,7 @@ final class ApiMatchControllerTest extends WebTestCase
             new NullLogger(),
             new DailyRecognitionBudget($factory, $limit, new NullLogger()),
         );
-        $dm = self::getContainer()->get(DocumentManager::class);
-        assert($dm instanceof DocumentManager);
-        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($handler, self::getContainer()->get(TcgCardRepositoryInterface::class), $dm));
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($handler, self::getContainer()->get(TcgCardRepositoryInterface::class)));
     }
 
     /**
@@ -792,6 +779,5 @@ final class ApiMatchControllerTest extends WebTestCase
     {
         $db = $dm->getDocumentDatabase(TcgCardDocument::class);
         $db->selectCollection('tcg_cards')->drop();
-        $db->selectCollection('match_query_results')->drop();
     }
 }

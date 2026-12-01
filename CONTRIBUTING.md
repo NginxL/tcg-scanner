@@ -24,7 +24,8 @@ make test c='--testsuite="Project Test Suite"'  # unit, functional and integrati
 APP_ENV=test make up && make test c='--testsuite=E2E'; make up   # browser tests, then back to the dev environment
 ```
 
-`make test` creates and migrates the test database itself. The browser tests need the `php` container in the test
+`make test` starts the Selenium browser (Compose profile `e2e`, not part of a plain `make up`) and creates and
+migrates the test database itself. The browser tests need the `php` container in the test
 environment, because the browser and the tests share one database. A plain `make test` runs both suites and only
 passes in that state.
 
@@ -51,6 +52,10 @@ both say which rules the tools enforce and which are guidelines. The short versi
 This repository contains no card data and no card artwork, and it should stay that way. Card names, texts and images
 belong to their publishers. Please do not add them to pull requests, issues, tests or screenshots. Tests and the demo
 use invented cards only.
+
+## Code of conduct
+
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md). By taking part you agree to it.
 
 ## Security issues
 

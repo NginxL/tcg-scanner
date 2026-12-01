@@ -23,10 +23,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- A scan no longer writes a `MatchQueryResult` document to MongoDB; nothing ever read it back. The collection
+  `MatchQueryResult` is not used any more and can be dropped by hand.
 - E-mail addresses are trimmed and stored lower-cased, and login ignores the case. A migration lower-cases existing
   addresses, except rows whose lower-cased address would collide with another row (they keep their spelling and have
   to be merged by hand). The migration cannot be reverted.
 - The registration form rejects an empty e-mail address instead of failing later.
+- The production image no longer contains Composer, git, `pg_dump`/`psql`, `mongodump`/`mongorestore` or the
+  `imagick` extension. They stay in the dev image (the backup targets of the `Makefile` run there); vendors are
+  installed in a separate build stage. `bin/release-check.sh prod` asserts that the tools are absent.
+- Selenium (the E2E browser) is in the Compose profile `e2e`: `make up` and `make start` no longer pull or start it.
+  `make test` starts it itself; CI and `make down` use the profile too.
+- Frontend build: `@symfony/webpack-encore` 7, Babel 8, webpack-cli 7 and webpack 5.113 (`bun audit` reports no
+  vulnerabilities and the `overrides` pins are gone). `webpack.config.js` is an ES module now; Babel 8 has no
+  `core-js` polyfill injection, so `core-js` and `regenerator-runtime` were dropped.
 - The MongoDB Atlas Local image moves from 8.2.6 to 8.3.17 (still pinned by tag and digest) and Renovate may update it
   again; the block that held it back is removed.
   Existing data volumes upgrade in place (documents and the feature compatibility version are kept; back up with
@@ -36,6 +46,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Community files: issue forms, a pull request template and a code of conduct (Contributor Covenant 2.1).
 - `POST /verify/resend` (form at `/verify/resend`, linked from the login page while registration is enabled) sends a new
   confirmation mail. It is limited to 5 requests per hour per client IP, and the answer is the same whether the
   address has an account, is verified or unknown.
@@ -43,6 +54,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   disables it). When it is used up, `POST /api/match` answers 503 with `Retry-After` and the scan page shows
   `DAILY LIMIT REACHED`. The count is stored in PostgreSQL (new table `cache_items`, run `make sf-migrate`). The demo
   mode and the `ai:store:vectorize` import are not counted.
+
+### Removed
+
+- Unused Composer packages and their configuration: `symfony/notifier`, `symfony/doctrine-messenger` (and with it
+  `symfony/messenger`; mails are sent synchronously as before), `symfony/web-link`, `symfony/expression-language`,
+  `symfony/intl`, `symfony/process` (still installed for the dev tools), `twig/extra-bundle` and
+  `tales-from-a-dev/twig-tailwind-extra`.
 
 ## [0.1.0] - 2026-12-01
 

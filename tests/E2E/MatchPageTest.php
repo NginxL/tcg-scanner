@@ -69,8 +69,6 @@ final class MatchPageTest extends PantherTestCase
         // Cleanup MongoDB
         self::$dm->getDocumentDatabase(TcgCardDocument::class)
             ->selectCollection('tcg_cards')->drop();
-        self::$dm->getDocumentDatabase(TcgCardDocument::class)
-            ->selectCollection('match_query_results')->drop();
 
         parent::tearDownAfterClass();
     }
@@ -504,11 +502,15 @@ final class MatchPageTest extends PantherTestCase
      */
     private function waitForReadyState(\Symfony\Component\Panther\Client $client): void
     {
-        // Wait for getUserMedia to resolve and background learning to start.
-        $client->getWebDriver()->wait(5)->until(
-            // @phpstan-ignore shipmonk.checkedExceptionInCallable
-            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
-                ->getText() === 'CALIBRATING...'
+        // Wait for getUserMedia to resolve and background learning to start. Starting the fake
+        // camera can take well over 5 s on a loaded CI runner, and calibration lasts only 3 s, so
+        // a slow poll may first see the status after calibration: accept both states.
+        $client->getWebDriver()->wait(20)->until(
+            static fn (RemoteWebDriver $d): bool => in_array(
+                $d->findElement(WebDriverBy::id('status-indicator'))->getText(), // @phpstan-ignore shipmonk.checkedExceptionInCallable
+                ['CALIBRATING...', 'PLACE CARD IN FRAME...'],
+                true
+            )
         );
 
         // Replace the animated fake-camera stream with a static canvas so that
@@ -520,7 +522,7 @@ final class MatchPageTest extends PantherTestCase
         );
 
         // Wait for background learning to complete (BG_LEARN_DURATION = 3 s).
-        $client->getWebDriver()->wait(10)->until(
+        $client->getWebDriver()->wait(15)->until(
             // @phpstan-ignore shipmonk.checkedExceptionInCallable
             static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
                 ->getText() === 'PLACE CARD IN FRAME...'
@@ -625,7 +627,6 @@ final class MatchPageTest extends PantherTestCase
     {
         $db = self::$dm->getDocumentDatabase(TcgCardDocument::class);
         $db->selectCollection('tcg_cards')->drop();
-        $db->selectCollection('match_query_results')->drop();
 
         // Allow Atlas Local to fully process the drop before starting a new index build.
         // Without this, the index may report READY before the new document is indexed.

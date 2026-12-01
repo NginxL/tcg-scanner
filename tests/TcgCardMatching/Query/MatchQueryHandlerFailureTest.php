@@ -53,7 +53,7 @@ final class MatchQueryHandlerFailureTest extends TestCase
 
         $result = new MatchQueryHandler($vectorizer, self::createStub(DocumentManager::class), $logger, self::createStub(RecognitionBudgetInterface::class))(new MatchQuery(null, null));
 
-        self::assertTrue($result->rawMatches->isEmpty());
+        self::assertSame([], $result);
     }
 
     public function testVectorSearchFailureIsLoggedAndThrown(): void

@@ -1,0 +1,68 @@
+name: Bug report
+description: Something does not work as described
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. This is a hobby project, so answers can take a while.
+
+        - Security problems: do not use this form, see [SECURITY.md](https://github.com/tony-stark-eth/tcg-scanner/blob/master/SECURITY.md).
+        - Never paste API keys, passwords or the contents of `.env.local`. Remove them from logs first.
+        - Do not attach photos of cards you do not have the right to share. The project contains no card data or
+          artwork, so a description is usually enough.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you see? Include the exact error message if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. make demo
+        2. Log in
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: How do you run the app?
+      options:
+        - make start (development stack)
+        - make demo
+        - Production compose (compose.yaml with compose.prod.yaml)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: A release tag, or the output of `git rev-parse --short HEAD`.
+      placeholder: v0.1.0 or a1b2c3d
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      description: Only needed for problems on the scan page or in the UI.
+      placeholder: Firefox 130 on Android 15, or Safari on iPhone
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Output of `make logs` or the browser console around the time of the problem. Remove secrets first.
+      render: text
