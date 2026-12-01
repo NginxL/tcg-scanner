@@ -59,8 +59,9 @@ Card JSON files go under `files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-
    if needed, inserts the Postgres card unless card number and rarity exist, and inserts the MongoDB document unless the
    `findId` exists. Rows without a string `rarity` are skipped. The document has no embedding yet.
 2. **Vectorize**: `make sf c="ai:store:vectorize --regex=<pattern>"` (`VectorizeCommand`). It selects documents with
-   `embeddingVector` null whose `findId` matches the case-insensitive regex (default `.*`), embeds them in chunks of 500
-   through the `ai.vectorizer.voyage` service and writes the vector back. Re-running only touches cards that still
+   `embeddingVector` null whose `findId` matches the case-insensitive regex (default `.*`), embeds them in chunks (`--chunk-size`, default 50)
+   through the `ai.vectorizer.voyage` service and writes the vector back. A failing chunk is reported as an error line and the next chunk still runs; the command exits
+   non-zero if any chunk failed. Re-running only touches cards that still
    have no vector. The embedded input is the text `summary` plus the image URL (`Document\TcgCard::getContent()`).
 3. **Indexes**: the MongoDB indexes, including the vector search index, are created by
    `doctrine:mongodb:schema:create --collection --index --search-index`:
@@ -88,8 +89,10 @@ Card JSON files go under `files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-
 5. The use case keeps candidates with a score strictly above `0.85` and loads their Postgres cards. The response is
    `{"candidates": [{"score", "tcgCard": {"name", "findId"}}]}`, possibly empty.
 
-Failures of Voyage or MongoDB are caught in `MatchQueryHandler`, logged, and turn into an empty result, so the client
-sees "no match" rather than an error.
+Failures of Voyage or MongoDB are logged in `MatchQueryHandler` (with the cause) and rethrown as
+`VectorizationFailedException` or `VectorSearchFailedException`. `ApiExceptionSubscriber` answers them with HTTP 502 and
+the JSON error `The recognition service is unavailable`, without details. The match page shows `SERVICE ERROR` for
+that, `TOO MANY REQUESTS` for 429 and `NO MATCH` for an empty candidate list.
 
 What is stored: the uploaded image is read from PHP's temp file and is never saved. A `MatchQueryResult` document
 (references to the matched cards, empty description, timestamp) is written to the `match_query_results` collection; a

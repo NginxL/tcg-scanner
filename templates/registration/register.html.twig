@@ -45,18 +45,6 @@
                     {% endif %}
                 </fieldset>
 
-{#                <fieldset class="fieldset">#}
-{#                    <legend class="fieldset-legend">E-Mail</legend>#}
-{#                    {{ form_widget(registrationForm.email, {#}
-{#                        attr: { class: 'input input-bordered w-full', placeholder: 'you@example.com' }#}
-{#                    }) }}#}
-{#                    {% if registrationForm.email.vars.errors|length %}#}
-{#                        <p class="fieldset-label text-error text-xs">#}
-{#                            {{ form_errors(registrationForm.email) }}#}
-{#                        </p>#}
-{#                    {% endif %}#}
-{#                </fieldset>#}
-
                 <fieldset class="fieldset">
                     <legend class="fieldset-legend">Password</legend>
                     {{ form_widget(registrationForm.plainPassword, {
@@ -68,26 +56,6 @@
                         </p>
                     {% endif %}
                 </fieldset>
-
-{#                <fieldset class="fieldset">#}
-{#                    <legend class="fieldset-legend">Confirm password</legend>#}
-{#                    {{ form_widget(registrationForm.plainPassword.second, {#}
-{#                        attr: { class: 'input input-bordered w-full', placeholder: '••••••••' }#}
-{#                    }) }}#}
-{#                    {% if registrationForm.plainPassword.second.vars.errors|length %}#}
-{#                        <p class="fieldset-label text-error text-xs">#}
-{#                            {{ form_errors(registrationForm.plainPassword.second) }}#}
-{#                        </p>#}
-{#                    {% endif %}#}
-{#                </fieldset>#}
-
-{#                <label class="label cursor-pointer justify-start gap-3">#}
-{#                    {{ form_widget(registrationForm.agreeTerms, { attr: { class: 'checkbox checkbox-primary checkbox-sm' } }) }}#}
-{#                    <span class="label-text text-sm">#}
-{#                        I accept the#}
-{#                        <a href="{{ path('app_terms') }}" class="link link-primary">terms of use</a>#}
-{#                    </span>#}
-{#                </label>#}
 
                 <button type="submit" class="btn btn-primary w-full mt-2">
                     Create account

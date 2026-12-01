@@ -18,18 +18,21 @@ camera opens
   -> poll for a card in the frame (every 1.8 s)
   -> card detected: wait until the image is still (1.2 s)
   -> POST /api/match with a cropped JPEG of the scan frame
-       no candidate above the server's score threshold -> back to idle
+       no candidate above the server's score threshold -> "NO MATCH", then idle
+       request failed -> "SERVICE ERROR" / "TOO MANY REQUESTS", then idle
        one candidate    -> confirmed right away
        several          -> user picks one
   -> POST /api/match/confirm adds the card to the user's collection
   -> progress bar (2.5 s), then "SAVED!", reset after 3 s
 ```
 
-Moving the card or taking it out of the frame at any point sends the machine back to `idle`. The card is already in the collection once `POST /api/match/confirm` has succeeded; the progress bar afterwards is only feedback and cannot undo the save. A failed match or confirm request also returns to `idle` without an error message.
+Moving the card or taking it out of the frame at any point sends the machine back to `idle`. The card is already in the collection once `POST /api/match/confirm` has succeeded; the progress bar afterwards is only feedback and cannot undo the save. A failed match or confirm request shows a message in the status line for 2.5 s (`ERROR_DISPLAY`) and then returns to `idle`: `SERVICE ERROR` (HTTP 5xx, including 502 when Voyage or MongoDB fail, or no network), `TOO MANY REQUESTS` (HTTP 429) and `NO MATCH` (no candidate above the threshold). An expired session (HTTP 401 or a redirect to the login page) sends the browser to the login page. In demo mode the notice that only the sample cards are recognised is still shown below the scanner.
+
+Without a camera, or after the permission prompt was declined, the status line says `CAMERA ERROR`, or `NO CAMERA - TAP A SAMPLE CARD` in demo mode, where the sample cards still work. The page does not poll for a stream in that case. A small menu in the top right corner links to the collection, the card browser and log out.
 
 ## State machine
 
-The page is driven by an XState v5 machine with the states `idle`, `stabilizing`, `scanning`, `choosing`, `confirming`, `success` and `confirmed`. Events: `SCAN_TICK` (card present), `CARD_REMOVED` (motion detected), `CARD_CHOSEN` (user picked a candidate), `CONFIRMED` (progress bar finished).
+The page is driven by an XState v5 machine with the states `idle`, `stabilizing`, `scanning`, `choosing`, `confirming`, `failed` (error message, then back to `idle`), `success` and `confirmed`. Events: `SCAN_TICK` (card present), `CARD_REMOVED` (motion detected), `CARD_CHOSEN` (user picked a candidate), `CONFIRMED` (progress bar finished).
 
 ## Tunable constants
 
@@ -41,6 +44,7 @@ Declared at the top of the script block.
 | `SCAN_INTERVAL` | 1800 ms | Card-presence poll interval while idle |
 | `STABILIZE_DELAY` | 1200 ms | Stillness required before the image is sent |
 | `CONFIRMED_RESET` | 3000 ms | Time until `confirmed` returns to `idle` |
+| `ERROR_DISPLAY` | 2500 ms | Time an error message stays in the status line before `failed` returns to `idle` |
 | `MOTION_THRESHOLD` | 0.12 | Fraction of changed pixels that counts as motion |
 | `CARD_PRESENT_THRESHOLD` | 0.18 | Fraction of pixels differing from the background that counts as a card |
 | `MIN_SCORE` | 0.85 | Declared but not used; the 0.85 threshold is applied on the server |
