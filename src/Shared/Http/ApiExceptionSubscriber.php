@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Shared\Http;
 
+use App\TcgCardMatching\Exception\VectorizationFailedException;
+use App\TcgCardMatching\Exception\VectorSearchFailedException;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -42,6 +44,14 @@ final readonly class ApiExceptionSubscriber implements EventSubscriberInterface
 
         $throwable = $event->getThrowable();
         if ($throwable instanceof AccessDeniedException || $throwable instanceof AuthenticationException) {
+            return;
+        }
+
+        if ($throwable instanceof VectorizationFailedException || $throwable instanceof VectorSearchFailedException) {
+            $event->setResponse(new JsonResponse([
+                'error' => 'The recognition service is unavailable',
+            ], Response::HTTP_BAD_GATEWAY));
+
             return;
         }
 

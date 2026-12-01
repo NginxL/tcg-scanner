@@ -12,6 +12,7 @@ use App\Shared\TcgCard\ValueObject\CardNumber;
 use App\Shared\TcgCard\ValueObject\Rarity;
 use App\TcgCardMatching\CardMatcherInterface;
 use App\TcgCardMatching\Document\MatchQueryResult;
+use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\Query\MatchQuery;
 use App\TcgCardMatching\UseCase\ConfirmMatchUseCase;
 use App\TcgCardMatching\UseCase\MatchCardUseCase;
@@ -71,7 +72,7 @@ final class ApiMatchControllerTest extends WebTestCase
         $em->persist($user);
 
         $card = new TcgCardEntity()
-            ->setName('Test Pikachu')
+            ->setName('Test Cinder Fox')
             ->setCardNumber(new CardNumber('TEST-001'))
             ->setRarity(new Rarity('RR'))
             ->setImage('https://example.com/card.jpg');
@@ -81,7 +82,7 @@ final class ApiMatchControllerTest extends WebTestCase
         // Seed MongoDB: document with the fixed vector so dot-product score ≈ 1.0
         $mongoCard = new TcgCardDocument(
             findId: self::FIND_ID,
-            summary: 'Test Pikachu card',
+            summary: 'Test Cinder Fox card',
             imageUrls: [],
             embeddingVector: FixedVectorizer::vectorData(),
         );
@@ -163,7 +164,7 @@ final class ApiMatchControllerTest extends WebTestCase
         /** @var array<string, mixed> $tcgCard */
         $tcgCard = $first['tcgCard'];
         assert(isset($tcgCard['name'], $tcgCard['findId']));
-        self::assertSame('Test Pikachu', $tcgCard['name']);
+        self::assertSame('Test Cinder Fox', $tcgCard['name']);
         self::assertSame(self::FIND_ID, $tcgCard['findId']);
 
         // /api/match no longer writes to collection — assert no write happened
@@ -248,7 +249,7 @@ final class ApiMatchControllerTest extends WebTestCase
         /** @var array<string, mixed> $tcgCard */
         $tcgCard = $data['tcgCard'];
         assert(isset($tcgCard['name'], $tcgCard['findId']));
-        self::assertSame('Test Pikachu', $tcgCard['name']);
+        self::assertSame('Test Cinder Fox', $tcgCard['name']);
         self::assertSame(self::FIND_ID, $tcgCard['findId']);
 
         // Assert card was persisted to the user's collection
@@ -476,6 +477,30 @@ final class ApiMatchControllerTest extends WebTestCase
         ]);
 
         $this->assertGenericServerError($client);
+    }
+
+    public function testRecognitionFailureAnswersBadGatewayWithoutDetails(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $matcher = new class() implements CardMatcherInterface {
+            public function match(MatchQuery $query): MatchQueryResult
+            {
+                throw VectorizationFailedException::fromPrevious('Failed to vectorize', new \RuntimeException('Voyage key abc rejected'));
+            }
+        };
+        $dm = self::getContainer()->get(DocumentManager::class);
+        assert($dm instanceof DocumentManager);
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, self::createStub(TcgCardRepositoryInterface::class), $dm));
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+
+        self::assertResponseStatusCodeSame(502);
+        $content = (string) $client->getResponse()->getContent();
+        self::assertSame('{"error":"The recognition service is unavailable"}', $content);
+        self::assertStringNotContainsString('abc', $content);
     }
 
     public function testConfirmFailureDoesNotLeakInternalDetails(): void

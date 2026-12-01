@@ -43,11 +43,6 @@ final readonly class DemoCard
      *
      * @return list<float>
      */
-    /**
-     * The unit vector of this card's position: orthogonal to the vector of every other card.
-     *
-     * @return list<float>
-     */
     public function vector(): array
     {
         return array_map(fn (int $dimension): float => $dimension === $this->position ? 1.0 : 0.0, range(0, self::VECTOR_DIMENSIONS - 1));

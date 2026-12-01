@@ -18,7 +18,7 @@ use Symfony\Component\DependencyInjection\Attribute\When;
 /**
  * Replaces the Voyage vectorizer (ai.vectorizer.voyage) in the demo environment. It recognises only the bundled
  * sample images, by the SHA-256 of their bytes, and answers with the stored vector of that card. Everything else
- * throws, which MatchQueryHandler turns into "no candidates".
+ * throws, which MatchQueryHandler turns into "no candidates" (ImageNotRecognisedExceptionInterface).
  */
 #[When(DemoCatalog::ENVIRONMENT)]
 final readonly class DemoVectorizer implements VectorizerInterface

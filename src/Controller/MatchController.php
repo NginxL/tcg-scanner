@@ -24,7 +24,6 @@ final class MatchController extends AbstractController
     public function index(): Response
     {
         return $this->render('home/match.html.twig', [
-            'controller_name' => 'HomeController',
             'demo_samples' => $this->demoSamples(),
         ]);
     }

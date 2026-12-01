@@ -67,8 +67,10 @@ sh: ## Connect to the FrankenPHP container
 bash: ## Connect to the FrankenPHP container via bash so up and down arrows go to previous commands
 	@$(PHP_CONT) bash
 
-test: ## Start tests with phpunit, pass the parameter "c=" to add options to phpunit, example: make test c="--group e2e --stop-on-failure"
+test: ## Run PHPUnit (creates and migrates the test database first); pass options with c=, example: make test c="--testsuite=E2E --stop-on-failure"
 	@$(eval c ?=)
+	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/console doctrine:database:create --if-not-exists --env=test --no-interaction
+	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/console doctrine:migrations:migrate --env=test --no-interaction --allow-no-migration
 	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/phpunit $(c)
 
 ## —— Demo ————————————————————————————————————————————————————————————————————
