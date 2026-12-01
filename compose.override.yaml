@@ -35,7 +35,7 @@ services:
 
 ###> symfony/mailer ###
   mailer:
-    image: axllent/mailpit
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     volumes:
       - mailpit-data:/data
     ports:
@@ -48,7 +48,7 @@ services:
       MP_SMTP_AUTH_ALLOW_INSECURE: 1
 
   selenium:
-    image: selenium/standalone-chromium:latest
+    image: selenium/standalone-chromium:156.0-20261124@sha256:63b48b7cfab51ae3604bd11f83d62146961f707bebbce4f98ac542e0be29b645
     shm_size: 2gb
     environment:
       SE_NODE_MAX_SESSIONS: 2

@@ -11,14 +11,22 @@ on:
 permissions:
   contents: read
 
+# One run per pull request (newer pushes cancel older runs); runs on master are never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci:
     name: Tests & Static Analysis
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Run the PHP container in test mode so the server and the test kernel share the same
+      # databases (app_test / symfony_test). Required for E2E tests: Panther seeds via the
+      # test kernel and the browser accesses the same running server.
+      # Compose reads this from the shell; it takes precedence over the value in .env.
+      APP_ENV: test
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,14 +50,8 @@ jobs:
             *.cache-from=type=gha,scope=refs/heads/master
             *.cache-to=type=gha,scope=${{github.ref}},mode=max
 
-      - name: Create .env from template
-        run: |
-          cp .env.dist .env
-          echo "APP_SECRET=$(openssl rand -hex 32)" >> .env
-          # Run the PHP container in test mode so the server and the test kernel share the same
-          # databases (app_test / symfony_test). Required for E2E tests: Panther seeds via the
-          # test kernel and the browser accesses the same running server.
-          echo "APP_ENV=test" >> .env
+      - name: Create local environment overrides
+        run: echo "APP_SECRET=$(openssl rand -hex 32)" > .env.local
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -87,6 +89,16 @@ jobs:
         continue-on-error: true
         run: docker compose exec -T php vendor/bin/phpstan analyse --no-progress --memory-limit=512M
 
+      - name: ECS (coding standard)
+        id: ecs
+        continue-on-error: true
+        run: docker compose exec -T php vendor/bin/ecs check --no-progress-bar
+
+      - name: Rector (dry run)
+        id: rector
+        continue-on-error: true
+        run: docker compose exec -T php vendor/bin/rector process --dry-run --no-progress-bar
+
       - name: Lint Twig templates
         id: lint_twig
         continue-on-error: true
@@ -120,7 +132,7 @@ jobs:
       - name: Fail if any check failed
         if: always()
         run: |
-          outcomes="${{ steps.composer_validate.outcome }} ${{ steps.composer_audit.outcome }} ${{ steps.phpstan.outcome }} ${{ steps.lint_twig.outcome }} ${{ steps.lint_yaml.outcome }} ${{ steps.lint_container.outcome }} ${{ steps.schema_validate.outcome }} ${{ steps.tests.outcome }} ${{ steps.e2e.outcome }}"
+          outcomes="${{ steps.composer_validate.outcome }} ${{ steps.composer_audit.outcome }} ${{ steps.phpstan.outcome }} ${{ steps.ecs.outcome }} ${{ steps.rector.outcome }} ${{ steps.lint_twig.outcome }} ${{ steps.lint_yaml.outcome }} ${{ steps.lint_container.outcome }} ${{ steps.schema_validate.outcome }} ${{ steps.tests.outcome }} ${{ steps.e2e.outcome }}"
           if echo "$outcomes" | grep -qw failure; then
             echo "One or more checks failed."
             exit 1

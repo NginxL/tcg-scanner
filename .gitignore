@@ -1,6 +1,3 @@
-.env*
-!.env.dist
-!.env.test
 project*.json
 public/uploads
 files
