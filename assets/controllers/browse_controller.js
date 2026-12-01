@@ -22,7 +22,7 @@ export default class extends Controller {
         this.gameLabelValue = label;
         this._loadFrame(url);
         this._updateBreadcrumb([
-            { label: 'Alle Spiele', action: () => this._reset() },
+            { label: 'All Games', action: () => this._reset() },
             { label },
         ]);
     }
@@ -31,7 +31,7 @@ export default class extends Controller {
         this.setLabelValue = label;
         this._loadFrame(url);
         this._updateBreadcrumb([
-            { label: 'Alle Spiele', action: () => this._reset() },
+            { label: 'All Games', action: () => this._reset() },
             { label: this.gameLabelValue },
             { label },
         ]);
@@ -58,7 +58,7 @@ export default class extends Controller {
     _updateBreadcrumb(items) {
         if (!this.hasBreadcrumbTarget) return;
         const ul = this.breadcrumbTarget.querySelector('ul');
-        // remove all but first item (Alle Spiele)
+        // remove all but first item (All Games)
         while (ul.children.length > 1) ul.removeChild(ul.lastChild);
 
         items.forEach((item, i) => {

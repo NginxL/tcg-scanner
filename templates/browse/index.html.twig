@@ -1,7 +1,7 @@
 {# templates/browse/index.html.twig #}
 {% extends 'base.html.twig' %}
 
-{% block title %}Spiele · TCG Scanner{% endblock %}
+{% block title %}Games · TCG Scanner{% endblock %}
 
 {% block content %}
     <div
@@ -11,8 +11,8 @@
         {# Header #}
         <div class="flex items-center gap-4">
             <div class="flex-1">
-                <h1 class="text-3xl font-bold">Spiele-Bibliothek</h1>
-                <p class="text-base-content/60 mt-1">Wähle ein Spiel, um seine Sets zu erkunden</p>
+                <h1 class="text-3xl font-bold">Game Library</h1>
+                <p class="text-base-content/60 mt-1">Choose a game to explore its sets</p>
             </div>
             <span data-browse-spinner class="hidden loading loading-spinner loading-md text-primary"></span>
         </div>
@@ -20,13 +20,13 @@
         {# Breadcrumb — updated by Stimulus #}
         <div class="breadcrumbs text-sm" data-browse-target="breadcrumb">
             <ul>
-                <li><a href="{{ path('app_browse_index') }}">Alle Spiele</a></li>
+                <li><a href="{{ path('app_browse_index') }}">All Games</a></li>
             </ul>
         </div>
 
         {# Games Grid #}
         <section>
-            <h2 class="text-lg font-semibold mb-4 text-base-content/70">Spiele</h2>
+            <h2 class="text-lg font-semibold mb-4 text-base-content/70">Games</h2>
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {% for game in games %}
                     {% set hassets = game.sets|length > 0 %}
@@ -42,7 +42,7 @@
                             data-browse-label-param="{{ game.name }}"
                         {% else %}
                             disabled
-                            title="Keine Sets vorhanden"
+                            title="No sets available"
                         {% endif %}
                     >
                         <figure class="px-4 pt-5">
@@ -62,7 +62,7 @@
                     </button>
                 {% else %}
                     <div class="col-span-full alert">
-                        <span>Noch keine Spiele vorhanden.</span>
+                        <span>No games yet.</span>
                     </div>
                 {% endfor %}
             </div>

@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Registrieren · TCG Scanner{% endblock %}
+{% block title %}Sign up · TCG Scanner{% endblock %}
 
 {% block content %}
     <div class="min-h-[80vh] flex items-center justify-center py-8">
@@ -15,8 +15,8 @@
                                   d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
                         </svg>
                     </div>
-                    <h1 class="text-2xl font-bold">Konto erstellen</h1>
-                    <p class="text-base-content/60 text-sm mt-1">Werde Teil der TCG Scanner Community</p>
+                    <h1 class="text-2xl font-bold">Create account</h1>
+                    <p class="text-base-content/60 text-sm mt-1">Start scanning and managing your cards</p>
                 </div>
 
                 {# Form errors #}
@@ -34,7 +34,7 @@
                 {{ form_start(registrationForm, { attr: { class: 'flex flex-col gap-4', novalidate: 'novalidate' } }) }}
 
                 <fieldset class="fieldset">
-                    <legend class="fieldset-legend">Benutzername</legend>
+                    <legend class="fieldset-legend">Email</legend>
                     {{ form_widget(registrationForm.email, {
                         attr: { class: 'input input-bordered w-full', placeholder: 'john.doe@example.com' }
                     }) }}
@@ -48,7 +48,7 @@
 {#                <fieldset class="fieldset">#}
 {#                    <legend class="fieldset-legend">E-Mail</legend>#}
 {#                    {{ form_widget(registrationForm.email, {#}
-{#                        attr: { class: 'input input-bordered w-full', placeholder: 'deine@email.de' }#}
+{#                        attr: { class: 'input input-bordered w-full', placeholder: 'you@example.com' }#}
 {#                    }) }}#}
 {#                    {% if registrationForm.email.vars.errors|length %}#}
 {#                        <p class="fieldset-label text-error text-xs">#}
@@ -58,7 +58,7 @@
 {#                </fieldset>#}
 
                 <fieldset class="fieldset">
-                    <legend class="fieldset-legend">Passwort</legend>
+                    <legend class="fieldset-legend">Password</legend>
                     {{ form_widget(registrationForm.plainPassword, {
                         attr: { class: 'input input-bordered w-full', placeholder: '••••••••' }
                     }) }}
@@ -70,7 +70,7 @@
                 </fieldset>
 
 {#                <fieldset class="fieldset">#}
-{#                    <legend class="fieldset-legend">Passwort bestätigen</legend>#}
+{#                    <legend class="fieldset-legend">Confirm password</legend>#}
 {#                    {{ form_widget(registrationForm.plainPassword.second, {#}
 {#                        attr: { class: 'input input-bordered w-full', placeholder: '••••••••' }#}
 {#                    }) }}#}
@@ -84,22 +84,22 @@
 {#                <label class="label cursor-pointer justify-start gap-3">#}
 {#                    {{ form_widget(registrationForm.agreeTerms, { attr: { class: 'checkbox checkbox-primary checkbox-sm' } }) }}#}
 {#                    <span class="label-text text-sm">#}
-{#                        Ich akzeptiere die#}
-{#                        <a href="{{ path('app_terms') }}" class="link link-primary">Nutzungsbedingungen</a>#}
+{#                        I accept the#}
+{#                        <a href="{{ path('app_terms') }}" class="link link-primary">terms of use</a>#}
 {#                    </span>#}
 {#                </label>#}
 
                 <button type="submit" class="btn btn-primary w-full mt-2">
-                    Konto erstellen
+                    Create account
                 </button>
 
                 {{ form_end(registrationForm) }}
 
-                <div class="divider text-xs text-base-content/40">oder</div>
+                <div class="divider text-xs text-base-content/40">or</div>
 
                 <p class="text-center text-sm text-base-content/60">
-                    Bereits ein Konto?
-                    <a href="{{ path('app_login') }}" class="link link-primary font-medium">Jetzt anmelden</a>
+                    Already have an account?
+                    <a href="{{ path('app_login') }}" class="link link-primary font-medium">Log in</a>
                 </p>
 
             </div>
