@@ -226,7 +226,6 @@ src/
 │   ├── TcgCard/                 # Weiss Schwarz JSON loader + console commands
 │   │   └── Loader/
 │   │       └── CardLoaderInterface  # Strategy interface for card loaders
-│   ├── MarketPrice/             # YuyuTei price importer
 │   └── Exception/               # Import-specific exceptions
 ├── Shared/TcgCard/              # Cross-domain shared kernel
 │   ├── Entity/                  # Postgres: TcgCard, TcgSet, TcgGame

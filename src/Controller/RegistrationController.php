@@ -9,6 +9,7 @@ use App\User\Form\RegistrationFormType;
 use App\User\Security\EmailVerifier;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mime\Address;
@@ -22,7 +23,11 @@ class RegistrationController extends AbstractController
         private readonly \Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface $userPasswordHasher,
         private readonly \Doctrine\ORM\EntityManagerInterface $entityManager,
         private readonly \Symfony\Contracts\Translation\TranslatorInterface $translator,
-        private readonly \App\User\Repository\UserRepositoryInterface $userRepository
+        private readonly \App\User\Repository\UserRepositoryInterface $userRepository,
+        #[Autowire('%app.mailer_from%')]
+        private readonly string $mailerFrom,
+        #[Autowire('%app.name%')]
+        private readonly string $appName
     ) {
     }
 
@@ -48,7 +53,7 @@ class RegistrationController extends AbstractController
                 'app_verify_email',
                 $user,
                 new TemplatedEmail()
-                    ->from(new Address('info@tcg-hub.de', 'TCG Hub'))
+                    ->from(new Address($this->mailerFrom, $this->appName))
                     ->to($user->getEmail()?->value() ?? '')
                     ->subject('Please Confirm your Email')
                     ->htmlTemplate('registration/confirmation_email.html.twig')
@@ -90,7 +95,6 @@ class RegistrationController extends AbstractController
             return $this->redirectToRoute('app_register');
         }
 
-        // @TODO Change the redirect on success and handle or remove the flash message in your templates
         $this->addFlash('success', 'Your email address has been verified.');
 
         return $this->redirectToRoute('app_login');

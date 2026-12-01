@@ -54,13 +54,14 @@
                     {% for card in cards %}
                         <div class="group relative bg-base-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 border border-base-300">
                             <div class="aspect-[2/3] overflow-hidden bg-base-200">
-                                {% set img = card.image is defined ? card.image : 'https://via.placeholder.com/300x420?text=No+Image' %}
+                                {% if card.image is defined and card.image %}
                                 <img
-                                    src="{{ img }}"
+                                    src="{{ card.image }}"
                                     alt="{{ card.name }}"
                                     class="w-full h-full object-contain group-hover:scale-110 transition-transform duration-500"
                                     loading="lazy"
                                 />
+                                {% endif %}
                             </div>
 
                             <div class="p-4 space-y-2">

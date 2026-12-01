@@ -1,7 +1,7 @@
 
 {% extends 'base.html.twig' %}
 
-{% block title %}Anmelden · TCG-Hub{% endblock %}
+{% block title %}Anmelden · TCG Scanner{% endblock %}
 
 {% block content %}
     <div class="min-h-[80vh] flex items-center justify-center py-8">
@@ -17,7 +17,7 @@
                         </svg>
                     </div>
                     <h1 class="text-2xl font-bold">Willkommen zurück</h1>
-                    <p class="text-base-content/60 text-sm mt-1">Melde dich bei TCG-Hub an</p>
+                    <p class="text-base-content/60 text-sm mt-1">Melde dich bei TCG Scanner an</p>
                 </div>
 
                 {# Error #}
@@ -54,9 +54,6 @@
                     <div class="form-control gap-1">
                         <label class="label pb-0" for="password">
                             <span class="label-text font-medium">Passwort</span>
-                            <a href="{{ path('app_forgot_password') }}" class="label-text-alt link link-hover text-primary">
-                                Passwort vergessen?
-                            </a>
                         </label>
                         <input
                             type="password"
