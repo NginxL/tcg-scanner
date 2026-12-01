@@ -52,6 +52,10 @@ This repository contains no card data and no card artwork, and it should stay th
 belong to their publishers. Please do not add them to pull requests, issues, tests or screenshots. Tests and the demo
 use invented cards only.
 
+## Code of conduct
+
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md). By taking part you agree to it.
+
 ## Security issues
 
 Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
