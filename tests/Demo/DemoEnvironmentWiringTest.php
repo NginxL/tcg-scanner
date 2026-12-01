@@ -7,6 +7,8 @@ namespace App\Tests\Demo;
 use App\Demo\Exception\OutboundRequestBlockedException;
 use App\Demo\Http\OutboundRequestBlocker;
 use App\Demo\Vectorizer\DemoVectorizer;
+use App\TcgCardMatching\Budget\RecognitionBudgetInterface;
+use App\TcgCardMatching\Budget\UnlimitedRecognitionBudget;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -40,6 +42,14 @@ final class DemoEnvironmentWiringTest extends KernelTestCase
     public function testTheVoyageVectorizerIsTheDemoVectorizer(): void
     {
         self::assertInstanceOf(DemoVectorizer::class, $this->demoKernel->getContainer()->get('ai.vectorizer.voyage'));
+    }
+
+    public function testRecognitionsAreNotCountedAgainstTheDailyBudget(): void
+    {
+        self::assertInstanceOf(
+            UnlimitedRecognitionBudget::class,
+            $this->demoKernel->getContainer()->get(RecognitionBudgetInterface::class),
+        );
     }
 
     #[DataProvider('httpClients')]

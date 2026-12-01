@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Console;
 
 use App\Import\TcgCard\Console\VectorizeCommand;
 use App\Shared\TcgCard\Document\TcgCard;
+use App\TcgCardMatching\Budget\RecognitionBudgetInterface;
 use App\Tests\Stub\RecordingVectorizer;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -50,6 +51,26 @@ final class VectorizeCommandTest extends KernelTestCase
         ]));
         self::assertSame([2, 2, 1], $vectorizer->chunkSizes());
         self::assertSame(5, $this->countWithEmbedding());
+    }
+
+    /**
+     * The operator's import is a deliberate action and exempt from the daily cap of the web app: it talks to the
+     * vectorizer directly and takes nothing from the budget, even when the budget refuses everything.
+     */
+    public function testImportIsNotCountedAgainstTheDailyBudget(): void
+    {
+        $this->seed(3);
+        $vectorizer = $this->vectorizer(failOnCall: null);
+        $tester = new CommandTester(new VectorizeCommand($this->dm, $vectorizer));
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+        self::assertSame([3], $vectorizer->chunkSizes());
+
+        $dependencies = array_map(
+            static fn (\ReflectionParameter $p): string => (string) $p->getType(),
+            new \ReflectionMethod(VectorizeCommand::class, '__construct')->getParameters(),
+        );
+        self::assertNotContains(RecognitionBudgetInterface::class, $dependencies);
     }
 
     public function testFailingChunkIsReportedAndTheNextOneStillRuns(): void

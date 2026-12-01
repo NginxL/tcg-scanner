@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Daily cap on paid recognition calls: `VOYAGE_DAILY_LIMIT` (default 2000 scans per day for the whole instance, `0`
+  disables it). When it is used up, `POST /api/match` answers 503 with `Retry-After` and the scan page shows
+  `DAILY LIMIT REACHED`. The count is stored in PostgreSQL (new table `cache_items`, run `make sf-migrate`). The demo
+  mode and the `ai:store:vectorize` import are not counted.
+
 ## [0.1.0] - 2026-12-01
 
 First public release.
