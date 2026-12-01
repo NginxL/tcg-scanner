@@ -192,20 +192,17 @@ final class BrowseControllerTest extends WebTestCase
     {
         yield 'game id is not a number' => ['/browse/game/abc/sets'];
         yield 'set id is not a number' => ['/browse/set/abc/cards'];
+        yield 'game id beyond the integer range' => ['/browse/game/99999999999999999999/sets'];
+        yield 'set id beyond the integer range' => ['/browse/set/99999999999999999999/cards'];
+        yield 'game id is negative' => ['/browse/game/-1/sets'];
     }
 
     #[DataProvider('malformedIdProvider')]
     public function testMalformedIdsAnswerNotFound(string $path): void
     {
         $client = $this->loggedInClient();
-        $client->request(Request::METHOD_GET, $path);
 
-        if ($client->getResponse()->getStatusCode() === \Symfony\Component\HttpFoundation\Response::HTTP_INTERNAL_SERVER_ERROR) {
-            self::markTestSkipped(
-                'BUG: BrowseController routes have no requirement for {id}, so a non-numeric id reaches PostgreSQL and answers 500 '
-                . '(SQLSTATE 22P02) instead of 404. Proposed fix: {id<\\d+>} on both routes (ids above the integer range need the same care).',
-            );
-        }
+        $client->request(Request::METHOD_GET, $path);
 
         self::assertResponseStatusCodeSame(404);
     }
