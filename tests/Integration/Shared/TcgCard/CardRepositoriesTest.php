@@ -98,6 +98,27 @@ final class CardRepositoriesTest extends KernelTestCase
         self::assertSame('Sample Set One', $first->getName());
     }
 
+    public function testCreateOrGetSetKeepsTheSameNameAndCodeOfAnotherGameApart(): void
+    {
+        $games = $this->gameRepository();
+        $english = $games->createOrGet(self::GAME, 'en', '');
+        $japanese = $games->createOrGet(self::GAME, 'jp', '');
+        $sets = $this->setRepository();
+
+        $englishSet = $sets->createOrGet($english, 'Sample Set One', 'TS1');
+        $this->em->flush();
+        $japaneseSet = $sets->createOrGet($japanese, 'Sample Set One', 'TS1');
+        $this->em->flush();
+
+        self::assertNotSame($englishSet, $japaneseSet);
+        self::assertSame($english, $englishSet->getTcgGame());
+        self::assertSame($japanese, $japaneseSet->getTcgGame());
+        self::assertSame($japaneseSet, $sets->createOrGet($japanese, 'Sample Set One', 'TS1'));
+        self::assertSame(2, $sets->count([
+            'code' => 'TS1',
+        ]));
+    }
+
     public function testCardsAreStoredWithTheirValueObjectsAndFoundByThem(): void
     {
         $cards = $this->cardRepository();
