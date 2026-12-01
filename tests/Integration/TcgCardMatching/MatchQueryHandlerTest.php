@@ -16,7 +16,6 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 #[CoversClass(MatchQueryHandler::class)]
 #[UsesClass(MatchQuery::class)]
-#[UsesClass(FixedVectorizer::class)]
 final class MatchQueryHandlerTest extends KernelTestCase
 {
     /**

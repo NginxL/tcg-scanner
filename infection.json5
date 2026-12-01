@@ -20,11 +20,11 @@
         "customPath": "vendor/bin/phpunit"
     },
     "testFramework": "phpunit",
-    "testFrameworkOptions": "--path-coverage",
+    "testFrameworkOptions": "--order-by=default --testsuite=\"Project Test Suite\"",
     "initialTestsPhpOptions": "-d memory_limit=512M",
     "mutators": {
         "@default": true
     },
-    "minMsi": 80,
-    "minCoveredMsi": 80
+    "minMsi": 89,
+    "minCoveredMsi": 89
 }

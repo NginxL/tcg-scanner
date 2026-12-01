@@ -226,10 +226,10 @@ not registered. `demo/` and `.env.demo` are not part of the production image.
 
 | Location | Kind | Needs |
 |---|---|---|
-| `tests/Shared`, `tests/User` | unit tests | nothing |
+| `tests/Shared`, `tests/User`, `tests/Import` | unit tests (value objects, Doctrine types, forms, JSON reader) | nothing |
 | `tests/Demo` | unit tests for the demo catalogue and vectorizer, and a kernel test of the `demo` environment's wiring | nothing |
-| `tests/Functional` | controller and console tests (`WebTestCase`) | PostgreSQL, MongoDB |
-| `tests/Integration` | vector search against a real index, with a fixed vectorizer (`tests/Stub`) | MongoDB Atlas Local |
+| `tests/Functional` | controller and console tests (`WebTestCase`), including the import commands and the sign-up path | PostgreSQL, MongoDB |
+| `tests/Integration` | vector search against a real index, with a fixed vectorizer (`tests/Stub`); repositories | PostgreSQL, MongoDB Atlas Local |
 | `tests/Architecture` | phpat rules, executed by PHPStan, not by PHPUnit | |
 | `tests/E2E` | Panther test driving the match page in Chromium with a fake camera | the `selenium` service (`--profile e2e`), `APP_ENV=test` on `php` |
 
@@ -243,7 +243,8 @@ production image, forbidden strings, gitleaks over the full history, and a probe
 dummy secrets (`/login` and its assets, security headers, access control, upload limits, session cookie flags).
 `demo` runs `make demo` in the bare checkout without any key and then `bin/demo-smoke.sh` (login, sample match,
 no match for a foreign image, pages); `make release-check mode=demo` does the same locally in a fresh clone.
-Infection runs locally (`make infection`).
+`mutation.yaml` runs Infection every night (and on demand) on the default branch with the thresholds from
+`infection.json5`; locally use `make infection`. Neither is part of the pull request checks because a run takes long.
 
 ## Decisions and known limits
 

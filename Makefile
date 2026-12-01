@@ -115,8 +115,9 @@ rector: ## Run Rector dry-run
 rector-fix: ## Run Rector auto-fix
 	@$(DOCKER_COMP) exec php vendor/bin/rector
 
-infection: ## Run Infection mutation testing (requires Xdebug coverage)
-	@$(DOCKER_COMP) exec -e XDEBUG_MODE=coverage php vendor/bin/infection --show-mutations --threads=4
+infection: ## Run Infection mutation testing (Xdebug coverage first, then the mutants; a few minutes)
+	@$(DOCKER_COMP) exec -e XDEBUG_MODE=coverage -e APP_ENV=test php sh -c 'find var/infection/cov -delete 2>/dev/null; php -d memory_limit=2G vendor/bin/phpunit --order-by=default --testsuite="Project Test Suite" --exclude-source-from-xml-coverage --coverage-xml=var/infection/cov/coverage-xml --log-junit=var/infection/cov/junit.xml'
+	@$(DOCKER_COMP) exec -e XDEBUG_MODE=coverage -e APP_ENV=test php php -d memory_limit=2G vendor/bin/infection --no-interaction --coverage=var/infection/cov --skip-initial-tests --show-mutations --threads=4
 
 quality: ecs phpstan rector ## Run all code quality checks (ECS + PHPStan + Rector dry-run)
 

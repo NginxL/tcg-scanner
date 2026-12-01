@@ -48,11 +48,21 @@ PCOV doesn't work on ZTS builds — use `XDEBUG_MODE=coverage` for code coverage
 
 ## Infection (Mutation Testing)
 
-- Config: `infection.json5`
-- Run: `docker compose exec php vendor/bin/infection`
-- `infection.json5` asks for MSI >= 80 % and covered MSI >= 80 %. Infection is not part of CI, so nothing guarantees
-  that the current tree reaches it.
-- Excludes: Entity, Document, Kernel, Controller, Console
+- Config: `infection.json5`; run: `make infection` (Xdebug coverage first, then the mutants with 4 threads; about a
+  minute on the current code, 22 minutes with path coverage, which is why it is off)
+- Runs the `Project Test Suite` only (no E2E), in the default order (`ApiMatchControllerTest` relies on it), without
+  path coverage (it makes the initial run several times slower).
+- Thresholds: MSI and covered MSI are set a few points below the last measured values (see `infection.json5`); raise
+  them when the numbers rise, never lower them to make a run pass.
+- Excludes: Entity, Document, Kernel, Controller, Console (their behaviour is covered by functional tests)
+- Nightly in CI: `.github/workflows/mutation.yaml` (cron plus manual start, not on forks).
+
+## MongoDB search index in tests
+
+Dropping the collection `tcg_cards` while its vector search index is still being built leaves the local search engine
+stuck (the index stays `DOES_NOT_EXIST` and `waitForSearchIndexes()` times out for every later test). Tests that call
+`createSearchIndexes()` (the import service does) must `waitForSearchIndexes()` before they hand the collection over,
+and must not drop it in between. Test data goes in with fixed prefixes (`TS1/...`) and is removed with `deleteMany`.
 
 ## CI Pipeline
 
@@ -68,6 +78,6 @@ Four jobs (`.github/workflows/ci.yaml`):
   stack with dummy secrets and probes it.
 - **Demo from a fresh clone**: `make demo` with an empty API key, then `bin/demo-smoke.sh`.
 
-Infection is run locally with `make infection`.
+Infection runs nightly in `.github/workflows/mutation.yaml` and locally with `make infection`.
 
 Locally: `make quality` (ECS, PHPStan, Rector dry-run) and `make test`.

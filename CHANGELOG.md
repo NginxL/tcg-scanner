@@ -7,6 +7,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Tests for the import pipeline (`JsonFileReader`, `TcgCardImportService`, the Weiss Schwarz loader and the
+  `app:load-tcg-cards` and `app:mongo:ensure-indexes` commands, end to end against PostgreSQL and MongoDB with small
+  invented files), for `src/User` (repository, e-mail type, forms, verification links) and for the shared card
+  repositories, Doctrine types and value objects, the browse, home and match controllers and the sign-up path
+  (register, signed link, tampered or expired link).
+- A nightly GitHub Actions workflow (`.github/workflows/mutation.yaml`) runs Infection with the thresholds from
+  `infection.json5`.
+
+### Changed
+
+- `make infection` works again: Infection is updated to 0.35 (0.32 cannot start with Symfony Console 8.2), runs the
+  `Project Test Suite` in the default order and without path coverage, and `minMsi`/`minCoveredMsi` are set to
+  measured values. The test stubs are no longer named in `#[UsesClass]` (that made PHPUnit warn under coverage).
+
 ## [0.2.0] - 2026-12-01
 
 Upgrading from 0.1.0: run `make start` (rebuilds the images and the frontend assets), `make vendor`, `make sf-migrate`
