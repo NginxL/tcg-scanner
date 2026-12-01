@@ -7,6 +7,7 @@ The match page identifies trading cards from a live camera feed using vector sim
 | Page (`GET /match`, route `app_match`, requires `ROLE_USER`) | `src/Controller/MatchController.php`, `templates/home/match.html.twig` |
 | Match API (`POST /api/match`, multipart field `image`) | `src/Controller/ApiMatchController.php` |
 | Confirm API (`POST /api/match/confirm`, JSON `{"findId": "..."}`) | `src/Controller/ApiMatchController.php` |
+| Undo API (`POST /api/collection/decrease`, JSON `{"findId": "..."}`) | `src/Controller/ApiCollectionController.php` |
 
 The page has no inline script or style (it runs under a strict Content-Security-Policy, see [architecture.md](architecture.md#accounts-and-security)). The code is the Webpack Encore entry `scan` (`assets/scan.js`, which also imports `assets/styles/scan.css`). The page is full screen and does not load the Tailwind build or Turbo; `match.html.twig` brings its own `<body>`.
 
@@ -19,7 +20,7 @@ The page has no inline script or style (it runs under a strict Content-Security-
 | `assets/scan/frames.js`, `detector.js` | Reading pixels from the video; background learning, card presence and motion |
 | `assets/scan/zoom.js` | Pinch-to-zoom |
 
-Values that Twig used to write into the script reach the controller as Stimulus values (`stimulus_controller()` in the template renders `data-scan-login-url-value`, `-match-url-value`, `-confirm-url-value`, `-csrf-token-value`, `-csrf-header-value` and `-demo-value` on `<body>`). In demo mode `<body>` also has the class `is-demo`, which the stylesheet uses for the sample strip. With `?_test=1` in the URL the controller exposes the state machine as `window.tcgActor` for the browser E2E test.
+Values that Twig used to write into the script reach the controller as Stimulus values (`stimulus_controller()` in the template renders `data-scan-login-url-value`, `-match-url-value`, `-confirm-url-value`, `-undo-url-value`, `-csrf-token-value`, `-csrf-header-value` and `-demo-value` on `<body>`). In demo mode `<body>` also has the class `is-demo`, which the stylesheet uses for the sample strip. With `?_test=1` in the URL the controller exposes the state machine as `window.tcgActor` for the browser E2E test.
 
 ## Flow
 
@@ -36,6 +37,7 @@ camera opens
        several          -> user picks one
   -> POST /api/match/confirm adds the card to the user's collection (one more copy if it is already there)
   -> progress bar (2.5 s), then "SAVED!", after 3 s "REMOVE CARD" until the card has left the frame, then idle again
+     (Undo and "Wrong card" are available from the saved card until the machine is idle again)
 ```
 
 Moving the card or taking it out of the frame at any point sends the machine back to `idle`. The card is already in the collection once `POST /api/match/confirm` has succeeded; the progress bar afterwards is only feedback and cannot undo the save. A failed match or confirm request shows a message in the status line for 2.5 s (`ERROR_DISPLAY`) and then returns to `idle`: `SERVICE ERROR` (HTTP 5xx, including 502 when Voyage or MongoDB fail, or no network), `TOO MANY REQUESTS` (HTTP 429) and `NO MATCH` (no candidate above the threshold). `DAILY LIMIT REACHED` (HTTP 503 with a `Retry-After` header: the instance's daily recognition budget is used up) is different: it is not cleared after 2.5 s but moves the machine to the final state `limitReached`, so the page stops sending images until it is reloaded. An expired session (HTTP 401 or a redirect to the login page) sends the browser to the login page. In demo mode the notice that only the sample cards are recognised is still shown below the scanner.
@@ -44,7 +46,17 @@ Without a camera, or after the permission prompt was declined, the status line s
 
 ## State machine
 
-The page is driven by an XState v5 machine with the states `idle`, `stabilizing`, `scanning`, `choosing`, `confirming`, `failed` (error message, then back to `idle`), `limitReached` (final), `success`, `confirmed` and `awaitingRemoval`. Events: `SCAN_TICK` (card present), `CARD_REMOVED` (motion detected), `CARD_CHOSEN` (user picked a candidate), `CONFIRMED` (progress bar finished), `CARD_GONE` (presence check: the card is no longer in the frame), `SAMPLE_PICKED` (demo).
+The page is driven by an XState v5 machine with the states `idle`, `stabilizing`, `scanning`, `choosing`, `confirming`, `failed` (error message, then back to `idle`), `limitReached` (final), `success`, `confirmed`, `awaitingRemoval`, `undoing` and `undone`. Events: `SCAN_TICK` (card present), `CARD_REMOVED` (motion detected), `CARD_CHOSEN` (user picked a candidate), `CONFIRMED` (progress bar finished), `CARD_GONE` (presence check: the card is no longer in the frame), `SAMPLE_PICKED` (demo), `UNDO` (Undo or "Wrong card" was tapped, field `reselect`).
+
+### Undo and correction
+
+The context keeps the `candidates` of the last match, the `confirmedFindId` (set when the confirm request succeeded, empty after an undo, after `idle` and when nothing was saved) and `reselect`. While a card is confirmed, `success`, `confirmed` and `awaitingRemoval` accept `UNDO`; the controller shows the `#undo-bar` (a `<button id="undo-btn">Undo</button>`, and `<button id="wrong-card-btn">Wrong card</button>` when the match had candidates other than the saved one) under the status line, outside `#ui-layer`, so it is still there when `awaitingRemoval` hides the result panel. `UNDO` goes to `undoing`, which calls `POST /api/collection/decrease` for the saved card:
+
+- plain Undo (`reselect: false`): `undone`, status `COPY TAKEN BACK`, after `ERROR_DISPLAY` back to `awaitingRemoval` (with a camera) or `idle`;
+- "Wrong card" (`reselect: true`) with other candidates: `choosing`, status `COPY TAKEN BACK - PICK THE RIGHT CARD`, with the candidates of the same match minus the card that was taken back. Tapping one is the normal `CARD_CHOSEN`, so the second tap confirms the right card. No new `POST /api/match` is made, so a correction costs no recognition call;
+- the request failed: `failed` (the copy stays in the collection), then `idle`.
+
+Motion (`CARD_REMOVED`) ends `undone` and `choosing` as before; once the machine is `idle` the buttons are gone (a later correction is made on the collection or card page). In demo mode without a camera `confirmed` returns to `idle` after `CONFIRMED_RESET`, so the buttons are shown for the 2.5 s of the progress bar plus those 3 s.
 
 ### Wait for removal
 

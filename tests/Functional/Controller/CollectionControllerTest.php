@@ -141,6 +141,61 @@ final class CollectionControllerTest extends WebTestCase
         self::assertSame(1, $this->quantity($this->owner, $this->beta));
     }
 
+    public function testEachChangeIsAnnouncedInAMessage(): void
+    {
+        $this->submit('/collection', $this->alpha, 'increase');
+        self::assertStringContainsString('Added a copy of Sample Card Alpha. You now own 3.', $this->flash());
+
+        $this->submit('/collection', $this->alpha, 'decrease');
+        self::assertStringContainsString('Removed a copy of Sample Card Alpha. You now own 2.', $this->flash());
+
+        $this->submit('/collection', $this->beta, 'decrease');
+        self::assertStringContainsString('Removed Sample Card Beta from your collection.', $this->flash());
+
+        $this->submit('/collection', $this->alpha, 'remove');
+        self::assertStringContainsString('Removed Sample Card Alpha from your collection.', $this->flash());
+    }
+
+    public function testACardThatIsNotInTheCollectionProducesNoMessage(): void
+    {
+        foreach (['increase', 'decrease', 'remove'] as $action) {
+            $this->client->request(Request::METHOD_POST, '/collection/card/' . $this->id($this->foreign) . '/' . $action, [
+                '_csrf_token' => $this->token(),
+            ]);
+            $this->client->followRedirect();
+            self::assertSame('', $this->flash(), $action);
+        }
+    }
+
+    public function testOnlyRemoveAsksForConfirmationAndTheTileLinksToTheCard(): void
+    {
+        $tile = $this->tile($this->client->request(Request::METHOD_GET, '/collection'), $this->alpha);
+
+        $remove = $tile->filter('form[action$="/remove"]');
+        self::assertSame('confirm', $remove->attr('data-controller'));
+        self::assertStringContainsString('Sample Card Alpha', (string) $remove->attr('data-confirm-message-value'));
+        self::assertSame('submit->confirm#ask', $remove->attr('data-action'));
+        self::assertCount(0, $tile->filter('form[data-controller]:not([action$="/remove"])'), 'the other buttons act at once');
+        self::assertSame('/card/' . $this->id($this->alpha), $tile->filter('h3 a')->attr('href'));
+    }
+
+    public function testTheCardPageFormsReturnToTheCardAndNothingElseIsTrusted(): void
+    {
+        $this->client->request(Request::METHOD_POST, '/collection/card/' . $this->id($this->alpha) . '/decrease', [
+            '_csrf_token' => $this->token(),
+            'return' => CollectionController::RETURN_TO_CARD,
+        ]);
+        self::assertResponseRedirects('/card/' . $this->id($this->alpha));
+
+        foreach (['https://evil.example/', '//evil.example', '/card/1', 'CARD', ''] as $target) {
+            $this->client->request(Request::METHOD_POST, '/collection/card/' . $this->id($this->alpha) . '/increase', [
+                '_csrf_token' => $this->token(),
+                'return' => $target,
+            ]);
+            self::assertResponseRedirects('/collection', null, $target);
+        }
+    }
+
     public function testRedirectKeepsSearchFiltersAndPage(): void
     {
         $this->submit('/collection?q=sample&rarity=C&game=' . $this->gameId() . '&page=1', $this->alpha, 'increase');
@@ -183,6 +238,18 @@ final class CollectionControllerTest extends WebTestCase
         ]);
 
         self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testMalformedOrOversizedIdsAreNotFound(): void
+    {
+        foreach (['abc', '99999999999999999999', '1234567890'] as $id) {
+            foreach (['increase', 'decrease', 'remove'] as $action) {
+                $this->client->request(Request::METHOD_POST, sprintf('/collection/card/%s/%s', $id, $action), [
+                    '_csrf_token' => $this->token(),
+                ]);
+                self::assertResponseStatusCodeSame(404, $id . ' ' . $action);
+            }
+        }
     }
 
     public function testRequestFromAnotherOriginIsForbiddenAndChangesNothing(): void
@@ -333,6 +400,16 @@ final class CollectionControllerTest extends WebTestCase
         $crawler = $this->client->request(Request::METHOD_GET, $pageUrl);
         $form = $this->tile($crawler, $card)->filter(sprintf('form[action$="/%s"]', $action))->form();
         $this->client->submit($form);
+    }
+
+    /**
+     * The text of the flash message toasts of the page that was loaded last (the redirect target when there is one).
+     */
+    private function flash(): string
+    {
+        $crawler = $this->client->getResponse()->isRedirect() ? $this->client->followRedirect() : $this->client->getCrawler();
+
+        return trim($crawler->filter('.toast')->count() > 0 ? $crawler->filter('.toast')->text() : '');
     }
 
     private function tile(Crawler $crawler, TcgCard $card): Crawler

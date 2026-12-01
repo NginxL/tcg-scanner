@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\TcgCard\Repository;
 
+use App\Shared\TcgCard\Entity\TcgCard;
 use App\Shared\TcgCard\Entity\TcgGame;
 use App\Shared\TcgCard\Entity\TcgSet;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -12,7 +13,7 @@ use Doctrine\Persistence\ManagerRegistry;
 /**
  * @extends ServiceEntityRepository<TcgSet>
  */
-class TcgSetRepository extends ServiceEntityRepository
+class TcgSetRepository extends ServiceEntityRepository implements TcgSetRepositoryInterface
 {
     public function __construct(ManagerRegistry $registry)
     {
@@ -39,5 +40,23 @@ class TcgSetRepository extends ServiceEntityRepository
         $this->getEntityManager()->persist($set);
 
         return $set;
+    }
+
+    #[\Override]
+    public function findByCard(TcgCard $card): array
+    {
+        /** @var list<TcgSet> $sets */
+        $sets = $this->createQueryBuilder('s')
+            ->select('s', 'g')
+            ->join('s.tcgGame', 'g')
+            ->join('s.cards', 'c')
+            ->where('c = :card')
+            ->setParameter('card', $card)
+            ->orderBy('g.name', 'ASC')
+            ->addOrderBy('s.name', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $sets;
     }
 }

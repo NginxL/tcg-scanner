@@ -45,6 +45,19 @@ Upgrading: run `make sf-migrate` (one migration, see Changed). The migration kee
   (register, signed link, tampered or expired link).
 - A nightly GitHub Actions workflow (`.github/workflows/mutation.yaml`) runs Infection with the thresholds from
   `infection.json5`.
+- Undo and correction on the scan page: after a card was saved, an "Undo" button takes the copy back. It stays
+  available while the page shows `REMOVE CARD`, because that is when a wrong match is noticed. When the match had
+  several candidates, "Wrong card" takes the copy back and offers the other candidates of the same match: two taps
+  correct a wrong match, and no second recognition request is made. The demo offers the same buttons. The button
+  calls the new `POST /api/collection/decrease` (JSON `{"findId": "..."}`, answer `{"tcgCard": {"name", "findId",
+  "quantity"}, "removed": bool}`), protected like `/api/match/confirm` (token id `api_match` in the `X-CSRF-Token`
+  header, 403 and 404 as JSON). New states `undoing` and `undone` in the state machine (see docs/scanner.md).
+- Card page `GET /card/{id}`: image, name, number, rarity, the games and sets the card is listed in and, for the
+  logged-in user, the number of copies with the buttons to remove and add a copy and to remove the card. It is linked
+  from the collection tiles and from the card dialog of the card browser. Unknown or non-numeric ids give a 404.
+- The collection buttons announce what they did in a message ("Added a copy of ... You now own 3."), and "Remove"
+  asks for a confirmation first (Stimulus controller `confirm`; without JavaScript the form is simply submitted).
+  The buttons on the card page return to the card page.
 
 ### Changed
 

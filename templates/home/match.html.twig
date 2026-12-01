@@ -15,6 +15,7 @@
     loginUrl: path('app_login'),
     matchUrl: path('app_api_match'),
     confirmUrl: path('app_api_match_confirm'),
+    undoUrl: path('app_api_collection_decrease'),
     csrfToken: csrf_token(constant('App\\Controller\\ApiMatchController::CSRF_TOKEN_ID')),
     csrfHeader: constant('App\\Controller\\ApiMatchController::CSRF_HEADER'),
     demo: demo_mode,
@@ -41,6 +42,11 @@
                 </li>
             </ul>
         </details>
+        {# After a confirmed card, as long as it is in the frame: take the copy back (Undo) or correct the match #}
+        <div id="undo-bar" data-scan-target="undoBar" role="group" aria-label="Correct the saved card" hidden>
+            <button type="button" id="undo-btn" data-action="click->scan#undo">Undo</button>
+            <button type="button" id="wrong-card-btn" data-scan-target="wrongButton" data-action="click->scan#wrongCard" hidden>Wrong card</button>
+        </div>
         <div id="debug-log" data-scan-target="debugLog"></div>
         <div id="zoom-indicator" data-scan-target="zoom">🔍 1.0×</div>
 

@@ -17,13 +17,14 @@ const MAX_LOG_LINES = 20;
 export default class extends Controller {
     static targets = [
         'video', 'frame', 'status', 'zoom', 'uiLayer', 'choices', 'result', 'name', 'info', 'progress',
-        'debugLog', 'demoHint', 'sample',
+        'debugLog', 'demoHint', 'sample', 'undoBar', 'wrongButton',
     ];
 
     static values = {
         loginUrl: String,
         matchUrl: String,
         confirmUrl: String,
+        undoUrl: String,
         // Stateless CSRF token for the API calls (checked by ApiMatchController) and the header that carries it
         csrfToken: String,
         csrfHeader: String,
@@ -73,9 +74,16 @@ export default class extends Controller {
                 this.setStatus(label);
                 this.statusTarget.classList.add('error');
             },
-            showChoices: (candidates, choose) => this.showChoices(candidates, choose),
+            showChoices: (candidates, choose, statusText) => this.showChoices(candidates, choose, statusText),
+            showUndo: (canReselect) => this.showUndo(canReselect),
+            showUndone: () => this.showUndone(),
             scan: (sampleBlob) => this.scan(sampleBlob),
             confirm: (findId) => this.api(this.confirmUrlValue, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ findId }),
+            }),
+            undo: (findId) => this.api(this.undoUrlValue, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ findId }),
@@ -94,6 +102,29 @@ export default class extends Controller {
         this.choicesTarget.classList.remove('visible');
         this.resultTarget.style.display = '';
         this.statusTarget.classList.remove('error');
+        this.undoBarTarget.hidden = true;
+    }
+
+    // Undo and "Wrong card" under the status line: a confirmed card can be taken back as long as it is in the frame.
+    // "Wrong card" is only offered when the match had other candidates.
+    showUndo(canReselect) {
+        this.wrongButtonTarget.hidden = !canReselect;
+        this.undoBarTarget.hidden = false;
+    }
+
+    // The copy is out of the collection again: say so, with the panel out of the way
+    showUndone() {
+        this.clearPanel();
+        this.isScanning = false;
+        this.setStatus('COPY TAKEN BACK');
+    }
+
+    undo() {
+        this.actor.send({ type: 'UNDO', reselect: false });
+    }
+
+    wrongCard() {
+        this.actor.send({ type: 'UNDO', reselect: true });
     }
 
     // The handled card is still in front of the camera: hide the result, keep the background model, wait.
@@ -138,7 +169,7 @@ export default class extends Controller {
         requestAnimationFrame(animate);
     }
 
-    showChoices(candidates, choose) {
+    showChoices(candidates, choose, statusText = 'SELECT CARD...') {
         const list = this.choicesTarget;
         list.innerHTML = '';
         candidates.forEach((c) => {
@@ -158,7 +189,8 @@ export default class extends Controller {
         list.classList.add('visible');
         this.resultTarget.style.display = 'none';
         this.uiLayerTarget.classList.add('visible');
-        this.setStatus('SELECT CARD...');
+        this.undoBarTarget.hidden = true;
+        this.setStatus(statusText);
     }
 
     // --- API ---
