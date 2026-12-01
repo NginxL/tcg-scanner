@@ -352,6 +352,18 @@ if [ -z "$assets" ]; then bad="no /build asset referenced"; fi
 case "$kinds" in *css*js* | *js*css*) ;; *) bad="$bad (need a stylesheet and a script, got: $kinds)" ;; esac
 verdict "built assets served" "$([ -z "$bad" ] && echo 0 || echo 1)" "$bad" "$n assets (${kinds}) served non-empty"
 
+# No served script may contain a call that a browser cannot resolve: require.context( or a bare require( means Webpack
+# left CommonJS in an ES module (0.2.0: app.js stopped at startup, so Stimulus, Turbo and the card browser were dead)
+bad=""; n=0
+c "$B/build/entrypoints.json" >"$T/entrypoints.json"
+for a in $(grep -Eo '/build/[^"]+\.js' "$T/entrypoints.json" | sort -u); do
+	n=$((n + 1))
+	c -o "$T/script.out" "$B$a"
+	if grep -Eq '(^|[^A-Za-z0-9_$.])require(\.context)?\(' "$T/script.out"; then bad="$bad $a"; fi
+done
+[ "$n" -gt 0 ] || bad="no script in /build/entrypoints.json"
+verdict "built scripts have no unresolved require()" "$([ -z "$bad" ] && echo 0 || echo 1)" "require( or require.context( in:$bad" "$n scripts checked"
+
 # headers on /login and on a static asset
 for pair in "login:$T/h-login" "asset:$T/h-asset-1"; do
 	what="${pair%%:*}"; f="${pair#*:}"; miss=""
@@ -360,6 +372,21 @@ for pair in "login:$T/h-login" "asset:$T/h-asset-1"; do
 	has_header "$f" "^content-security-policy:.*frame-ancestors 'none'" || miss="$miss CSP-frame-ancestors"
 	verdict "security headers on $what" "$([ -z "$miss" ] && echo 0 || echo 1)" "missing:$miss" "nosniff, Referrer-Policy, CSP frame-ancestors 'none'"
 done
+
+# Content-Security-Policy of the pages: no inline code, no eval (the asset has the deny-all fallback of Caddy)
+csp="$(tr -d '\r' <"$T/h-login" | grep -i '^content-security-policy:')"
+csp_ok=1
+case "$csp" in *"script-src 'self';"*"object-src 'none'"*) ;; *) csp_ok=0 ;; esac
+case "$csp" in *unsafe-*) csp_ok=0 ;; esac
+verdict "Content-Security-Policy on /login is strict" "$([ "$csp_ok" = 1 ] && echo 0 || echo 1)" "unexpected policy: ${csp}" "script-src 'self', object-src 'none', no unsafe-*"
+
+# The error page (production has kernel.debug off) carries the policy and needs no inline style
+code="$(c -D "$T/h-404" -o "$T/404.html" -w '%{http_code}' "$B/no-such-page")"
+bad=""
+[ "$code" = 404 ] || bad="status $code instead of 404"
+tr -d '\r' <"$T/h-404" | grep -qi "^content-security-policy:.*script-src 'self';" || bad="$bad no strict Content-Security-Policy"
+grep -qi '<style\| style=\|<script' "$T/404.html" && bad="$bad inline style or script in the error page"
+verdict "error page (404) has the policy and no inline code" "$([ -z "$bad" ] && echo 0 || echo 1)" "$bad" "404 with the policy"
 
 # HSTS: production only, exactly one year, no includeSubDomains, no preload
 hsts_ok=1
@@ -398,7 +425,7 @@ verdict "logged-in GET /match" "$([ "$code" = 200 ] && echo 0 || echo 1)" "retur
 
 # The scan page hands out the stateless CSRF token for /api/match; like the page's fetch() the probe sends it in a
 # header together with a same-origin Origin. Without it the API answers 403 (JSON), with a GET /logout does nothing.
-csrf_api="$(c -b "$T/jar" -c "$T/jar" "$B/match" | sed -n 's/.*const CSRF_TOKEN *= *"\([^"]*\)".*/\1/p' | head -n 1)"
+csrf_api="$(c -b "$T/jar" -c "$T/jar" "$B/match" | sed -n 's/.*data-scan-csrf-token-value="\([^"]*\)".*/\1/p' | head -n 1)"
 api_c() { c -b "$T/jar" -H "Origin: $B" -H "X-CSRF-Token: ${csrf_api}" "$@"; }
 code="$(c -b "$T/jar" -H "Origin: $B" -o "$T/body" -w '%{http_code}' -F 'other=1' "$B/api/match")"
 json=0; head -c 1 "$T/body" | grep -q '{' && json=1

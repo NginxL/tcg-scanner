@@ -19,7 +19,8 @@
                 <div class="group relative">
                     <div class="card bg-base-100 shadow border border-base-300 hover:shadow-xl hover:-translate-y-1
                                 hover:border-primary transition-all duration-200 overflow-hidden cursor-pointer"
-                         onclick="document.getElementById('card-modal-{{ card.id }}').showModal()"
+                         data-action="click->browse#openCard"
+                         data-browse-modal-id-param="card-modal-{{ card.id }}"
                     >
                         <figure class="aspect-[2/3] overflow-hidden">
                             <img

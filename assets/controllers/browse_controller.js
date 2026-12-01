@@ -18,6 +18,16 @@ export default class extends Controller {
         });
     }
 
+    // Back button of the set list (turbo-frame content): one step back in the browser history
+    back() {
+        window.history.back();
+    }
+
+    // Opens the detail dialog of a card (the dialog is rendered next to the card in the card grid)
+    openCard({ params: { modalId } }) {
+        document.getElementById(modalId)?.showModal();
+    }
+
     loadSets({ params: { url, label } }) {
         this.gameLabelValue = label;
         this._loadFrame(url);

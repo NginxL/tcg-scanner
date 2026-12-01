@@ -181,8 +181,26 @@ filter and page parameters of the form; a card the user does not own is left alo
   `samesite=lax`, and `secure` in prod.
 - **API errors**: `ApiExceptionSubscriber` turns any unhandled exception under `/api/` into a generic JSON error;
   details only go to the log.
-- **Headers** (`frankenphp/Caddyfile`): `X-Content-Type-Options`, `Referrer-Policy`,
-  `Content-Security-Policy: frame-ancestors 'none'`, and a `Permissions-Policy` that disables Topics.
+- **Headers** (`frankenphp/Caddyfile`): `X-Content-Type-Options`, `Referrer-Policy`, a `Permissions-Policy` that
+  disables Topics, and the fallback `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` for the
+  files Caddy serves itself (assets, images).
+- **Content-Security-Policy** (`ContentSecurityPolicy`, set by `ContentSecurityPolicySubscriber` on every response of
+  the application, redirects and error pages included; a response that has its own policy keeps it):
+  `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-...'; img-src 'self' https: data:;
+  connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`. No inline
+  script, no inline style, no eval: scripts and styles come from `/build`, behaviour is in Stimulus controllers and
+  `assets/scan/`, templates must not contain `<script>`, `<style>`, `style=` or `on*=` (`NoInlineCodeTest`; the e-mail
+  templates are exempt). Style properties set from JavaScript (`element.style.x = ...`) are fine, `setAttribute('style')`
+  and injected `<style>` are not. Reasons for the individual choices: `img-src https:` because card images come from
+  the hosts in the card data, which are not known statically (`referrerpolicy="no-referrer"` is set on them), and `data:`
+  for the SVG backgrounds that daisyUI puts into the stylesheet; no `blob:` and no `media-src` because the camera is a
+  `MediaStream` and the captured JPEG goes to `fetch`, not to an element; workers, fonts and frames fall back to
+  `default-src`. The single nonce is for the one `<style>` that Turbo creates for its progress bar (Turbo reads it from
+  `<meta name="csp-nonce">` in `base.html.twig`, random per request). Production error pages come from
+  `templates/bundles/TwigBundle/Exception/error.html.twig` because Symfony's default page has an inline style. In the dev
+  environment the web profiler adds its own nonces to `script-src`/`style-src` of this header, so the toolbar works, and
+  Symfony itself removes the header from its debug exception page (`kernel.debug`; it needs inline code). The demo
+  runs with `kernel.debug` on, so its exception pages are the debug pages without the header.
 - **Proxy trust**: Caddy only honours `X-Forwarded-*` from `CADDY_TRUSTED_PROXIES` (default `127.0.0.1/32`). Symfony
   must trust the proxy as well, because `getClientIp()` feeds the login throttling and the registration limiter:
   `framework.trusted_proxies` reads `SYMFONY_TRUSTED_PROXIES`, which `docker-entrypoint.sh` derives from
@@ -265,7 +283,7 @@ PHPStan, ECS, Rector (dry run), Twig/YAML/container lint, schema validation, the
 fails at the end if any step failed. `release-gate-static` and `prod-image` run `bin/release-check.sh static` and
 `prod` (`make release-check mode=static|prod|all` locally): dependency audits, deny lists for tracked files and for the
 production image, forbidden strings, gitleaks over the full history, and a probe of the production stack started with
-dummy secrets (`/login` and its assets, security headers, access control, upload limits, session cookie flags).
+dummy secrets (`/login` and its assets, security headers incl. the Content-Security-Policy, access control, upload limits, session cookie flags).
 `demo` runs `make demo` in the bare checkout without any key and then `bin/demo-smoke.sh` (login, sample match,
 no match for a foreign image, pages); `make release-check mode=demo` does the same locally in a fresh clone.
 Infection runs locally (`make infection`).
