@@ -4,7 +4,8 @@
 #
 # Usage: bin/release-check.sh [static|prod|demo|all]      (default: all; also: make release-check mode=static)
 #
-#   static  no containers except tool images: dependency audits, tracked-file deny list, forbidden strings, gitleaks
+#   static  no containers except tool images: dependency audits, tracked-file deny list, forbidden strings, gitleaks,
+#           actionlint and zizmor on the workflows
 #   prod    builds the production image from a fresh clone of HEAD, inspects it, starts the production stack under a
 #           gate project name with dummy secrets and probes it over HTTPS
 #   demo    runs "make demo" in the fresh clone with empty API keys and then bin/demo-smoke.sh against it
@@ -30,6 +31,8 @@ MODE="${1:-all}"
 
 # Pinned tool images (tag + digest). Renovate does not track this file: bump them by hand.
 GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9"
+ACTIONLINT_IMAGE="rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667"
+ZIZMOR_IMAGE="ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516"
 # The bun image comes from the Dockerfile so the audit always runs with the toolchain that builds the assets.
 BUN_IMAGE="$(awk '/^FROM oven\/bun/ {print $2; exit}' "${ROOT}/Dockerfile")"
 
@@ -78,6 +81,7 @@ gate_compose() { # docker compose against the production stack in the fresh clon
 		export COMPOSE_PROJECT_NAME="${GATE_PROJECT}"
 		export IMAGES_PREFIX="${GATE_IMAGES_PREFIX}"
 		export HTTP_PORT="${GATE_HTTP_PORT}" HTTPS_PORT="${GATE_HTTPS_PORT}" HTTP3_PORT="${GATE_HTTPS_PORT}"
+		export PROD_BIND_ADDRESS=127.0.0.1 # the gate stack carries a public dummy APP_SECRET: loopback only
 		# Dummy secrets: compose.prod.yaml aborts when one is missing. None of these is a real credential.
 		export APP_SECRET="release-check-secret-0123456789abcdef0123456789abcdef"
 		export VOYAGE_API_KEY="release-check-dummy-key"
@@ -246,6 +250,21 @@ check_gitleaks() {
 	fi
 }
 
+check_workflow_lint() {
+	local out
+	if out="$(docker run --rm -v "${ROOT}:/repo:ro" -w /repo "${ACTIONLINT_IMAGE}" -config-file .github/linters/actionlint.yaml 2>&1)"; then
+		record PASS "actionlint" ".github/workflows pass actionlint"
+	else
+		record FAIL "actionlint" "$(printf '%s' "${out}" | head -n 6 | tr '\n' ' ')"
+	fi
+	# Offline: no GitHub token needed. The policy (.github/linters/zizmor.yaml) demands full commit SHAs for actions.
+	if out="$(docker run --rm -v "${ROOT}:/repo:ro" -w /repo "${ZIZMOR_IMAGE}" --offline --config .github/linters/zizmor.yaml .github/workflows 2>&1)"; then
+		record PASS "zizmor" ".github/workflows pass zizmor (actions pinned to commit SHAs)"
+	else
+		record FAIL "zizmor" "$(printf '%s' "${out}" | head -n 8 | tr '\n' ' ')"
+	fi
+}
+
 # --- prod checks -----------------------------------------------------------------------------------------------------
 
 # Paths in /app that must not be part of the production image (vendor/ and var/ are not listed: they are expected).
@@ -305,6 +324,10 @@ verdict() { # verdict <name> <0 = ok | 1 = failed> <reason on failure> [reason o
 }
 c() { curl -sk --max-time 40 "$@"; }
 has_header() { grep -qi -e "$2" "$1"; }
+
+# the container's main process must not be root (the probe runs as the image's default user; pid 1 is checked as well)
+uid="$(id -u)"; pid1_uid="$(awk '/^Uid:/ {print $2}' /proc/1/status)"
+verdict "container does not run as root" "$([ "$uid" != 0 ] && [ "$pid1_uid" != 0 ] && echo 0 || echo 1)" "uid ${uid}, pid 1 uid ${pid1_uid}" "uid ${uid}, pid 1 uid ${pid1_uid}"
 
 # /login and its assets
 code="$(c -D "$T/h-login" -c "$T/jar" -b "$T/jar" -o "$T/login.html" -w '%{http_code}' "$B/login")"
@@ -471,6 +494,7 @@ run_static() {
 	check_tracked_deny_list
 	check_forbidden_strings
 	check_gitleaks
+	check_workflow_lint
 }
 
 run_prod() {

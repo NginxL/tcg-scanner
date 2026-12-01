@@ -29,8 +29,8 @@
 	root /app/public
 	encode zstd br gzip
 
+	# Dev/demo/test set "tls internal" here (compose.override.yaml); production uses automatic HTTPS.
 	{$CADDY_SERVER_EXTRA_DIRECTIVES}
-	tls internal
 
 	# Upload limit: 5 MB image + multipart overhead, in line with post_max_size (6M) in conf.d/10-app.ini
 	request_body {

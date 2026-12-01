@@ -45,12 +45,18 @@
                             title="No sets available"
                         {% endif %}
                     >
+                        {# Only logos served by this app are shown; a remote URL (older imports) would make the browser contact a third party, so the game name is shown instead. #}
+                        {% set logo = game.logo %}
                         <figure class="px-4 pt-5">
-                            <img
-                                src="{{ asset(game.logo) }}"
-                                alt="{{ game.name }}"
-                                class="h-16 w-full object-contain"
-                            >
+                            {% if logo starts with '/' and not (logo starts with '//') %}
+                                <img
+                                    src="{{ asset(logo) }}"
+                                    alt="{{ game.name }}"
+                                    class="h-16 w-full object-contain"
+                                >
+                            {% else %}
+                                <span class="flex h-16 w-full items-center justify-center text-lg font-bold">{{ game.name }}</span>
+                            {% endif %}
                         </figure>
                         <div class="card-body p-3 items-center text-center">
                             <span class="font-semibold text-sm leading-tight">{{ game.name }}</span>
