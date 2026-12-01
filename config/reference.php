@@ -37,7 +37,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  * @psalm-type ArgumentsType = list<mixed>|array<string, mixed>
  * @psalm-type CallType = array<string, ArgumentsType>|array{0:string, 1?:ArgumentsType, 2?:bool}|array{method:string, arguments?:ArgumentsType, returns_clone?:bool}
  * @psalm-type TagsType = list<string|array<string, array<string, mixed>>> // arrays inside the list must have only one element, with the tag name as the key
- * @psalm-type CallbackType = string|array{0:string|ReferenceConfigurator,1:string}|\Closure|ReferenceConfigurator|ExpressionConfigurator
+ * @psalm-type CallbackType = string|array{0:string|ReferenceConfigurator,1:string}|\Closure|ReferenceConfigurator
  * @psalm-type DeprecationType = array{package: string, version: string, message?: string}
  * @psalm-type DefaultsType = array{
  *     public?: bool,
@@ -251,80 +251,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         message?: string|Param,
  *         parameters?: array<string, scalar|Param|null>,
  *         domain?: string|Param,
- *     }>,
- * }
- * @psalm-type WebLinkConfig = bool|array{ // Web links configuration
- *     enabled?: bool|Param, // Resolved at compile time // Default: true
- * }
- * @psalm-type MessengerConfig = bool|array{
- *     enabled?: bool|Param, // Resolved at compile time // Default: true
- *     routing?: array<string, Param|string|list<scalar|Param|null>>,
- *     serializer?: array{
- *         default_serializer?: scalar|Param|null, // Service id to use as the default serializer for the transports. // Resolved at compile time // Default: "messenger.transport.native_php_serializer"
- *         signing_secret?: Param|string|list<scalar|Param|null>,
- *         symfony_serializer?: array{
- *             service?: scalar|Param|null, // Service id of the Symfony serializer behind the messenger.transport.symfony_serializer service, e.g. "serializer.api" for the named serializer "api". // Resolved at compile time // Default: null
- *             format?: scalar|Param|null, // Serialization format for the messenger.transport.symfony_serializer service (which is not the serializer used by default). // Default: "json"
- *             context?: array<string, mixed>,
- *         },
- *     },
- *     transports?: array<string, Param|string|array{ // Default: []
- *         dsn?: scalar|Param|null,
- *         serializer?: scalar|Param|null, // Service id of a custom serializer to use. // Resolved at compile time // Default: null
- *         sign?: bool|Param, // Whether to sign every message sent to this transport with its trust level, and to refuse any message received from it that is unsigned, or signed as unverified when this is not a failure transport. Handlers with the "sign" option require it on the transports their messages come from. // Resolved at compile time // Default: false
- *         claim_check?: array{
- *             cache_pool?: scalar|Param|null, // Service id of the dedicated cache pool used to store claims. Pools declared under "framework.cache.pools" must define a "default_lifetime". // Resolved at compile time
- *             max_size?: int|Param, // Maximum encoded message size in bytes before using a claim check.
- *         },
- *         options?: array<string, mixed>,
- *         failure_transport?: scalar|Param|null, // Transport name to send failed messages to (after all retries have failed). // Resolved at compile time // Default: null
- *         outbox?: scalar|Param|null, // Name or DSN of the transport that stores the messages inside the current database transaction; consume that transport to forward them to this one. A value that is not the name of a configured transport is a DSN, used to create the "orders.outbox" transport for an "orders" transport. // Default: null
- *         inbox?: bool|array{ // Records the handled messages in a database table, in the transaction of their handlers, so that a redelivered message is not handled twice. Needs the "identity_stamps" option and a middleware that runs the handlers in a transaction.
- *             enabled?: bool|Param, // Resolved at compile time // Default: false
- *             connection?: scalar|Param|null, // Name of the Doctrine DBAL connection of that transaction, the default connection when not set. // Resolved at compile time // Default: null
- *             table_name?: scalar|Param|null, // Default: "messenger_inbox"
- *             retention?: int|Param, // Number of seconds a record is kept, which must exceed the time the transport can take to redeliver a message. // Default: 604800
- *         },
- *         retry_strategy?: Param|string|array{
- *             service?: scalar|Param|null, // Service id to override the retry strategy entirely. // Resolved at compile time // Default: null
- *             max_retries?: int|Param, // Default: 3
- *             delay?: int|Param, // Time in ms to delay (or the initial value when multiplier is used). // Default: 1000
- *             multiplier?: float|Param, // If greater than 1, delay will grow exponentially for each retry: this delay = (delay * (multiple ^ retries)). // Default: 2
- *             max_delay?: int|Param, // Max time in ms that a retry should ever be delayed (0 = infinite). // Default: 0
- *             jitter?: float|Param, // Randomness to apply to the delay (between 0 and 1). // Default: 0.1
- *         },
- *         cooldown_strategy?: Param|bool|string|array{ // Stops consuming this transport for a while after its messages fail. With the default strategy, each worker counts its own failures.
- *             enabled?: bool|Param, // Resolved at compile time // Default: false
- *             service?: scalar|Param|null, // Service id to override the cooldown strategy entirely. // Resolved at compile time // Default: null
- *             failure_threshold?: int|Param, // Number of failures in a row that start a cooldown. // Default: 5
- *             delay?: int|Param, // Duration in ms of the first cooldown (or the initial value when multiplier is used). // Default: 1000
- *             multiplier?: float|Param, // If greater than 1, the cooldown will grow exponentially for each further failure in a row: this delay = (delay * (multiplier ^ (failures - failure_threshold))). // Default: 2
- *             max_delay?: int|Param, // Max duration in ms of a cooldown (0 = infinite). // Default: 60000
- *             jitter?: float|Param, // Randomness to apply to the duration (between 0 and 1). // Default: 0.1
- *         },
- *         rate_limiter?: scalar|Param|null, // Rate limiter name to use when processing messages. // Resolved at compile time // Default: null
- *         priority?: int|Param, // Order in which "messenger:consume --all" consumes this transport, higher comes first. // Resolved at compile time // Default: 0
- *     }>,
- *     failure_transport?: scalar|Param|null, // Transport name to send failed messages to (after all retries have failed). // Resolved at compile time // Default: null
- *     stop_worker_on_signals?: Param|int|string|list<scalar|Param|null>,
- *     reject_redelivered_messages?: bool|Param, // Whether redeliveries should be rejected and retried through a new message instead of being handled directly. This mostly makes sense for AMQP, which redelivers messages that were neither acknowledged nor rejected. Disabling it avoids losing a message when the retry or the failure transport is unreachable, at the risk of a redelivery loop that blocks the queue. // Resolved at compile time // Default: true
- *     deduplication?: array{
- *         lock_factory?: scalar|Param|null, // The service ID of the lock factory used to deduplicate messages, "lock.factory" when not set. // Resolved at compile time // Default: null
- *     },
- *     identity_stamps?: bool|Param, // Adds a message id and a causation id to dispatched messages, and a correlation id at the start of each flow. // Resolved at compile time // Default: false
- *     default_bus?: scalar|Param|null, // Resolved at compile time // Default: null
- *     buses?: array<string, array{ // Default: {"messenger.bus.default":{"default_middleware":{"enabled":true,"allow_no_handlers":false,"allow_no_senders":true},"middleware":[],"messages":[],"unwrap_exceptions":false}}
- *         default_middleware?: Param|bool|string|array{
- *             enabled?: bool|Param, // Resolved at compile time // Default: true
- *             allow_no_handlers?: bool|Param, // Default: false
- *             allow_no_senders?: bool|Param, // Default: true
- *         },
- *         middleware?: Param|string|list<Param|string|array{ // Default: []
- *             id?: scalar|Param|null, // Resolved at compile time
- *             arguments?: list<mixed>,
- *         }>,
- *         messages?: Param|string|list<scalar|Param|null>,
- *         unwrap_exceptions?: bool|Param, // Whether the application gets the exception of the failing handler instead of a HandlerFailedException when it dispatches a message. // Resolved at compile time // Default: false
  *     }>,
  * }
  * @psalm-type TypeInfoConfig = bool|array{
@@ -556,18 +482,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         encrypt_for_sender?: bool|Param, // Also encrypt for the sender, when a public key is available for its address, so that the sender can read the messages it sent. // Default: false
  *     },
  * }
- * @psalm-type NotifierConfig = bool|array{
- *     enabled?: bool|Param, // Resolved at compile time // Default: true
- *     message_bus?: scalar|Param|null, // The message bus to use. Defaults to the default bus if the Messenger component is installed. // Resolved at compile time // Default: null
- *     chatter_transports?: array<string, scalar|Param|null>,
- *     texter_transports?: array<string, scalar|Param|null>,
- *     notification_on_failed_messages?: bool|Param, // Resolved at compile time // Default: false
- *     channel_policy?: array<string, Param|string|list<scalar|Param|null>>,
- *     admin_recipients?: list<array{ // Default: []
- *         email?: scalar|Param|null,
- *         phone?: scalar|Param|null, // Default: ""
- *     }>,
- * }
  * @psalm-type FrameworkConfig = array{
  *     secret?: scalar|Param|null, // A secret that must not change. The options that sign data default to it and take a list of secrets to rotate theirs.
  *     http_method_override?: bool|Param, // Set true to enable support for the '_method' request parameter to determine the intended HTTP method on POST requests. // Resolved at compile time // Default: false
@@ -651,14 +565,14 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     type_info?: TypeInfoConfig,
  *     property_info?: PropertyInfoConfig,
  *     cache?: CacheConfig,
- *     web_link?: WebLinkConfig,
+ *     web_link?: mixed,
  *     lock?: mixed,
  *     semaphore?: mixed,
- *     messenger?: MessengerConfig,
+ *     messenger?: mixed,
  *     scheduler?: mixed,
  *     http_client?: HttpClientConfig,
  *     mailer?: MailerConfig,
- *     notifier?: NotifierConfig,
+ *     notifier?: mixed,
  *     rate_limiter?: RateLimiterConfig,
  *     uid?: UidConfig,
  *     html_sanitizer?: mixed,
@@ -970,53 +884,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     },
  *     intercept_redirects?: bool|Param, // Resolved at compile time // Default: false
  *     excluded_ajax_paths?: scalar|Param|null, // Default: "^/((index|app(_[\\w]+)?)\\.php/)?_wdt"
- * }
- * @psalm-type TwigExtraConfig = array{
- *     cache?: bool|array{
- *         enabled?: bool|Param, // Resolved at compile time // Default: false
- *     },
- *     html?: bool|array{
- *         enabled?: bool|Param, // Resolved at compile time // Default: false
- *     },
- *     markdown?: bool|array{
- *         enabled?: bool|Param, // Resolved at compile time // Default: false
- *     },
- *     intl?: bool|array{
- *         enabled?: bool|Param, // Resolved at compile time // Default: false
- *     },
- *     cssinliner?: bool|array{
- *         enabled?: bool|Param, // Resolved at compile time // Default: false
- *     },
- *     inky?: bool|array{
- *         enabled?: bool|Param, // Resolved at compile time // Default: false
- *     },
- *     string?: bool|array{
- *         enabled?: bool|Param, // Resolved at compile time // Default: false
- *     },
- *     commonmark?: array{
- *         renderer?: array{ // Array of options for rendering HTML.
- *             block_separator?: scalar|Param|null,
- *             inner_separator?: scalar|Param|null,
- *             soft_break?: scalar|Param|null,
- *         },
- *         html_input?: "strip"|"allow"|"escape"|Param, // How to handle HTML input.
- *         allow_unsafe_links?: bool|Param, // Remove risky link and image URLs by setting this to false. // Default: true
- *         max_nesting_level?: int|Param, // The maximum nesting level for blocks. // Default: 9223372036854775807
- *         max_delimiters_per_line?: int|Param, // The maximum number of strong/emphasis delimiters per line. // Default: 9223372036854775807
- *         slug_normalizer?: array{ // Array of options for configuring how URL-safe slugs are created.
- *             instance?: mixed,
- *             max_length?: int|Param, // Default: 255
- *             unique?: mixed,
- *         },
- *         commonmark?: array{ // Array of options for configuring the CommonMark core extension.
- *             enable_em?: bool|Param, // Default: true
- *             enable_strong?: bool|Param, // Default: true
- *             use_asterisk?: bool|Param, // Default: true
- *             use_underscore?: bool|Param, // Default: true
- *             unordered_list_markers?: list<scalar|Param|null>,
- *         },
- *         ...<string, mixed>
- *     },
  * }
  * @psalm-type SecurityConfig = array{
  *     access_denied_url?: scalar|Param|null, // Default: null
@@ -2339,11 +2206,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     script_attributes?: array<string, scalar|Param|null>,
  *     link_attributes?: array<string, scalar|Param|null>,
  * }
- * @psalm-type TalesFromADevTwigExtraTailwindConfig = array{
- *     tailwind_merge?: array{
- *         additional_configuration?: mixed, // Default: []
- *     },
- * }
  * @psalm-type StimulusConfig = array{
  *     controller_paths?: list<scalar|Param|null>,
  *     controllers_json?: scalar|Param|null, // Default: "%kernel.project_dir%/assets/controllers.json"
@@ -2369,8 +2231,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     serializer?: SerializerConfig,
  *     validation?: ValidationConfig,
  *     translation?: TranslationConfig,
- *     web_link?: WebLinkConfig,
- *     messenger?: MessengerConfig,
  *     type_info?: TypeInfoConfig,
  *     property_access?: PropertyAccessConfig,
  *     property_info?: PropertyInfoConfig,
@@ -2378,18 +2238,15 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     rate_limiter?: RateLimiterConfig,
  *     http_client?: HttpClientConfig,
  *     mailer?: MailerConfig,
- *     notifier?: NotifierConfig,
  *     framework?: FrameworkConfig,
  *     doctrine?: DoctrineConfig,
  *     doctrine_migrations?: DoctrineMigrationsConfig,
  *     twig?: TwigConfig,
- *     twig_extra?: TwigExtraConfig,
  *     security?: SecurityConfig,
  *     monolog?: MonologConfig,
  *     ai?: AiConfig,
  *     doctrine_mongodb?: DoctrineMongodbConfig,
  *     webpack_encore?: WebpackEncoreConfig,
- *     tales_from_a_dev_twig_extra_tailwind?: TalesFromADevTwigExtraTailwindConfig,
  *     stimulus?: StimulusConfig,
  *     symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *     tbbc_money?: TbbcMoneyConfig,
@@ -2403,8 +2260,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         serializer?: SerializerConfig,
  *         validation?: ValidationConfig,
  *         translation?: TranslationConfig,
- *         web_link?: WebLinkConfig,
- *         messenger?: MessengerConfig,
  *         type_info?: TypeInfoConfig,
  *         property_access?: PropertyAccessConfig,
  *         property_info?: PropertyInfoConfig,
@@ -2412,18 +2267,15 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         rate_limiter?: RateLimiterConfig,
  *         http_client?: HttpClientConfig,
  *         mailer?: MailerConfig,
- *         notifier?: NotifierConfig,
  *         framework?: FrameworkConfig,
  *         doctrine?: DoctrineConfig,
  *         doctrine_migrations?: DoctrineMigrationsConfig,
  *         twig?: TwigConfig,
- *         twig_extra?: TwigExtraConfig,
  *         security?: SecurityConfig,
  *         monolog?: MonologConfig,
  *         ai?: AiConfig,
  *         doctrine_mongodb?: DoctrineMongodbConfig,
  *         webpack_encore?: WebpackEncoreConfig,
- *         tales_from_a_dev_twig_extra_tailwind?: TalesFromADevTwigExtraTailwindConfig,
  *         stimulus?: StimulusConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *         tbbc_money?: TbbcMoneyConfig,
@@ -2438,8 +2290,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         serializer?: SerializerConfig,
  *         validation?: ValidationConfig,
  *         translation?: TranslationConfig,
- *         web_link?: WebLinkConfig,
- *         messenger?: MessengerConfig,
  *         type_info?: TypeInfoConfig,
  *         property_access?: PropertyAccessConfig,
  *         property_info?: PropertyInfoConfig,
@@ -2447,21 +2297,18 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         rate_limiter?: RateLimiterConfig,
  *         http_client?: HttpClientConfig,
  *         mailer?: MailerConfig,
- *         notifier?: NotifierConfig,
  *         framework?: FrameworkConfig,
  *         doctrine?: DoctrineConfig,
  *         doctrine_migrations?: DoctrineMigrationsConfig,
  *         debug?: DebugConfig,
  *         twig?: TwigConfig,
  *         web_profiler?: WebProfilerConfig,
- *         twig_extra?: TwigExtraConfig,
  *         security?: SecurityConfig,
  *         monolog?: MonologConfig,
  *         maker?: MakerConfig,
  *         ai?: AiConfig,
  *         doctrine_mongodb?: DoctrineMongodbConfig,
  *         webpack_encore?: WebpackEncoreConfig,
- *         tales_from_a_dev_twig_extra_tailwind?: TalesFromADevTwigExtraTailwindConfig,
  *         stimulus?: StimulusConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *         tbbc_money?: TbbcMoneyConfig,
@@ -2476,8 +2323,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         serializer?: SerializerConfig,
  *         validation?: ValidationConfig,
  *         translation?: TranslationConfig,
- *         web_link?: WebLinkConfig,
- *         messenger?: MessengerConfig,
  *         type_info?: TypeInfoConfig,
  *         property_access?: PropertyAccessConfig,
  *         property_info?: PropertyInfoConfig,
@@ -2485,18 +2330,15 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         rate_limiter?: RateLimiterConfig,
  *         http_client?: HttpClientConfig,
  *         mailer?: MailerConfig,
- *         notifier?: NotifierConfig,
  *         framework?: FrameworkConfig,
  *         doctrine?: DoctrineConfig,
  *         doctrine_migrations?: DoctrineMigrationsConfig,
  *         twig?: TwigConfig,
- *         twig_extra?: TwigExtraConfig,
  *         security?: SecurityConfig,
  *         monolog?: MonologConfig,
  *         ai?: AiConfig,
  *         doctrine_mongodb?: DoctrineMongodbConfig,
  *         webpack_encore?: WebpackEncoreConfig,
- *         tales_from_a_dev_twig_extra_tailwind?: TalesFromADevTwigExtraTailwindConfig,
  *         stimulus?: StimulusConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *         tbbc_money?: TbbcMoneyConfig,
@@ -2511,8 +2353,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         serializer?: SerializerConfig,
  *         validation?: ValidationConfig,
  *         translation?: TranslationConfig,
- *         web_link?: WebLinkConfig,
- *         messenger?: MessengerConfig,
  *         type_info?: TypeInfoConfig,
  *         property_access?: PropertyAccessConfig,
  *         property_info?: PropertyInfoConfig,
@@ -2520,19 +2360,16 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         rate_limiter?: RateLimiterConfig,
  *         http_client?: HttpClientConfig,
  *         mailer?: MailerConfig,
- *         notifier?: NotifierConfig,
  *         framework?: FrameworkConfig,
  *         doctrine?: DoctrineConfig,
  *         doctrine_migrations?: DoctrineMigrationsConfig,
  *         twig?: TwigConfig,
  *         web_profiler?: WebProfilerConfig,
- *         twig_extra?: TwigExtraConfig,
  *         security?: SecurityConfig,
  *         monolog?: MonologConfig,
  *         ai?: AiConfig,
  *         doctrine_mongodb?: DoctrineMongodbConfig,
  *         webpack_encore?: WebpackEncoreConfig,
- *         tales_from_a_dev_twig_extra_tailwind?: TalesFromADevTwigExtraTailwindConfig,
  *         stimulus?: StimulusConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *         tbbc_money?: TbbcMoneyConfig,

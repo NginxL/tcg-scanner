@@ -56,7 +56,7 @@ up: .env.local ## Start the docker hub in detached mode (no logs)
 start: build assets up ## Build the images and frontend assets, then start the containers
 
 down: ## Stop the docker hub
-	@$(DOCKER_COMP) down --remove-orphans
+	@$(DOCKER_COMP) --profile e2e down --remove-orphans
 
 logs: ## Show live logs
 	@$(DOCKER_COMP) logs --tail=0 --follow
@@ -67,8 +67,9 @@ sh: ## Connect to the FrankenPHP container
 bash: ## Connect to the FrankenPHP container via bash so up and down arrows go to previous commands
 	@$(PHP_CONT) bash
 
-test: ## Run PHPUnit (creates and migrates the test database first); pass options with c=, example: make test c="--testsuite=E2E --stop-on-failure"
+test: ## Run PHPUnit (starts Selenium, creates and migrates the test database first); pass options with c=, example: make test c="--testsuite=E2E --stop-on-failure"
 	@$(eval c ?=)
+	@$(DOCKER_COMP) --profile e2e up --detach --wait selenium
 	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/console doctrine:database:create --if-not-exists --env=test --no-interaction
 	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/console doctrine:migrations:migrate --env=test --no-interaction --allow-no-migration
 	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/phpunit $(c)
