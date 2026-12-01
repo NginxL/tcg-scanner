@@ -136,6 +136,8 @@ src/
   Shared/TcgCard/      Entity/, Document/, Repository/, ValueObject/ (FindId, CardNumber, Rarity), Doctrine/ (DBAL types)
   Shared/Http/         ApiExceptionSubscriber
   User/                Entity, Console/, Form/, Security/ (UserChecker, EmailVerifier), Validator/, ValueObject/Email
+  Demo/                demo mode only (`#[When('demo')]`): catalog and seeder of the sample cards, DemoVectorizer,
+                       OutboundRequestBlocker, image controller
 config/packages/       one file per bundle; ai.yaml and ai_voyage_platform.yaml wire Voyage, http_client.yaml
                        gives it timeouts (30 s) and 3 retries with backoff
 frankenphp/            Caddyfile, PHP ini files, docker-entrypoint.sh
@@ -145,6 +147,23 @@ migrations/            Doctrine migrations; the entrypoint applies them at conta
 
 Code is organised by domain, not by framework layer. `tests/Architecture/LayerDependencyTest.php` encodes a few
 dependency rules (for example controllers must not use concrete repositories).
+
+## Demo mode
+
+`make demo` starts the stack with `APP_ENV=demo`, so that the app can be tried without an API key and without card
+data. The environment differs from the normal one in four ways:
+
+- **Own databases.** Postgres uses `<db>_demo` and MongoDB `<db>_demo`; demo data never mixes with real data.
+- **Simulated recognition.** `DemoVectorizer` replaces `ai.vectorizer.voyage`. It recognises the bundled sample
+  images in `demo/images` by the SHA-256 of their bytes and answers with the stored vector of that card. Every other
+  image yields no candidate. The vector search itself runs unchanged against MongoDB.
+- **No outbound calls.** `http_client` and `ai.http_client.voyage` are `MockHttpClient`s whose factory
+  (`OutboundRequestBlocker`) logs and throws. The compromised-password lookup is off.
+- **Sample data.** `app:demo:seed` loads twelve invented cards from `demo/cards.json` and creates the demo user
+  (`App\Demo\DemoAccount`, shown on the login page). The match page offers the sample cards to tap.
+
+The demo classes exist only in the `demo` environment; in every other environment the services and the image route are
+not registered. `demo/` and `.env.demo` are not part of the production image.
 
 ## Tests and CI
 
@@ -158,12 +177,14 @@ dependency rules (for example controllers must not use concrete repositories).
 
 PHPUnit suites are `Project Test Suite` (everything except `E2E` and `Architecture`) and `E2E`.
 
-`.github/workflows/ci.yaml` has three jobs. `ci` builds the dev stack, then runs `composer validate` and `audit`,
+`.github/workflows/ci.yaml` has four jobs. `ci` builds the dev stack, then runs `composer validate` and `audit`,
 PHPStan, ECS, Rector (dry run), Twig/YAML/container lint, schema validation, the PHPUnit suite and the E2E suite, and
 fails at the end if any step failed. `release-gate-static` and `prod-image` run `bin/release-check.sh static` and
 `prod` (`make release-check mode=static|prod|all` locally): dependency audits, deny lists for tracked files and for the
 production image, forbidden strings, gitleaks over the full history, and a probe of the production stack started with
 dummy secrets (`/login` and its assets, security headers, access control, upload limits, session cookie flags).
+`demo` runs `make demo` in the bare checkout without any key and then `bin/demo-smoke.sh` (login, sample match,
+no match for a foreign image, pages); `make release-check mode=demo` does the same locally in a fresh clone.
 Infection runs locally (`make infection`).
 
 ## Decisions and known limits

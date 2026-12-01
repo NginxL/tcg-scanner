@@ -27,6 +27,8 @@ final class ApiMatchController extends AbstractController
 {
     private const string MAX_UPLOAD_SIZE = '5Mi';
 
+    private const string DEMO_NOTICE = 'Demo mode recognises only the sample cards. Pick one of the sample cards below the scanner.';
+
     /**
      * @var list<string>
      */
@@ -38,6 +40,8 @@ final class ApiMatchController extends AbstractController
         private readonly ValidatorInterface $validator,
         #[Autowire(service: 'limiter.api_match')]
         private readonly RateLimiterFactoryInterface $apiMatchLimiter,
+        #[Autowire('%app.demo_mode%')]
+        private readonly bool $demoMode = false,
     ) {
     }
 
@@ -70,9 +74,14 @@ final class ApiMatchController extends AbstractController
         // The upload is analysed straight from PHP's temp path and is never stored.
         $matchResult = ($this->matchCardUseCase)(Image::fromFile($image->getPathname()));
 
-        return new JsonResponse([
+        $response = [
             'candidates' => $matchResult->toArray(),
-        ]);
+        ];
+        if ($this->demoMode && $matchResult->candidates === []) {
+            $response['notice'] = self::DEMO_NOTICE;
+        }
+
+        return new JsonResponse($response);
     }
 
     #[Route('/api/match/confirm', name: 'app_api_match_confirm', methods: ['POST'])]

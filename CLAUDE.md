@@ -26,6 +26,8 @@ make infection       # Mutation testing (XDEBUG_MODE=coverage)
 - `CONTRIBUTING.md` — workflow, checks before a pull request
 - `docs/architecture.md` — data model, import pipeline, matching, security model, tests and CI
 - `docs/scanner.md` — the match page (state machine and constants)
+- `src/Demo/`, `demo/` — demo mode (`make demo`, `APP_ENV=demo`): own databases, simulated recognition of the bundled
+  sample cards, no outbound calls; `bin/demo-smoke.sh` checks a running demo
 - `.claude/coding-php.md` — PHP coding guidelines
 - `.claude/testing.md` — testing, PHPStan, CI pipeline
 

@@ -2,6 +2,7 @@ twig:
     file_name_pattern: '*.twig'
     globals:
         registration_enabled: '%env(bool:REGISTRATION_ENABLED)%'
+        demo_mode: '%app.demo_mode%'
 
 when@test:
     twig:

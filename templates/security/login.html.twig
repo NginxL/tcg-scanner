@@ -20,6 +20,12 @@
                     <p class="text-base-content/60 text-sm mt-1">Melde dich bei TCG Scanner an</p>
                 </div>
 
+                {% if demo_mode %}
+                    <div class="alert alert-info text-sm">
+                        <span>Demo login: <strong>{{ constant('App\\Demo\\DemoAccount::EMAIL') }}</strong> / <strong>{{ constant('App\\Demo\\DemoAccount::PASSWORD') }}</strong></span>
+                    </div>
+                {% endif %}
+
                 {# Error #}
                 {% if error %}
                     <div class="alert alert-error">

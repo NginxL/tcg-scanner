@@ -12,6 +12,10 @@
 {% block body %}
 <body class="min-h-screen bg-base-200 flex flex-col">
 
+{% if demo_mode %}
+    {% include 'shared/_demo_banner.html.twig' %}
+{% endif %}
+
 {% include 'shared/navbar.html.twig' %}
 
 {# Flash Messages #}
