@@ -98,8 +98,6 @@ sf-setup-database:
 	@$(SYMFONY) doctrine:schema:create
 	@$(SYMFONY) doctrine:mongodb:schema:drop
 	@$(SYMFONY) doctrine:mongodb:schema:create
-sf-price-import:
-	@$(SYMFONY) app:import:yuyutei-prices "https://yuyu-tei.jp/sell/ws/s/uma3.0#newest"
 sf-import-ws-jp:
 	@$(DOCKER_COMP) exec php php -d memory_limit=-1 bin/console app:load-tcg-cards --root files/WeissSchwarz-JP-DB --language=jp
 sf-import-ws-en:

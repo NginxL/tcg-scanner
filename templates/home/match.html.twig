@@ -511,10 +511,8 @@
                     const formData = new FormData();
                     formData.append('image', blob, 'image.jpg');
                     const res = await fetch('/api/match', { method: 'POST', body: formData });
-                    console.log('response match', res);
                     if (!res.ok) throw new Error('API error');
                     const data = await res.json();
-                    console.log('response match data', data);
                     log(JSON.stringify(data));
                     if (!data.candidates || data.candidates.length === 0) {
                         throw new Error('No match');

@@ -1,7 +1,0 @@
-vendor/**
-node_modules/**
-var/**
-public/bundles/**
-config/reference.php
-migrations/**
-*.generated.php

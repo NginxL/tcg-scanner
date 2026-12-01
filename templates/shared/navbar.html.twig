@@ -9,26 +9,24 @@
             </label>
             <ul tabindex="0" class="menu menu-sm dropdown-content bg-base-100 rounded-box z-10 mt-3 w-52 p-2 shadow">
                 {% block nav_mobile %}
-                    <li><a href="{{ path('app_home') }}">Dashboard</a></li>
                     <li><a href="{{ path('app_browse_index') }}">Datenbank</a></li>
                     <li><a href="{{ path('app_match') }}">Karten scannen</a></li>
                     <li><a href="{{ path('app_collection') }}">Meine Sammlung</a></li>
                 {% endblock %}
             </ul>
         </div>
-        <a href="{{ path('app_home') }}" class="flex items-center gap-2 text-xl font-bold text-primary">
+        <a href="{{ path('app_match') }}" class="flex items-center gap-2 text-xl font-bold text-primary">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                       d="M3 10h4l3-7 4 14 3-7h4" />
             </svg>
-            TCG-Hub
+            TCG Scanner
         </a>
     </div>
 
     <div class="navbar-center hidden lg:flex">
         <ul class="menu menu-horizontal px-1 gap-1">
             {% block nav_desktop %}
-                <li><a href="{{ path('app_home') }}" class="rounded-btn">Dashboard</a></li>
                 <li><a href="{{ path('app_browse_index') }}">Datenbank</a></li>
                 <li><a href="{{ path('app_match') }}" class="rounded-btn">Karten scannen</a></li>
                 <li><a href="{{ path('app_collection') }}" class="rounded-btn">Meine Sammlung</a></li>
@@ -46,8 +44,6 @@
                 </label>
                 <ul tabindex="0" class="menu menu-sm dropdown-content bg-base-100 rounded-box z-10 mt-3 w-52 p-2 shadow">
                     <li class="menu-title text-xs px-4 py-1">{{ app.user.email }}</li>
-                    <li><a href="{{ path('app_profile') }}">Profil</a></li>
-                    <li><a href="{{ path('app_settings') }}">Einstellungen</a></li>
                     <li>
                         <a href="{{ path('app_logout') }}" class="text-error">Abmelden</a>
                     </li>
