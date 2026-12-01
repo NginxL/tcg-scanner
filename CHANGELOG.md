@@ -33,6 +33,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `POST /verify/resend` (form at `/verify/resend`, linked from the login page while registration is enabled) sends a new
   confirmation mail. It is limited to 5 requests per hour per client IP, and the answer is the same whether the
   address has an account, is verified or unknown.
+- Daily cap on paid recognition calls: `VOYAGE_DAILY_LIMIT` (default 2000 scans per day for the whole instance, `0`
+  disables it). When it is used up, `POST /api/match` answers 503 with `Retry-After` and the scan page shows
+  `DAILY LIMIT REACHED`. The count is stored in PostgreSQL (new table `cache_items`, run `make sf-migrate`). The demo
+  mode and the `ai:store:vectorize` import are not counted.
 
 ## [0.1.0] - 2026-12-01
 

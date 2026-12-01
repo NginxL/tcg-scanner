@@ -5,6 +5,11 @@ services:
         alias: App\Demo\Vectorizer\DemoVectorizer
         public: true
 
+    # Nothing is paid in demo mode, so nothing counts against VOYAGE_DAILY_LIMIT. Public so that tests can assert it.
+    App\TcgCardMatching\Budget\RecognitionBudgetInterface:
+        alias: App\TcgCardMatching\Budget\UnlimitedRecognitionBudget
+        public: true
+
     # Both HTTP clients that could reach a provider are replaced: any request fails loudly (and is logged)
     # instead of leaving the container. Public so that tests can assert it.
     http_client:

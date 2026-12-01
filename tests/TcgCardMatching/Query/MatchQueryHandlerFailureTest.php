@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\TcgCardMatching\Query;
 
+use App\TcgCardMatching\Budget\RecognitionBudgetInterface;
+use App\TcgCardMatching\Exception\DailyRecognitionLimitReachedException;
 use App\TcgCardMatching\Exception\ImageNotRecognisedExceptionInterface;
 use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\Exception\VectorSearchFailedException;
@@ -15,6 +17,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Symfony\AI\Platform\Vector\Vector;
 use Symfony\AI\Store\Document\VectorizerInterface;
 
 #[CoversClass(MatchQueryHandler::class)]
@@ -30,7 +33,7 @@ final class MatchQueryHandlerFailureTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('error');
 
-        $handler = new MatchQueryHandler($vectorizer, self::createStub(DocumentManager::class), $logger);
+        $handler = new MatchQueryHandler($vectorizer, self::createStub(DocumentManager::class), $logger, self::createStub(RecognitionBudgetInterface::class));
 
         try {
             $handler(new MatchQuery(null, null));
@@ -48,7 +51,7 @@ final class MatchQueryHandlerFailureTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::never())->method('error');
 
-        $result = new MatchQueryHandler($vectorizer, self::createStub(DocumentManager::class), $logger)(new MatchQuery(null, null));
+        $result = new MatchQueryHandler($vectorizer, self::createStub(DocumentManager::class), $logger, self::createStub(RecognitionBudgetInterface::class))(new MatchQuery(null, null));
 
         self::assertTrue($result->rawMatches->isEmpty());
     }
@@ -61,7 +64,7 @@ final class MatchQueryHandlerFailureTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('error');
 
-        $handler = new MatchQueryHandler(new FixedVectorizer(), $dm, $logger);
+        $handler = new MatchQueryHandler(new FixedVectorizer(), $dm, $logger, self::createStub(RecognitionBudgetInterface::class));
 
         try {
             $handler(new MatchQuery(null, null));
@@ -69,5 +72,44 @@ final class MatchQueryHandlerFailureTest extends TestCase
         } catch (VectorSearchFailedException $e) {
             self::assertSame($cause, $e->getPrevious());
         }
+    }
+
+    public function testOneUnitOfTheBudgetIsTakenBeforeTheVectorizerIsCalled(): void
+    {
+        $calls = [];
+        $budget = self::createStub(RecognitionBudgetInterface::class);
+        $budget->method('consume')->willReturnCallback(static function () use (&$calls): void {
+            $calls[] = 'budget';
+        });
+        $vectorizer = self::createStub(VectorizerInterface::class);
+        $vectorizer->method('vectorize')->willReturnCallback(static function () use (&$calls): Vector {
+            $calls[] = 'vectorizer';
+
+            return new Vector([1.0]);
+        });
+        $dm = self::createStub(DocumentManager::class);
+        $dm->method('getRepository')->willThrowException(new \RuntimeException('stop after the embedding'));
+
+        try {
+            new MatchQueryHandler($vectorizer, $dm, self::createStub(LoggerInterface::class), $budget)(new MatchQuery(null, null));
+        } catch (VectorSearchFailedException) {
+        }
+
+        self::assertSame(['budget', 'vectorizer'], $calls);
+    }
+
+    public function testAUsedUpBudgetStopsTheRequestBeforeAnyPaidCall(): void
+    {
+        $budget = self::createStub(RecognitionBudgetInterface::class);
+        $budget->method('consume')->willThrowException(new DailyRecognitionLimitReachedException(new \DateTimeImmutable('+1 hour')));
+        $vectorizer = $this->createMock(VectorizerInterface::class);
+        $vectorizer->expects(self::never())->method('vectorize');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('error');
+
+        $handler = new MatchQueryHandler($vectorizer, self::createStub(DocumentManager::class), $logger, $budget);
+
+        $this->expectException(DailyRecognitionLimitReachedException::class);
+        $handler(new MatchQuery(null, null));
     }
 }

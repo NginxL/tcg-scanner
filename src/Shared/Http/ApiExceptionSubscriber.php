@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Http;
 
+use App\TcgCardMatching\Exception\DailyRecognitionLimitReachedException;
 use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\Exception\VectorSearchFailedException;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -44,6 +45,16 @@ final readonly class ApiExceptionSubscriber implements EventSubscriberInterface
 
         $throwable = $event->getThrowable();
         if ($throwable instanceof AccessDeniedException || $throwable instanceof AuthenticationException) {
+            return;
+        }
+
+        if ($throwable instanceof DailyRecognitionLimitReachedException) {
+            $event->setResponse(new JsonResponse([
+                'error' => 'The daily recognition budget is used up',
+            ], Response::HTTP_SERVICE_UNAVAILABLE, [
+                'Retry-After' => (string) max(1, $throwable->retryAfter->getTimestamp() - time()),
+            ]));
+
             return;
         }
 

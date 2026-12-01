@@ -531,6 +531,7 @@
         }
         const LABEL_SERVICE_ERROR = 'SERVICE ERROR';
         const LABEL_TOO_MANY      = 'TOO MANY REQUESTS';
+        const LABEL_DAILY_LIMIT   = 'DAILY LIMIT REACHED';
         const LABEL_NO_MATCH      = 'NO MATCH';
         const LABEL_SESSION       = 'SESSION EXPIRED';
         const LOGIN_URL           = {{ path('app_login')|json_encode|raw }};
@@ -553,6 +554,8 @@
                 throw new ApiFailure(LABEL_SESSION);
             }
             if (res.status === 429) throw new ApiFailure(LABEL_TOO_MANY);
+            // The instance's daily recognition budget is used up (503 with Retry-After)
+            if (res.status === 503 && res.headers.has('Retry-After')) throw new ApiFailure(LABEL_DAILY_LIMIT);
             if (!res.ok) throw new ApiFailure(LABEL_SERVICE_ERROR);
             try {
                 return await res.json();
@@ -640,6 +643,7 @@
             guards: {
                 hasSingleCandidate: ({ event }) => event.output.candidates.length === 1,
                 hasMultipleCandidates: ({ event }) => event.output.candidates.length > 1,
+                isDailyLimit: ({ event }) => event.error instanceof ApiFailure && event.error.label === LABEL_DAILY_LIMIT,
             },
             actors: {
                 doScan: fromPromise(async ({ input }) => {
@@ -702,7 +706,10 @@
                                 actions: 'showChoices'
                             }
                         ],
-                        onError: { target: 'failed', actions: 'rememberError' }
+                        onError: [
+                            { guard: 'isDailyLimit', target: 'limitReached', actions: 'rememberError' },
+                            { target: 'failed', actions: 'rememberError' },
+                        ]
                     },
                     on: { CARD_REMOVED: 'idle' }
                 },
@@ -729,6 +736,8 @@
                     after: { [ERROR_DISPLAY]: 'idle' },
                     on:    { CARD_REMOVED: 'idle' },
                 },
+                // Final state: no further scans (and no further paid calls) until the page is reloaded
+                limitReached: { entry: 'showError' },
                 success:   { on: { CONFIRMED: 'confirmed', CARD_REMOVED: 'idle' } },
                 confirmed: {
                     entry: 'showConfirmed',

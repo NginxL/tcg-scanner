@@ -15,5 +15,9 @@ framework:
         #app: cache.adapter.apcu
 
         # Namespaced pools use the above "app" backend by default
-        #pools:
-            #my.dedicated.cache: null
+        pools:
+            # Daily recognition cap (rate limiter "voyage_daily"): stored in PostgreSQL instead of var/cache so that the
+            # count survives a container restart, "cache:clear" and a rebuilt image. Table: cache_items (migration).
+            cache.voyage_budget:
+                adapter: cache.adapter.doctrine_dbal
+                provider: doctrine.dbal.default_connection

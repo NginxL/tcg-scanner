@@ -154,6 +154,7 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
 | Variable | Default | Meaning |
 |---|---|---|
 | `VOYAGE_API_KEY` | empty | Voyage AI key; required for matching and vectorizing outside the demo |
+| `VOYAGE_DAILY_LIMIT` | `2000` | Paid recognition calls (scans) per day for the whole instance; `0` turns the cap off, see [Costs](#data-and-privacy) |
 | `APP_SECRET` | generated into `.env.local` | Symfony secret; required in `compose.prod.yaml` |
 | `REGISTRATION_ENABLED` | `0` | `1` enables `/register` (needs a real `MAILER_DSN`) |
 | `MAILER_DSN` | `null://null` | Mail transport; the dev stack overrides it with mailpit |
@@ -280,7 +281,11 @@ Intentions, not promises:
 - **Nothing else:** the templates and frontend assets load no analytics, trackers, CDN scripts or fonts; the
   frontend is built locally and served by the app.
 - **Costs:** every scan and every vectorized card is a paid Voyage API call. `/api/match` is limited to 20 requests
-  per minute and user; set a spending limit in your Voyage account before you open the app to others.
+  per minute and user, and the whole instance is capped at `VOYAGE_DAILY_LIMIT` scans per day (default 2000, `0`
+  disables the cap). The window is 24 hours from the first scan; when it is used up, scans fail with HTTP 503 and the
+  scan page shows `DAILY LIMIT REACHED` until the window has passed. The count lives in PostgreSQL, so it survives
+  restarts and `cache:clear`, but not a database reset. The demo mode and the operator's `ai:store:vectorize` import are
+  not counted. Also set a spending limit in your Voyage account before you open the app to others.
 
 ## Trademarks and card data
 

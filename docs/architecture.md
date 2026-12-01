@@ -85,15 +85,27 @@ Card JSON files go under `files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-
    (415), anything else 422. PHP and Caddy enforce the same size cap (`upload_max_filesize=5M`, `post_max_size=6M`,
    Caddy `request_body max_size 6MB`).
 4. `MatchCardUseCase` converts the file to a data URL and calls `MatchQueryHandler` (the `CardMatcherInterface`
-   implementation). The handler embeds the image through Voyage and runs an Atlas `$vectorSearch` with limit 10 and
+   implementation). Right before the paid request the handler takes one unit of the daily budget (see below). It embeds the image through Voyage and runs an Atlas `$vectorSearch` with limit 10 and
    200 candidates on index `default`.
 5. The use case keeps candidates with a score strictly above `0.85` and loads their Postgres cards. The response is
    `{"candidates": [{"score", "tcgCard": {"name", "findId"}}]}`, possibly empty.
 
+Daily budget: `RecognitionBudgetInterface` is the cost brake for paid calls made through the web app.
+`DailyRecognitionBudget` consumes the rate limiter `voyage_daily` (fixed window, one day, one key for the whole
+instance, `VOYAGE_DAILY_LIMIT`, default 2000, `0` disables it). The window starts with the first call. Requests that
+fail validation or the per-user limit never reach this point and cost nothing. When the budget is used up the handler
+throws `DailyRecognitionLimitReachedException`; the budget logs a warning, and `ApiExceptionSubscriber` answers 503
+with `Retry-After` and `{"error":"The daily recognition budget is used up"}`. The limiter state is kept in the
+PostgreSQL table `cache_items` (cache pool `cache.voyage_budget`, Doctrine DBAL adapter, created by a migration), so it
+survives container restarts, `cache:clear` and image rebuilds; `cache:pool:clear cache.voyage_budget` (or deleting the
+table's rows) resets it on purpose. The demo environment uses `UnlimitedRecognitionBudget` (no outbound calls). The CLI
+import `ai:store:vectorize` calls the vectorizer directly and is exempt: it is a deliberate operator action.
+
 Failures of Voyage or MongoDB are logged in `MatchQueryHandler` (with the cause) and rethrown as
 `VectorizationFailedException` or `VectorSearchFailedException`. `ApiExceptionSubscriber` answers them with HTTP 502 and
 the JSON error `The recognition service is unavailable`, without details. The match page shows `SERVICE ERROR` for
-that, `TOO MANY REQUESTS` for 429 and `NO MATCH` for an empty candidate list.
+that, `TOO MANY REQUESTS` for 429, `DAILY LIMIT REACHED` for the used-up daily budget and `NO MATCH` for an empty
+candidate list.
 
 What is stored: the uploaded image is read from PHP's temp file and is never saved. A `MatchQueryResult` document
 (references to the matched cards, empty description, timestamp) is written to the `match_query_results` collection; a

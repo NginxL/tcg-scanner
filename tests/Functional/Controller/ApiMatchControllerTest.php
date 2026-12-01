@@ -10,10 +10,12 @@ use App\Shared\TcgCard\Entity\TcgCard as TcgCardEntity;
 use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
 use App\Shared\TcgCard\ValueObject\CardNumber;
 use App\Shared\TcgCard\ValueObject\Rarity;
+use App\TcgCardMatching\Budget\DailyRecognitionBudget;
 use App\TcgCardMatching\CardMatcherInterface;
 use App\TcgCardMatching\Document\MatchQueryResult;
 use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\Query\MatchQuery;
+use App\TcgCardMatching\Query\MatchQueryHandler;
 use App\TcgCardMatching\UseCase\ConfirmMatchUseCase;
 use App\TcgCardMatching\UseCase\MatchCardUseCase;
 use App\Tests\Stub\FixedVectorizer;
@@ -24,11 +26,14 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 #[CoversClass(ApiMatchController::class)]
@@ -534,6 +539,68 @@ final class ApiMatchControllerTest extends WebTestCase
         }
     }
 
+    /**
+     * Requests rejected by validation do not consume the budget (limit 1): the first valid scan after them still
+     * works, the next one is refused with 503 and Retry-After, and a scan page can tell it from a failure.
+     */
+    public function testUsedUpDailyBudgetAnswersServiceUnavailableWithRetryAfter(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $this->useDailyLimit(1);
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match');
+        self::assertResponseStatusCodeSame(400);
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+        self::assertResponseIsSuccessful();
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame('{"error":"The daily recognition budget is used up"}', $client->getResponse()->getContent());
+        self::assertGreaterThan(23 * 3600, (int) $client->getResponse()->headers->get('Retry-After'));
+    }
+
+    /**
+     * The per-user limit is checked first: its rejections never reach (and never consume) the daily budget.
+     */
+    public function testPerUserRateLimitRejectionsDoNotConsumeTheDailyBudget(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $this->useDailyLimit(20);
+
+        for ($i = 0; $i < 20; ++$i) {
+            $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+                'image' => $this->createTestJpeg(),
+            ]);
+            self::assertResponseIsSuccessful();
+        }
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+        self::assertResponseStatusCodeSame(429);
+    }
+
+    public function testDisabledDailyBudgetNeverRefuses(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $this->useDailyLimit(0);
+
+        for ($i = 0; $i < 3; ++$i) {
+            $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+                'image' => $this->createTestJpeg(),
+            ]);
+            self::assertResponseIsSuccessful();
+        }
+    }
+
     public function testMatchFailureDoesNotLeakInternalDetails(): void
     {
         $client = $this->createAuthenticatedClient();
@@ -633,11 +700,31 @@ final class ApiMatchControllerTest extends WebTestCase
     }
 
     /**
+     * Replaces the use case with one that has a real daily budget of the given size (0 = cap disabled).
+     */
+    private function useDailyLimit(int $limit): void
+    {
+        $factory = new RateLimiterFactory([
+            'id' => 'voyage_daily',
+            'policy' => 'fixed_window',
+            'limit' => max(1, $limit),
+            'interval' => '1 day',
+        ], new InMemoryStorage());
+        $handler = new MatchQueryHandler(
+            new FixedVectorizer(),
+            self::getContainer()->get(DocumentManager::class),
+            new NullLogger(),
+            new DailyRecognitionBudget($factory, $limit, new NullLogger()),
+        );
+        $dm = self::getContainer()->get(DocumentManager::class);
+        assert($dm instanceof DocumentManager);
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($handler, self::getContainer()->get(TcgCardRepositoryInterface::class), $dm));
+    }
+
+    /**
      * Creates a new test client with the seeded user already logged in.
      * Each test that requires authentication should call this instead of createClient().
      * Using one createClient() call per test avoids the "kernel already booted" exception.
-     */
-    /**
      * By default the client behaves like the scan page: same-origin request carrying the CSRF header.
      */
     private function createAuthenticatedClient(bool $withCsrf = true): KernelBrowser
