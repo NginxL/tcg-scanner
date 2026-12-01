@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Shared\Http;
 
 use App\Shared\Http\ApiExceptionSubscriber;
+use App\TcgCardMatching\Exception\VectorizationFailedException;
+use App\TcgCardMatching\Exception\VectorSearchFailedException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -36,6 +38,22 @@ final class ApiExceptionSubscriberTest extends TestCase
         self::assertNotNull($response);
         self::assertSame(404, $response->getStatusCode());
         self::assertSame('{"error":"Not Found"}', $response->getContent());
+    }
+
+    public function testRecognitionFailuresBecomeBadGateway(): void
+    {
+        foreach ([
+            VectorizationFailedException::fromPrevious('v', new \RuntimeException('secret')),
+            VectorSearchFailedException::fromPrevious('s', new \RuntimeException('secret')),
+        ] as $exception) {
+            $event = $this->event('/api/match', $exception);
+            new ApiExceptionSubscriber()->onKernelException($event);
+
+            $response = $event->getResponse();
+            self::assertNotNull($response);
+            self::assertSame(502, $response->getStatusCode());
+            self::assertSame('{"error":"The recognition service is unavailable"}', $response->getContent());
+        }
     }
 
     public function testNonApiPathsAndSecurityExceptionsAreLeftAlone(): void

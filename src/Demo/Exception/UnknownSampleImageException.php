@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Demo\Exception;
 
-final class UnknownSampleImageException extends \RuntimeException
+use App\TcgCardMatching\Exception\ImageNotRecognisedExceptionInterface;
+
+final class UnknownSampleImageException extends \RuntimeException implements ImageNotRecognisedExceptionInterface
 {
 }

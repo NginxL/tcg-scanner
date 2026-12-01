@@ -88,6 +88,24 @@
         }
 
         /* Zoom indicator — always visible, pulses on change */
+        #status-indicator.error { color: var(--danger); }
+
+        /* Small menu in the top right corner: the scanner is full screen, this is the way to the other pages */
+        #scan-menu { position: absolute; top: 14px; right: 14px; z-index: 40; }
+        #scan-menu summary {
+            list-style: none; cursor: pointer; width: 38px; height: 38px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.2);
+        }
+        #scan-menu summary::-webkit-details-marker { display: none; }
+        #scan-menu summary:focus-visible { outline: 2px solid var(--primary); }
+        #scan-menu ul {
+            position: absolute; right: 0; margin: 8px 0 0; padding: 6px; list-style: none; min-width: 150px;
+            background: rgba(20,20,20,0.95); border: 1px solid rgba(255,255,255,0.15); border-radius: 12px;
+        }
+        #scan-menu a { display: block; padding: 8px 12px; color: white; text-decoration: none; font-size: 0.9rem; border-radius: 8px; }
+        #scan-menu a:hover, #scan-menu a:focus-visible { background: rgba(255,255,255,0.12); }
+        #scan-menu a.logout { color: var(--danger); }
         #zoom-indicator {
             position: absolute;
             bottom: calc(env(safe-area-inset-bottom, 0px) + 130px);
@@ -158,6 +176,7 @@
         {% if demo_mode %}
         /* Demo mode: banner on top, strip of sample cards at the bottom (below the result panel, z-index 20) */
         #status-indicator { top: 44px; }
+        #scan-menu { top: 44px; }
         /* The hidden result panel (opacity 0) lies over the strip and must not swallow the clicks */
         #ui-layer:not(.visible) { pointer-events: none; }
         #zoom-indicator { bottom: calc(env(safe-area-inset-bottom, 0px) + 200px); }
@@ -185,7 +204,19 @@
         {% if demo_mode %}
             {% include 'shared/_demo_banner.html.twig' with {overlay: true} only %}
         {% endif %}
-        <div id="status-indicator">INITIALIZING...</div>
+        <div id="status-indicator" role="status" aria-live="polite">INITIALIZING...</div>
+        <details id="scan-menu">
+            <summary aria-label="Menu">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+            </summary>
+            <ul>
+                <li><a href="{{ path('app_collection') }}">My collection</a></li>
+                <li><a href="{{ path('app_browse_index') }}">Card browser</a></li>
+                <li><a href="{{ path('app_logout') }}" class="logout">Log out</a></li>
+            </ul>
+        </details>
         <div id="debug-log"></div>
         <div id="zoom-indicator">🔍 1.0×</div>
 
@@ -264,6 +295,7 @@
         const SCAN_INTERVAL          = 1800;
         const STABILIZE_DELAY        = 1200;
         const CONFIRMED_RESET        = 3000;
+        const ERROR_DISPLAY          = 2500;
         const MOTION_THRESHOLD       = 0.12;
         const CARD_PRESENT_THRESHOLD = 0.18;
         const MIN_SCORE              = 0.85;
@@ -279,6 +311,7 @@
         let lastFrameData    = null;
         let backgroundModel  = null;
         let isLearningBg     = false;
+        let noCameraText     = null;   // set when getUserMedia failed for good
 
         // --- PINCH-TO-ZOOM ---
         let currentZoom          = 1;
@@ -347,6 +380,8 @@
 
         // --- BACKGROUND LEARNING ---
         function startLearningBackground() {
+            // Without a stream there is nothing to learn from and nothing to wait for
+            if (!video.srcObject) return;
             if (video.videoWidth === 0) { setTimeout(startLearningBackground, 200); return; }
             isLearningBg    = true;
             backgroundModel = null;
@@ -375,7 +410,6 @@
             learn();
         }
 
-        // --- FRAME UTILITIES ---
         // --- FRAME UTILITIES ---
         // Reuse a single OffscreenCanvas for all frame comparisons
         // → no createElement('canvas') per call, no GC pressure
@@ -482,9 +516,44 @@
             lastFrameData = current;
         }
 
+        // --- API ERRORS ---
+        // Every failure of the two API calls ends in one of these labels, shown briefly before the scanner goes idle.
+        class ApiFailure extends Error {
+            constructor(label) { super(label); this.label = label; }
+        }
+        const LABEL_SERVICE_ERROR = 'SERVICE ERROR';
+        const LABEL_TOO_MANY      = 'TOO MANY REQUESTS';
+        const LABEL_NO_MATCH      = 'NO MATCH';
+        const LABEL_SESSION       = 'SESSION EXPIRED';
+        const LOGIN_URL           = {{ path('app_login')|json_encode|raw }};
+
+        async function callApi(url, options) {
+            let res;
+            try {
+                res = await fetch(url, options);
+            } catch {
+                throw new ApiFailure(LABEL_SERVICE_ERROR); // network failure
+            }
+            // An expired session answers 401 or redirects to the login page
+            if (res.status === 401 || res.redirected) {
+                window.location.assign(LOGIN_URL);
+                throw new ApiFailure(LABEL_SESSION);
+            }
+            if (res.status === 429) throw new ApiFailure(LABEL_TOO_MANY);
+            if (!res.ok) throw new ApiFailure(LABEL_SERVICE_ERROR);
+            try {
+                return await res.json();
+            } catch {
+                throw new ApiFailure(LABEL_SERVICE_ERROR);
+            }
+        }
+
         // --- XSTATE MACHINE ---
         const scanMachine = setup({
             actions: {
+                rememberError: assign({
+                    errorLabel: ({ event }) => event.error instanceof ApiFailure ? event.error.label : LABEL_SERVICE_ERROR,
+                }),
                 resetUI: () => {
                     document.getElementById('ui-layer').classList.remove('visible');
                     document.getElementById('progress-bar').style.width = '0%';
@@ -492,8 +561,10 @@
                     choicesList.innerHTML = '';
                     choicesList.classList.remove('visible');
                     document.getElementById('card-result').style.display = '';
+                    statusEl.classList.remove('error');
                     isScanning    = false;
                     lastFrameData = null;
+                    if (noCameraText) statusEl.innerText = noCameraText;
                     startLearningBackground();
                 },
                 showResult: ({ event }) => {
@@ -523,6 +594,10 @@
                     requestAnimationFrame(animate);
                 },
                 showConfirmed: () => { statusEl.innerText = "✅ SAVED!"; },
+                showError: ({ context }) => {
+                    statusEl.innerText = context.errorLabel;
+                    statusEl.classList.add('error');
+                },
                 showChoices: ({ event }) => {
                     const candidates = event.output.candidates;
                     const list = document.getElementById('choices-list');
@@ -559,30 +634,27 @@
                     const blob = input.sampleBlob ?? await captureFrame();
                     const formData = new FormData();
                     formData.append('image', blob, input.sampleBlob ? 'sample.png' : 'image.jpg');
-                    const res = await fetch('/api/match', { method: 'POST', body: formData });
-                    if (!res.ok) throw new Error('API error');
-                    const data = await res.json();
+                    const data = await callApi('/api/match', { method: 'POST', body: formData });
                     log(JSON.stringify(data));
                     if (!data.candidates || data.candidates.length === 0) {
                         // Demo mode only: the API says that just the sample cards are recognised
                         if (demoHint && typeof data.notice === 'string') demoHint.textContent = data.notice;
-                        throw new Error('No match');
+                        throw new ApiFailure(LABEL_NO_MATCH);
                     }
                     return data;
                 }),
                 doConfirm: fromPromise(async ({ input }) => {
-                    const res = await fetch('/api/match/confirm', {
+                    // { tcgCard: { name, findId } }
+                    return callApi('/api/match/confirm', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ findId: input.findId }),
                     });
-                    if (!res.ok) throw new Error('Confirm failed');
-                    return res.json(); // { tcgCard: { name, findId } }
                 })
             }
         }).createMachine({
             id: 'scanner',
-            context: { pendingFindId: null, sampleBlob: null },
+            context: { pendingFindId: null, sampleBlob: null, errorLabel: null },
             initial: 'idle',
             states: {
                 idle: {
@@ -617,7 +689,7 @@
                                 actions: 'showChoices'
                             }
                         ],
-                        onError: { target: 'idle' }
+                        onError: { target: 'failed', actions: 'rememberError' }
                     },
                     on: { CARD_REMOVED: 'idle' }
                 },
@@ -635,9 +707,14 @@
                         src: 'doConfirm',
                         input: ({ context }) => ({ findId: context.pendingFindId }),
                         onDone: { target: 'success', actions: 'showResult' },
-                        onError: { target: 'idle' },
+                        onError: { target: 'failed', actions: 'rememberError' },
                     },
                     on: { CARD_REMOVED: 'idle' },
+                },
+                failed: {
+                    entry: 'showError',
+                    after: { [ERROR_DISPLAY]: 'idle' },
+                    on:    { CARD_REMOVED: 'idle' },
                 },
                 success:   { on: { CONFIRMED: 'confirmed', CARD_REMOVED: 'idle' } },
                 confirmed: {
@@ -672,7 +749,7 @@
             });
         });
 
-        // --- KAMERA INIT ---
+        // --- CAMERA INIT ---
         async function startCamera(stream) {
             video.srcObject = stream;
             await new Promise(r => { video.onloadedmetadata = r; });
@@ -719,7 +796,12 @@
                     });
                     await startCamera(stream);
                 } catch (err) {
-                    statusEl.innerText = "❌ CAMERA ERROR";
+                    {% if demo_mode %}
+                    noCameraText = "NO CAMERA - TAP A SAMPLE CARD";
+                    {% else %}
+                    noCameraText = "❌ CAMERA ERROR";
+                    {% endif %}
+                    statusEl.innerText = noCameraText;
                     console.error(err);
                 }
             }

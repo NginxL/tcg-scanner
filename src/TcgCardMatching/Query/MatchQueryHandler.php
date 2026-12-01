@@ -8,6 +8,9 @@ use App\Shared\TcgCard\Document\TcgCard;
 use App\TcgCardMatching\CardMatcherInterface;
 use App\TcgCardMatching\Document\MatchCandidate;
 use App\TcgCardMatching\Document\MatchQueryResult;
+use App\TcgCardMatching\Exception\ImageNotRecognisedExceptionInterface;
+use App\TcgCardMatching\Exception\VectorizationFailedException;
+use App\TcgCardMatching\Exception\VectorSearchFailedException;
 use App\TcgCardMatching\ValueObject\RequestedObject;
 use Doctrine\ODM\MongoDB\DocumentManager;
 use Psr\Log\LoggerInterface;
@@ -33,12 +36,14 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
 
         try {
             $vectorized = $this->vectorizer->vectorize(RequestedObject::new($description, $image));
+        } catch (ImageNotRecognisedExceptionInterface) {
+            return new MatchQueryResult($description);
         } catch (\Throwable $e) {
             $this->logger->error('Failed to vectorize match query', [
-                'exception' => $e->getMessage(),
+                'exception' => $e,
             ]);
 
-            return new MatchQueryResult($description);
+            throw VectorizationFailedException::fromPrevious('Failed to vectorize the match query', $e);
         }
 
         try {
@@ -66,10 +71,10 @@ final readonly class MatchQueryHandler implements CardMatcherInterface
             return new MatchQueryResult($description, ...array_values($matches->toArray()));
         } catch (\Throwable $e) {
             $this->logger->error('Vector search failed', [
-                'exception' => $e->getMessage(),
+                'exception' => $e,
             ]);
 
-            return new MatchQueryResult($description);
+            throw VectorSearchFailedException::fromPrevious('The vector search failed', $e);
         }
     }
 

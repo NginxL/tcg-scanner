@@ -17,6 +17,7 @@ use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
 use Facebook\WebDriver\WebDriverBy;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Panther\PantherTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -207,6 +208,81 @@ final class MatchPageTest extends PantherTestCase
         self::assertFalse($uiVisible, '#ui-layer must not be visible when score is below threshold');
     }
 
+    public function testMenuLinksLeadToTheOtherPages(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        self::assertSelectorExists('#scan-menu a[href="/collection"]');
+        self::assertSelectorExists('#scan-menu a[href="/browse"]');
+        self::assertSelectorExists('#scan-menu a[href="/logout"]');
+    }
+
+    /**
+     * @return iterable<string, array{string, int, string}>
+     */
+    public static function failedScans(): iterable
+    {
+        yield 'server error' => ['{"error":"The recognition service is unavailable"}', 502, 'SERVICE ERROR'];
+        yield 'rate limit' => ['{"error":"Rate limit exceeded"}', 429, 'TOO MANY REQUESTS'];
+        yield 'no candidates' => ['{"candidates":[]}', 200, 'NO MATCH'];
+    }
+
+    #[DataProvider('failedScans')]
+    public function testFailedScanShowsAMessageBeforeReturningToIdle(string $body, int $status, string $expectedLabel): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        $client->executeScript(
+            'window.fetch = () => Promise.resolve(new Response(' . json_encode($body, JSON_THROW_ON_ERROR) . ',' .
+            ' { status: ' . $status . ', headers: { "Content-Type": "application/json" } }));'
+        );
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        $crawler = $client->waitForElementToContain('#status-indicator', $expectedLabel, 8);
+        self::assertStringContainsString($expectedLabel, $crawler->filter('#status-indicator')->text());
+
+        // After the message the scanner calibrates again
+        $client->getWebDriver()->wait(8)->until(
+            // @phpstan-ignore shipmonk.checkedExceptionInCallable
+            static fn (RemoteWebDriver $d): bool => $d->findElement(WebDriverBy::id('status-indicator'))
+                ->getText() === 'CALIBRATING...'
+        );
+    }
+
+    public function testNetworkFailureShowsServiceError(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        $client->executeScript('window.fetch = () => Promise.reject(new TypeError("Failed to fetch"));');
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        $crawler = $client->waitForElementToContain('#status-indicator', 'SERVICE ERROR', 8);
+        self::assertStringContainsString('SERVICE ERROR', $crawler->filter('#status-indicator')->text());
+    }
+
+    public function testExpiredSessionSendsTheBrowserToTheLoginPage(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+
+        $this->waitForReadyState($client);
+
+        $client->executeScript('window.fetch = () => Promise.resolve(new Response("", { status: 401 }));');
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+
+        $client->getWebDriver()->wait(8)->until(
+            static fn (RemoteWebDriver $d): bool => str_ends_with((string) parse_url($d->getCurrentURL(), PHP_URL_PATH), '/login')
+        );
+        self::assertSelectorExists('input[name="_password"]');
+    }
+
     // --- Phase 3: CARD_REMOVED mid-scan ---
 
     public function testCardRemovedDuringStabilizingResetsToIdle(): void
@@ -349,8 +425,8 @@ final class MatchPageTest extends PantherTestCase
             '    if (typeof url === "string" && url.includes("/api/match") && !url.includes("/confirm")) {' .
             '        return Promise.resolve(new Response(' .
             '            JSON.stringify({ candidates: [' .
-            '                { score: 0.95, tcgCard: { name: "E2E Test Pikachu", findId: "E2E-TEST-001 RR" } },' .
-            '                { score: 0.91, tcgCard: { name: "E2E Test Pikachu R", findId: "E2E-TEST-001 R" } }' .
+            '                { score: 0.95, tcgCard: { name: "E2E Test Cinder Fox", findId: "E2E-TEST-001 RR" } },' .
+            '                { score: 0.91, tcgCard: { name: "E2E Test Cinder Fox R", findId: "E2E-TEST-001 R" } }' .
             '            ] }),' .
             '            { status: 200, headers: { "Content-Type": "application/json" } }' .
             '        ));' .
@@ -374,7 +450,7 @@ final class MatchPageTest extends PantherTestCase
 
         // The first button must show the first candidate's name and score.
         $firstButtonText = $buttons->first()->text();
-        self::assertStringContainsString('E2E Test Pikachu', $firstButtonText);
+        self::assertStringContainsString('E2E Test Cinder Fox', $firstButtonText);
         self::assertStringContainsString('95%', $firstButtonText);
 
         // Tap the first button (RR — seeded in Postgres, confirm endpoint will succeed).
@@ -388,7 +464,7 @@ final class MatchPageTest extends PantherTestCase
         );
 
         $displayName = $client->getCrawler()->filter('#display-name')->text();
-        self::assertSame('E2E Test Pikachu', $displayName, '#display-name must show the chosen card');
+        self::assertSame('E2E Test Cinder Fox', $displayName, '#display-name must show the chosen card');
 
         $displayInfo = $client->getCrawler()->filter('#display-info')->text();
         self::assertStringContainsString('Confirmed', $displayInfo);
@@ -510,10 +586,10 @@ final class MatchPageTest extends PantherTestCase
         self::$em->persist($user);
 
         $card = new TcgCardEntity()
-            ->setName('E2E Test Pikachu')
+            ->setName('E2E Test Cinder Fox')
             ->setCardNumber(new CardNumber('E2E-TEST-001'))
             ->setRarity(new Rarity('RR'))
-            ->setImage('https://example.com/pikachu.jpg');
+            ->setImage('https://example.com/cinder-fox.jpg');
         self::$em->persist($card);
 
         self::$em->flush();
@@ -533,7 +609,7 @@ final class MatchPageTest extends PantherTestCase
         // index build and is guaranteed queryable the moment waitForSearchIndexes returns.
         $card = new TcgCardDocument(
             findId: 'E2E-TEST-001 RR',
-            summary: 'E2E Test Pikachu card for browser scan test',
+            summary: 'E2E Test Cinder Fox card for browser scan test',
             imageUrls: [],
             embeddingVector: FixedVectorizer::vectorData(),
         );

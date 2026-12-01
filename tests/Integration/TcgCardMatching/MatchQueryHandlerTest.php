@@ -47,7 +47,7 @@ final class MatchQueryHandlerTest extends KernelTestCase
         // Seed first so the document is part of the initial index build
         $card = new TcgCard(
             findId: 'TEST-001 RR',
-            summary: 'Test Pikachu card for vector search integration test',
+            summary: 'Test Cinder Fox card for vector search integration test',
             imageUrls: [],
             embeddingVector: FixedVectorizer::vectorData(),
         );
@@ -92,7 +92,7 @@ final class MatchQueryHandlerTest extends KernelTestCase
     {
         $handler = self::getContainer()->get(MatchQueryHandler::class);
 
-        $result = $handler(new MatchQuery('Pikachu test card', null));
+        $result = $handler(new MatchQuery('Cinder Fox test card', null));
 
         self::assertFalse($result->rawMatches->isEmpty(), 'Expected at least one match candidate');
 
