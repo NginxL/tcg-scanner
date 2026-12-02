@@ -147,7 +147,9 @@ candidates)` returns a `RerankVerdict` with the picked find id (never one outsid
   twice, the lower left enlarged three times, the bottom strip enlarged three times. The first view in which a candidate
   number is found decides. `CardNumberFinder` compares upper case text without spaces, line by line, with O/0, I/L/1,
   S/5, B/8 and Z/2 treated as the same character on both sides, separators matching any one or two characters and the
-  number not followed by another digit; a number that only occurs inside the longer number of another candidate does
+  number not followed by another digit (checked on the unfolded text, so a rarity like `SR` does not hide the number);
+  a number that is the start of another candidate's number only counts when the text after it is long enough and
+  differs from the rest of the longer number (a cut-off text is undecided); a number that only occurs inside the longer number of another candidate does
   not count, numbers under five characters are not looked for. Exactly one candidate found is a pick; none or several
   (two rarities of one number, for example) is undecided. `MATCH_OCR_TIMEOUT` is the budget of all views together; a
   timeout, a missing program or a photo that is not an image is undecided with the reason in `detail` and in the log.

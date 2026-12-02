@@ -48,6 +48,42 @@ final class CardNumberFinderTest extends TestCase
         self::assertSame($expected, $found);
     }
 
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function prefixedNumbers(): iterable
+    {
+        yield 'a rarity that starts with S' => ['ALL/S127-073S SR', ['ALL/S127-073S SR']];
+        yield 'the longer number with a rarity that starts with S' => ['ALL/S127-073SSP SSP', ['ALL/S127-073SSP SSP']];
+        yield 'a cut-off text is undecided' => ['ALL/S127-073S', []];
+        yield 'the number at the end of the text is undecided' => ["Sample\nALL/S127-073S", []];
+        yield 'a rarity that starts with O' => ['ALL/S127-073S OR', ['ALL/S127-073S SR']];
+        yield 'a rarity that starts with I' => ['ALL/S127-073S IR', ['ALL/S127-073S SR']];
+        yield 'a rarity that starts with B' => ['ALL/S127-073S BR', ['ALL/S127-073S SR']];
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('prefixedNumbers')]
+    public function testANumberThatStartsAnotherCandidateNumberIsOnlyPickedWhenTheTextShowsItIsNotTheLongerOne(string $text, array $expected): void
+    {
+        $found = new CardNumberFinder()->find($text, $this->candidates(['ALL/S127-073S SR', 'ALL/S127-073SSP SSP']));
+
+        self::assertSame($expected, $found);
+    }
+
+    public function testACutOffNumberWithoutALongerCandidateStillPicks(): void
+    {
+        self::assertSame(['ALL/S127-073S SR'], new CardNumberFinder()->find('ALL/S127-073S', $this->candidates(['ALL/S127-073S SR', 'ALL/S127-099 R'])));
+    }
+
+    public function testARarityStartingWithAFoldedLetterDoesNotHideTheNumber(): void
+    {
+        self::assertSame(['SMP/S01-023 SR'], new CardNumberFinder()->find('SMP/S01-023 SR', $this->candidates(['SMP/S01-023 SR'])));
+        self::assertSame(['SMP/S01-023 OR'], new CardNumberFinder()->find('SMP/S01-023 OR', $this->candidates(['SMP/S01-023 OR'])));
+    }
+
     public function testTwoPrintingsOfTheSameNumberAreBothFoundSoTheAnswerIsNotUnique(): void
     {
         $found = new CardNumberFinder()->find('SMP/S01-023 R', $this->candidates(['SMP/S01-023 R', 'SMP/S01-023 SR']));
