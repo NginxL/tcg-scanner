@@ -131,7 +131,7 @@ candidates)` returns a `RerankVerdict` with the picked find id (never one outsid
 | `MATCH_RERANKER` | `none` | `none`, `ocr`, `llm`, or a comma list such as `ocr,llm`: asked in this order until one is sure |
 | `MATCH_RERANK_AUTO_SAVE` | `1` | `1`: a picked candidate is saved on its own (`autoSave` true); `0`: it only moves to the front and the page asks |
 | `MATCH_OCR_TIMEOUT` | `3` | Seconds that all Tesseract runs of one scan may take together (above 0, at most 30) |
-| `MATCH_LLM_MODELS` | three free models | `<platform>:<model>` entries (`openrouter`, `gemini`) of the `llm` second opinion, asked in order |
+| `MATCH_LLM_MODELS` | two free OpenRouter models | `<platform>:<model>` entries (`openrouter`, `gemini`) of the `llm` second opinion, asked in order |
 | `LLM_DAILY_LIMIT` / `LLM_TIMEOUT` / `LLM_COOLDOWN` | `200` / `8` / `600` | Photos per day sent to a model (`0` = no cap) / seconds per request / seconds a model that answered 429 is skipped |
 
 - **When it is asked.** `SecondOpinion` is the one place of the rule, used by `MatchCardUseCase` and by the evaluation:

@@ -18,7 +18,7 @@ services:
       MATCH_AUTO_SAVE_MARGIN: ${MATCH_AUTO_SAVE_MARGIN:-0.025}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      MATCH_LLM_MODELS: ${MATCH_LLM_MODELS:-openrouter:nvidia/nemotron-3.5-super-vl:free,openrouter:google/gemma-4-31b-it:free,gemini:gemini-flash-latest}
+      MATCH_LLM_MODELS: ${MATCH_LLM_MODELS:-openrouter:nvidia/nemotron-3.5-super-vl:free,openrouter:google/gemma-4-31b-it:free}
       LLM_DAILY_LIMIT: ${LLM_DAILY_LIMIT:-200}
       LLM_TIMEOUT: ${LLM_TIMEOUT:-8}
       LLM_COOLDOWN: ${LLM_COOLDOWN:-600}
