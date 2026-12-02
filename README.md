@@ -153,6 +153,33 @@ SERVER_NAME="localhost, my-computer"
 A bare IP address does not work: Caddy has no certificate for it. The camera only works over HTTPS. Remember that this
 is the dev stack with debug tools.
 
+## Install on a phone
+
+The scanner is an installable app (PWA): on Android, Chrome offers "Install app" / "Add to Home screen" and the scanner
+then opens full screen from the home screen. The camera and the installation both need HTTPS with a certificate that
+the phone trusts (a click-through on the certificate warning is enough for the camera, but Chrome does not register
+the service worker, and so does not offer the installation, on a page with a certificate error). Two ways:
+
+- **A real certificate.** The production stack (`compose.prod.yaml`) gets one from Let's Encrypt for your `SERVER_NAME`
+  domain, nothing more to do.
+- **Caddy's internal CA (dev stack, `tls internal`).** Copy the root certificate out of the container and install it on
+  the phone:
+
+  ```bash
+  docker compose cp php:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+  ```
+
+  Move `caddy-root.crt` to the phone (cable, a file share; it is the *public* certificate, never copy `root.key`). On
+  Android: Settings > Security & privacy > More security settings > Encryption & credentials > Install a certificate >
+  CA certificate, pick the file. Then open `https://my-computer.local` (see above) in Chrome and use the menu >
+  Install app. The location of `root.crt` and the need to install it on other devices are from the
+  [Caddy documentation](https://caddyserver.com/docs/running); the Android menu names are from memory and differ by
+  device and Android version (unverified here, no phone was available).
+
+The app keeps only its shell (the offline page, the icons, the scripts and styles). Recognition always needs the
+server: without a connection the app shows a short "No connection" page instead of the camera. Pages, `/api/*`,
+camera photos and your collection are never stored on the phone by the app.
+
 ## Configuration
 
 Compose reads `.env` and, through the Makefile, `.env.local`. Real environment variables win over both.

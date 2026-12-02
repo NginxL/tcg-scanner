@@ -356,6 +356,20 @@ rarity, its games and sets (`TcgSetRepository::findByCard()`, one query) and the
   environment the web profiler adds its own nonces to `script-src`/`style-src` of this header, so the toolbar works, and
   Symfony itself removes the header from its debug exception page (`kernel.debug`; it needs inline code). The demo
   runs with `kernel.debug` on, so its exception pages are the debug pages without the header.
+- **Installable app (PWA)**: `public/manifest.json` (name, `standalone`, start page `/match`, icons incl. a maskable one,
+  theme colour of the scan page) and `public/sw.js`, registered by `assets/pwa.js` from both entries (`app`, `scan`;
+  the scan page loads the `scan` entry only). Both are plain files in `public/`, served by Caddy, because a worker must
+  sit at the root of its scope. The worker keeps the app shell and static files only: the offline page, its stylesheet,
+  the icons and `/build/*` (cache first for hashed file names, network first otherwise). Pages, `/api/*`, every
+  non-GET request, the login/logout and other origins are never stored (pages carry the person's data and a CSRF
+  token; camera photos only travel in `POST /api/match` bodies); a navigation without a connection gets
+  `/offline.html`. A new deploy is picked up because Caddy sends `sw.js` with `Cache-Control: no-cache`, the new
+  worker takes over at once and deletes every cache that is not of its `VERSION`. Two narrow header exceptions in the
+  Caddyfile: `sw.js` gets `default-src 'none'; connect-src 'self'` (a worker is governed by the policy of its own
+  script, the fallback `default-src 'none'` would block its `fetch()`), `offline.html` gets `style-src 'self';
+  img-src 'self'`. The page policy is unchanged (`manifest-src` and `worker-src` fall back to `default-src 'self'`).
+  `tests/Functional/Controller/InstallableAppTest` checks manifest, icons and links, `tests/E2E/InstallableAppTest`
+  the worker in Chromium (what it keeps, old caches, `no-cache`, and Chrome's own installability check).
 - **Proxy trust**: Caddy only honours `X-Forwarded-*` from `CADDY_TRUSTED_PROXIES` (default `127.0.0.1/32`). Symfony
   must trust the proxy as well, because `getClientIp()` feeds the login throttling and the registration limiter:
   `framework.trusted_proxies` reads `SYMFONY_TRUSTED_PROXIES`, which `docker-entrypoint.sh` derives from

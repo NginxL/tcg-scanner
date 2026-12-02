@@ -3,6 +3,7 @@
 import { Application } from '@hotwired/stimulus';
 import ScanController from './scan/scan_controller.js';
 import './styles/scan.css';
+import './pwa.js';
 
 const application = Application.start();
 application.register('scan', ScanController);

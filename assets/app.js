@@ -1,5 +1,6 @@
 import './stimulus_bootstrap.js';
 import '@hotwired/turbo';
+import './pwa.js';
 /*
  * Welcome to your app's main JavaScript file!
  *

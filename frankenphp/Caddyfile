@@ -46,6 +46,15 @@
 	# Content-Security-Policy: Symfony sets the policy of the application's pages and error pages
 	# (ContentSecurityPolicySubscriber). This is the fallback for the files Caddy serves itself (assets, images): they
 	# need nothing from other origins and are never framed. "?" keeps a policy that the response already has.
+	# The installable app (see docs/architecture.md, "Installable app"): the service worker needs "connect-src 'self'"
+	# for its own fetch() calls (a worker is governed by the policy of its script) and must never be served from the
+	# HTTP cache, otherwise a new deploy is not picked up; the offline page it serves needs its stylesheet and icon.
+	@serviceWorker path /sw.js
+	header @serviceWorker Content-Security-Policy "default-src 'none'; connect-src 'self'; frame-ancestors 'none'"
+	header @serviceWorker Cache-Control "no-cache"
+	@offlinePage path /offline.html
+	header @offlinePage Content-Security-Policy "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'"
+
 	@staticFile file {path}
 	header @staticFile ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 
