@@ -220,6 +220,27 @@ Limits:
 - 2,212 cards have no picture (the image URL answers 404 at the source, or the import has none); they have no
   embedding and cannot be recognised.
 
+### Second opinion: reading the card number (`MATCH_RERANKER=ocr`)
+
+Same two sets, embedded once more on 2 December 2026 to fill the embedding cache (Voyage answers are not bit-identical
+between runs, so the vector search alone gets one photo more right than in the table above), then evaluated with
+`--reranker=ocr` and the default `MATCH_OCR_TIMEOUT` of 3 seconds. The second opinion is asked only for photos the vector
+search alone does not save.
+
+| | medium | easy |
+|---|---|---|
+| top-1, vector search alone | 157 / 200 = 78.5 % | 174 / 200 = 87.0 % |
+| top-1, after the second opinion | 167 / 200 = 83.5 % | 182 / 200 = 91.0 % |
+| second opinion asked | 138 | 118 |
+| it picked a card | 30, all right | 36, all right |
+| saved without a question (0.90, margin 0.025) | 61 → 91, 0 wrong | 82 → 118, 0 wrong |
+
+Tesseract reads the number in about a fifth of the photos it is asked about; for the rest it finds no candidate's number
+(most) or runs out of its time budget. A longer budget (6 s) picked a few more cards and, before the rule below, one
+wrong one: OCR dropped a letter of a longer number (`…-073SSP SSP` read as `…-073Sep-cep-`), so the shorter candidate
+`…-073S SR` seemed to match. A number that is the start of another candidate's number now counts only when its own
+rarity follows it.
+
 To repeat the run:
 
 ```bash
@@ -227,9 +248,10 @@ make sample-set dir=var/sample-medium c="--count=200 --seed=1 --difficulty=mediu
 make sample-set dir=var/sample-easy c="--count=200 --seed=1 --difficulty=easy"
 make eval-recognition dir=var/sample-medium c="--top=5"
 make eval-recognition dir=var/sample-easy c="--top=5"
+make eval-recognition dir=var/sample-medium c="--reranker=ocr"  # from the embedding cache, no paid call
 ```
 
-Each evaluation makes 200 paid Voyage calls.
+Each evaluation makes 200 paid Voyage calls, unless its photos are already in the embedding cache.
 
 ## Reading the output
 

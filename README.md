@@ -248,6 +248,10 @@ the right card was the best candidate in 78.0 % of the photos (156 of 200) and a
 200). With the easy variant of the same 200 photos (a nearly flat scan) it was 86.5 % and 95.5 %. With the default
 settings no photo of these 400 was saved to the collection under the wrong card.
 
+With the second opinion that reads the card number (`MATCH_RERANKER=ocr`) the right card was the best candidate in
+83.5 % (medium) and 91.0 % (easy) instead of 78.5 % and 87.0 % in the same run; all 66 cards it picked were right, and
+half again as many photos were saved without a question.
+
 The photos are synthetic: `app:recognition:make-sample-set` draws them from the catalogue pictures themselves (smaller
 card, background, rotation, tilt, light, blur, glare, JPEG), so the numbers are optimistic. Photos taken with a phone are
 the reference and will follow. Method, tables, limits and how to repeat the run:
