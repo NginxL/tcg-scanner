@@ -14,7 +14,8 @@ use App\TcgCardMatching\Rerank\RerankCandidate;
  * those digits (O is 0, I and L are 1, S is 5, B is 8, Z is 2). Two cards whose numbers differ only in such letters
  * then both match, and the answer is not unique, which is the safe outcome. The separators of the number ("/", "-")
  * match any one or two characters, because they are what OCR misreads most. A number is looked for line by line
- * (spaces removed), must be at least five characters and must not be followed by another digit.
+ * (spaces removed), must be at least five characters and must not be followed by another digit. A number that is the start of another
+ * candidate's number only counts if the text after it is long enough and differs from the rest of the longer number.
  */
 final readonly class CardNumberFinder
 {
@@ -28,17 +29,23 @@ final readonly class CardNumberFinder
      * @param list<RerankCandidate> $candidates
      *
      * @return list<string> the find ids of the candidates whose number is in the text, without duplicates; a number
-     *                      that only occurs inside the longer number of another found candidate does not count
+     *                      that only occurs inside the longer number of another found candidate does not count, and
+     *                      neither does a number that is the start of another candidate's number unless the text
+     *                      after it shows that it is not the longer one
      */
     public function find(string $text, array $candidates): array
     {
-        $lines = array_map($this->normaliseLine(...), $this->split('/\R/', $text));
-        $found = [];
+        $lines = array_map(static fn (string $line): string => strtoupper((string) preg_replace('/\s+/', '', $line)), $this->split('/\R/', $text));
+        $numbers = [];
         foreach ($candidates as $candidate) {
             $number = $this->normaliseNumber(self::cardNumber($candidate->findId));
-            $letters = (string) preg_replace('/[^A-Z0-9]/', '', $number);
-            if (\strlen($letters) >= self::MIN_LENGTH && $this->occursIn($number, $lines)) {
-                $found[$candidate->findId] = $letters;
+            $numbers[$candidate->findId] = [$number, (string) preg_replace('/[^A-Z0-9]/', '', $number)];
+        }
+
+        $found = [];
+        foreach ($numbers as $findId => [$number, $letters]) {
+            if (\strlen($letters) >= self::MIN_LENGTH && $this->isShown($number, $letters, array_column($numbers, 1), $lines)) {
+                $found[(string) $findId] = $letters;
             }
         }
 
@@ -57,6 +64,28 @@ final readonly class CardNumberFinder
     }
 
     /**
+     * The number is shown when it occurs without a digit after it and, for every longer number that starts with it,
+     * the text after it is long enough to tell and differs from the rest of that longer number.
+     *
+     * @param list<string> $allLetters the letters of the numbers of all candidates
+     * @param list<string> $lines
+     */
+    private function isShown(string $number, string $letters, array $allLetters, array $lines): bool
+    {
+        $continuations = [];
+        foreach ($allLetters as $other) {
+            if (\strlen($other) > \strlen($letters) && str_starts_with($other, $letters)) {
+                $continuations[] = substr($other, \strlen($letters));
+            }
+        }
+
+        return array_any($this->afterTexts($number, $lines), static fn (string $after): bool => array_all(
+            $continuations,
+            static fn (string $continuation): bool => \strlen($after) >= \strlen($continuation) && ! str_starts_with($after, $continuation),
+        ));
+    }
+
+    /**
      * @return list<string>
      */
     private function split(string $pattern, string $subject): array
@@ -67,19 +96,33 @@ final readonly class CardNumberFinder
     }
 
     /**
-     * @param list<string> $lines
+     * The text (folded) after every place in the lines where the number occurs and is not followed by a digit. A
+     * letter that only folds to a digit (the S of the rarity "SR") is not a digit, so the check looks at the
+     * unfolded line; folding keeps every offset.
+     *
+     * @param list<string> $lines upper case, spaces removed
+     *
+     * @return list<string>
      */
-    private function occursIn(string $number, array $lines): bool
+    private function afterTexts(string $number, array $lines): array
     {
         $tokens = array_map(preg_quote(...), array_filter($this->split('/[^A-Z0-9]+/', $number), static fn (string $t): bool => $t !== ''));
-        $pattern = '~' . implode('.{0,2}', $tokens) . '(?!\d)~';
+        $pattern = '~' . implode('.{0,2}', $tokens) . '~';
+        $afterTexts = [];
+        foreach ($lines as $line) {
+            $folded = strtr($line, self::LOOK_ALIKES_FROM, self::LOOK_ALIKES_TO);
+            if (preg_match_all($pattern, $folded, $matches, PREG_OFFSET_CAPTURE) === false) {
+                continue;
+            }
+            foreach ($matches[0] ?? [] as [$match, $offset]) {
+                $end = $offset + \strlen($match);
+                if (preg_match('/\d/', $line[$end] ?? '') !== 1) {
+                    $afterTexts[] = substr($folded, $end);
+                }
+            }
+        }
 
-        return array_any($lines, static fn (string $line): bool => preg_match($pattern, $line) === 1);
-    }
-
-    private function normaliseLine(string $line): string
-    {
-        return strtr(strtoupper((string) preg_replace('/\s+/', '', $line)), self::LOOK_ALIKES_FROM, self::LOOK_ALIKES_TO);
+        return $afterTexts;
     }
 
     /**
