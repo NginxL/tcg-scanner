@@ -9,6 +9,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Second opinion on unclear matches: when the vector search alone cannot save the best candidate, `MATCH_RERANKER=ocr`
+  (default `none`) reads the card number printed on the card with Tesseract and picks the candidate that carries it
+  (exactly one found; none or several is undecided). The best candidate is replaced by the pick and, with
+  `MATCH_RERANK_AUTO_SAVE=1` (default), saved on its own. `MATCH_RERANKER` takes a comma list (`ocr,llm`) that is asked in
+  order until one is sure; `llm` stops the start with a clear message until it is provided.
+  `MATCH_OCR_TIMEOUT` (default 3 s) is the time for all Tesseract runs of one scan. `/api/match` adds an optional
+  `secondOpinion` field (`source`, `picked`) only when a second opinion was asked; the scan page ignores it. The
+  contract is `CandidateRerankerInterface`; `tesseract-ocr` (English data only, about 89 MB on disk) is part of the
+  image and `symfony/process` moved to the production dependencies.
+- `app:recognition:evaluate --reranker=<list>` measures the second opinion under the rule of the web (top-1 before and
+  after, asked, picked, picked right or wrong, the auto-save table after it; the report rows get its source, pick and
+  detail). `--embedding-cache=<dir>` (default `var/evaluation-cache`) keeps the matcher's answer per prepared photo, so a
+  repeated run makes no paid call; the call count and `--max-calls` count only the photos that are not in the cache.
 - The measured hit rates (78.0 % best candidate and 93.5 % among the best five on medium photos, 86.5 % and 95.5 % on
   easy ones, synthetic set, optimistic) in the README ("How well does it recognise cards?") and the full tables, the
   limits and the commands to repeat the run in [docs/recognition-evaluation.md](docs/recognition-evaluation.md).

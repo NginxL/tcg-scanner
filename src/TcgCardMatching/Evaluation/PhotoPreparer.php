@@ -35,7 +35,12 @@ final class PhotoPreparer
 
     public function prepareDataUrl(string $path): string
     {
-        return 'data:image/jpeg;base64,' . base64_encode($this->prepare($path));
+        return $this->dataUrl($this->prepare($path));
+    }
+
+    public function dataUrl(string $jpeg): string
+    {
+        return 'data:image/jpeg;base64,' . base64_encode($jpeg);
     }
 
     private function oriented(\GdImage $image, int $orientation): \GdImage

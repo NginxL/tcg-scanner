@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace App\TcgCardMatching\UseCase;
 
-use App\Shared\TcgCard\Entity\TcgCard;
+use App\TcgCardMatching\Rerank\RerankVerdict;
 
 final readonly class MatchResult
 {
     /**
      * @param list<MatchResultCandidate> $candidates best first
      * @param bool $autoSave whether the best candidate is clear enough to be saved without asking (see MatchPolicy)
+     * @param RerankVerdict|null $secondOpinion what the second opinion answered; null when it was not asked
      */
     public function __construct(
         public array $candidates,
         public bool $autoSave = false,
+        public ?RerankVerdict $secondOpinion = null,
     ) {
     }
 

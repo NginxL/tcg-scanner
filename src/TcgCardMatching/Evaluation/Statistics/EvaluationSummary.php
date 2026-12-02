@@ -16,6 +16,8 @@ final readonly class EvaluationSummary
      * @param ScoreDistribution|null $marginHits best minus second score, for photos where the best candidate is right
      * @param ScoreDistribution|null $marginMisses the same for photos where the best candidate is wrong
      * @param list<ThresholdRow> $thresholds
+     * @param SecondOpinionSummary|null $secondOpinion null when no second opinion was used
+     * @param list<ThresholdRow> $thresholdsAfter the same table after the second opinion (empty without one)
      */
     public function __construct(
         public int $photos,
@@ -28,6 +30,8 @@ final readonly class EvaluationSummary
         public ?ScoreDistribution $marginHits,
         public ?ScoreDistribution $marginMisses,
         public array $thresholds,
+        public ?SecondOpinionSummary $secondOpinion = null,
+        public array $thresholdsAfter = [],
     ) {
     }
 

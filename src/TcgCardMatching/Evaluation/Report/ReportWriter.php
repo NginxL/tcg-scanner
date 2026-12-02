@@ -23,7 +23,7 @@ final readonly class ReportWriter
     /**
      * @var list<string>
      */
-    public const array COLUMNS = ['file', 'expected', 'top1', 'top1_score', 'rank_of_expected', 'expected_score', 'top2_score', 'error'];
+    public const array COLUMNS = ['file', 'expected', 'top1', 'top1_score', 'rank_of_expected', 'expected_score', 'top2_score', 'error', 'second_opinion_source', 'second_opinion_pick', 'second_opinion_detail'];
 
     public function __construct(
         #[Autowire(service: 'serializer.encoder.csv')]
@@ -70,6 +70,9 @@ final readonly class ReportWriter
             'expected_score' => $outcome->expectedScore(),
             'top2_score' => $outcome->top2Score(),
             'error' => $outcome->error,
+            'second_opinion_source' => $outcome->secondOpinion?->source,
+            'second_opinion_pick' => $outcome->pickedFindId(),
+            'second_opinion_detail' => $outcome->secondOpinion?->detail,
         ];
     }
 

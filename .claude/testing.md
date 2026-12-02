@@ -64,6 +64,14 @@ stuck (the index stays `DOES_NOT_EXIST` and `waitForSearchIndexes()` times out f
 `createSearchIndexes()` (the import service does) must `waitForSearchIndexes()` before they hand the collection over,
 and must not drop it in between. Test data goes in with fixed prefixes (`TS1/...`) and is removed with `deleteMany`.
 
+## OCR tests
+
+`tests/Integration/TcgCardMatching/Rerank/OcrCardNumberRerankerWithTesseractTest.php` runs the real `tesseract` of the
+php image (installed in the base stage of the `Dockerfile`) on photos drawn by `tests/Support/CardNumberPhoto.php` (GD
+with FreeType and the DejaVu fonts that come with tesseract-ocr; no card artwork). The unit tests of
+`OcrCardNumberReranker` use a shell script as a stand-in for the program, so they need no OCR. A host without the php
+image cannot run the integration test: start it through `make test`.
+
 ## CI Pipeline
 
 Four jobs (`.github/workflows/ci.yaml`):

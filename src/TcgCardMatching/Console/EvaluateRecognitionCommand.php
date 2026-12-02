@@ -6,15 +6,16 @@ namespace App\TcgCardMatching\Console;
 
 use App\TcgCardMatching\Evaluation\CountingRecognitionBudget;
 use App\TcgCardMatching\Evaluation\EmbeddedCardCatalogInterface;
+use App\TcgCardMatching\Evaluation\EvaluationOptionsFactory;
 use App\TcgCardMatching\Evaluation\Exception\ReportFailedException;
 use App\TcgCardMatching\Evaluation\Manifest\Manifest;
-use App\TcgCardMatching\Evaluation\Manifest\ManifestEntry;
 use App\TcgCardMatching\Evaluation\Manifest\ManifestReader;
 use App\TcgCardMatching\Evaluation\RecognitionEvaluator;
 use App\TcgCardMatching\Evaluation\Report\ReportWriter;
 use App\TcgCardMatching\Evaluation\Report\SummaryPrinter;
 use App\TcgCardMatching\Evaluation\Statistics\EvaluationStatistics;
 use App\TcgCardMatching\Evaluation\Statistics\PhotoOutcome;
+use App\TcgCardMatching\Rerank\RerankSettings;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -40,6 +41,17 @@ use Symfony\Component\Console\Style\SymfonyStyle;
         made. It asks before it starts, refuses more than <info>--max-calls</info> photos, and with <info>--no-interaction</info> it does
         not ask. <info>--dry-run</info> only checks the folder and the manifest and says how many calls a run would make.
 
+        <info>--embedding-cache=DIR</info> (default <comment>var/evaluation-cache</comment> inside the project) keeps the matcher's answer for every
+        prepared photo (card keys and scores of 10 candidates, keyed by the SHA-256 of the photo). A photo that is in the
+        cache makes no paid call, so a second run with another <info>--reranker</info> costs nothing; the call count and
+        <info>--max-calls</info> count only the photos that are not in it. The cache holds card keys and stays on your disk.
+        Delete the folder after you embed the cards again, change the embedding model or import the catalogue anew.
+
+        <info>--reranker=none|ocr|llm|ocr,llm</info> (default <comment>none</comment>) also asks a second opinion, under the rule of the web: only for
+        photos whose shown candidates are not clear, in the order given until one is sure. The command then prints the
+        top-1 rate before and after, how often it was asked and picked (right or wrong), and the auto-save table after
+        the second opinion (a pick is saved when MATCH_RERANK_AUTO_SAVE is 1). It needs the card rows in Postgres.
+
         <info>--report=FILE.csv|FILE.json</info> writes one row per photo. The report contains find ids (card numbers) and stays
         on your disk; the command never sends it anywhere. Keep it out of anything you publish if your cards are private.
 
@@ -61,6 +73,7 @@ final readonly class EvaluateRecognitionCommand
         private EvaluationStatistics $statistics,
         private SummaryPrinter $printer,
         private ReportWriter $reportWriter,
+        private EvaluationOptionsFactory $optionsFactory,
     ) {
     }
 
@@ -79,6 +92,10 @@ final readonly class EvaluateRecognitionCommand
         int $maxCalls = 300,
         #[Option(description: 'Check the folder and the manifest, make no call', name: 'dry-run')]
         bool $dryRun = false,
+        #[Option(description: 'Second opinion on unclear photos: none, ocr, llm or a comma list such as ocr,llm')]
+        string $reranker = RerankSettings::NONE,
+        #[Option(description: 'Folder that keeps the matcher answers per photo, so a repeated run makes no paid call (default var/evaluation-cache); holds card keys, stays on your disk', name: 'embedding-cache')]
+        ?string $embeddingCache = null,
     ): int {
         $problem = $this->optionProblem($limit, $top, $maxCalls, $report) ?? $this->indexProblem();
         if ($problem !== null) {
@@ -91,11 +108,22 @@ final readonly class EvaluateRecognitionCommand
             return $this->reportManifestProblems($io, $manifest);
         }
         $entries = $manifest->sorted($limit);
-        if (! $this->mayStart($io, $input, \count($entries), $maxCalls, $dryRun)) {
+        $progress = $io->createProgressBar(\count($entries));
+        try {
+            $options = $this->optionsFactory->create($reranker, $embeddingCache, static function () use ($progress): void {
+                $progress->advance();
+            });
+        } catch (\InvalidArgumentException $e) {
+            $io->error($e->getMessage());
+
+            return Command::INVALID;
+        }
+        $calls = $this->evaluator->paidCalls($directory, $entries, $options->cache);
+        if (! $this->mayStart($io, $input, $calls, \count($entries), $maxCalls, $dryRun)) {
             return $dryRun ? Command::SUCCESS : Command::FAILURE;
         }
 
-        return $this->run($io, $directory, $entries, $top, $report);
+        return $this->run($io, new RunInput($directory, $entries, $options, $progress), $top, $report);
     }
 
     private function optionProblem(?int $limit, int $top, int $maxCalls, ?string $report): ?string
@@ -136,9 +164,9 @@ final readonly class EvaluateRecognitionCommand
      * Prints the cost and decides whether the run may start: too many calls refuse it, a person is asked, a run with
      * --no-interaction goes on.
      */
-    private function mayStart(SymfonyStyle $io, InputInterface $input, int $calls, int $maxCalls, bool $dryRun): bool
+    private function mayStart(SymfonyStyle $io, InputInterface $input, int $calls, int $photos, int $maxCalls, bool $dryRun): bool
     {
-        $io->writeln(\sprintf('This run makes <comment>%d paid Voyage embedding calls</comment> (one per photo). They are not counted against VOYAGE_DAILY_LIMIT.', $calls));
+        $io->writeln(\sprintf('This run makes <comment>%d paid Voyage embedding calls</comment> (one per photo that is not in the embedding cache; %d of %d photos are). They are not counted against VOYAGE_DAILY_LIMIT.', $calls, $photos - $calls, $photos));
         if ($dryRun) {
             $io->success('The folder and the manifest are fine. Dry run, no call was made.');
 
@@ -149,28 +177,23 @@ final readonly class EvaluateRecognitionCommand
 
             return false;
         }
-        if (! $input->isInteractive()) {
+        if (! $input->isInteractive() || $calls === 0) {
             return true;
         }
+
         return $io->confirm(\sprintf('Make %d paid calls now?', $calls), false);
     }
 
-    /**
-     * @param list<ManifestEntry> $entries
-     */
-    private function run(SymfonyStyle $io, string $directory, array $entries, int $top, ?string $report): int
+    private function run(SymfonyStyle $io, RunInput $run, int $top, ?string $report): int
     {
-        $progress = $io->createProgressBar(\count($entries));
-        $outcomes = $this->evaluator->evaluate($directory, $entries, static function () use ($progress): void {
-            $progress->advance();
-        });
-        $progress->finish();
+        $outcomes = $this->evaluator->evaluate($run->directory, $run->entries, $run->options);
+        $run->progress->finish();
         $io->newLine(2);
 
-        $this->printOutcome($io, $outcomes, \count($entries), $top);
+        $this->printOutcome($io, $outcomes, \count($run->entries), $top, $run->options->secondOpinion instanceof \App\TcgCardMatching\Rerank\SecondOpinion);
         $io->writeln(\sprintf('Paid Voyage calls made: <info>%d</info> (not counted against VOYAGE_DAILY_LIMIT).', $this->budget->calls()));
 
-        return $this->writeReport($io, $outcomes, $report) && \count($outcomes) === \count($entries) ? Command::SUCCESS : Command::FAILURE;
+        return $this->writeReport($io, $outcomes, $report) && \count($outcomes) === \count($run->entries) ? Command::SUCCESS : Command::FAILURE;
     }
 
     /**
@@ -189,9 +212,9 @@ final readonly class EvaluateRecognitionCommand
     /**
      * @param list<PhotoOutcome> $outcomes
      */
-    private function printOutcome(SymfonyStyle $io, array $outcomes, int $asked, int $top): void
+    private function printOutcome(SymfonyStyle $io, array $outcomes, int $asked, int $top, bool $secondOpinion): void
     {
-        $this->printer->print($io, $this->statistics->summarise($outcomes, $this->ks($top)));
+        $this->printer->print($io, $this->statistics->summarise($outcomes, $this->ks($top), $secondOpinion));
         if (\count($outcomes) < $asked) {
             $io->warning(\sprintf('Stopped after %d of %d photos: %d in a row failed, the recognition service looks unavailable.', \count($outcomes), $asked, RecognitionEvaluator::MAX_CONSECUTIVE_FAILURES));
         }

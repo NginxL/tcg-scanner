@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\TcgCardMatching\Evaluation\Statistics;
 
+use App\TcgCardMatching\Rerank\RerankVerdict;
+
 /**
  * What the matcher answered for one photo: the raw candidates (before the cut of MatchCardUseCase), best first, or the
- * reason why there is no answer.
+ * reason why there is no answer. When a second opinion was asked, its verdict is kept; the candidates stay as the
+ * matcher gave them (the pick is applied by withPickedFirst()).
  */
 final readonly class PhotoOutcome
 {
@@ -18,6 +21,7 @@ final readonly class PhotoOutcome
         public string $expected,
         public array $candidates,
         public ?string $error = null,
+        public ?RerankVerdict $secondOpinion = null,
     ) {
     }
 
@@ -81,6 +85,29 @@ final readonly class PhotoOutcome
         $second = $this->candidates[1] ?? null;
 
         return ! $first instanceof \App\TcgCardMatching\Evaluation\Statistics\ScoredCard || $second === null ? null : $first->score - $second->score;
+    }
+
+    /**
+     * The find id the second opinion picked; null when it was not asked or not sure.
+     */
+    public function pickedFindId(): ?string
+    {
+        return $this->secondOpinion?->pickedFindId;
+    }
+
+    /**
+     * The photo as the web shows it after a pick: the picked candidate in front, the others in their order.
+     */
+    public function withPickedFirst(): self
+    {
+        $picked = $this->pickedFindId();
+        $card = $picked === null ? null : array_find($this->candidates, static fn (ScoredCard $c): bool => $c->findId === $picked);
+        if (! $card instanceof ScoredCard) {
+            return $this;
+        }
+        $others = array_values(array_filter($this->candidates, static fn (ScoredCard $c): bool => $c !== $card));
+
+        return new self($this->file, $this->expected, [$card, ...$others], $this->error, $this->secondOpinion);
     }
 
     public function isHit(): bool

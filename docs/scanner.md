@@ -57,7 +57,7 @@ The answer of `POST /api/match` carries `autoSave`, decided on the server by `Ma
 - `autoSave` false and at least one candidate: `choosing`. The candidates are buttons (name and score, a tap saves that card, the event `CARD_CHOSEN`) and a button "Try again" (`#retry-btn`, event `RETRY`) is shown below them. With one candidate the status line says `IS THIS YOUR CARD?` (the question), with several `SELECT CARD...`. `RETRY` saves nothing: with a camera it goes to `awaitingRemoval` (the card must leave the frame, otherwise the same picture would be sent again and cost another recognition call), without a camera to `idle`. Motion (`CARD_REMOVED`) also ends `choosing`.
 - no candidate: `NO MATCH` as before.
 
-An answer without the `autoSave` field (not sent by this server) keeps the old rule: one candidate is saved, several are chosen from.
+The answer may also carry `secondOpinion` (`{"source": "ocr", "picked": true|false}`) when a second opinion on the candidates was asked (`MATCH_RERANKER`, see [architecture.md](architecture.md#second-opinion)); the page ignores it and acts on `candidates` and `autoSave`, which already include the pick (the picked candidate first, `autoSave` true with `MATCH_RERANK_AUTO_SAVE=1`). An answer without the `autoSave` field (not sent by this server) keeps the old rule: one candidate is saved, several are chosen from.
 
 ### Undo and correction
 

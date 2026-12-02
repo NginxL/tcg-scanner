@@ -90,9 +90,15 @@ Card JSON files go under `files/WeissSchwarz-JP-DB/` or `files/WeissSchwarz-ENG-
    and 20 times as many `numCandidates` (MongoDB advises 10 to 20 times the limit; at most 10 000).
 5. The use case keeps the candidates with a score strictly above `MATCH_MIN_SCORE`, sorts them best first, cuts them at
    `MATCH_MAX_CANDIDATES` and loads their Postgres cards. It then asks `MatchPolicy` whether the best one may be saved
-   without asking. The response is
+   without asking.
+6. When `MATCH_RERANKER` names a second opinion and the best candidate is not clear (`autoSave` false, at least one
+   candidate), `SecondOpinion` asks it with the photo (the JPEG exactly as the scan page sent it) and the shown
+   candidates (see "Second opinion" below). A pick moves that candidate to the front and, with
+   `MATCH_RERANK_AUTO_SAVE=1`, sets `autoSave` to true. The response is
    `{"candidates": [{"score", "tcgCard": {"name", "findId"}}], "autoSave": bool}`, `candidates` possibly empty (then
-   `autoSave` is false); in demo mode an empty answer also carries a `notice`.
+   `autoSave` is false); when a second opinion was asked it also carries `"secondOpinion": {"source": "ocr", "picked":
+   true|false}` (the scan page reads only `candidates` and `autoSave` and ignores other fields); in demo mode an empty
+   answer also carries a `notice`.
 
 The settings (`MatchPolicy`, environment variables documented in `.env`):
 
@@ -110,6 +116,43 @@ saved or listed; the margin was calibrated with a synthetic photo set (see
 calibrated with real scans. Values outside their range fail the
 construction of `MatchPolicy` with an error that names the variable. `bin/console app:match:settings` shows the
 effective values; the container entrypoint runs it, so a wrong value stops the start instead of failing the first scan.
+
+### Second opinion
+
+Measured on synthetic photos, the right card is the best candidate in 78 to 86 % of the photos but among the best five
+in 94 to 96 % ([recognition-evaluation.md](recognition-evaluation.md#results-so-far)): the wrong winners are other
+cards whose picture is close in the embedding. A second opinion looks at the photo again and may name the right card
+among the candidates. The contract is `CandidateRerankerInterface` (`src/TcgCardMatching/Rerank/`): `rerank(jpeg,
+candidates)` returns a `RerankVerdict` with the picked find id (never one outside the candidates) or none, the source
+(`ocr`, `llm:<model>`) and a short detail for logs and the evaluation report. It never throws for a bad photo.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MATCH_RERANKER` | `none` | `none`, `ocr`, `llm`, or a comma list such as `ocr,llm`: asked in this order until one is sure |
+| `MATCH_RERANK_AUTO_SAVE` | `1` | `1`: a picked candidate is saved on its own (`autoSave` true); `0`: it only moves to the front and the page asks |
+| `MATCH_OCR_TIMEOUT` | `3` | Seconds that all Tesseract runs of one scan may take together (above 0, at most 30) |
+
+- **When it is asked.** `SecondOpinion` is the one place of the rule, used by `MatchCardUseCase` and by the evaluation:
+  only when a second opinion is configured, there are candidates and the vector search alone is not clear. A clear scan
+  costs nothing extra.
+- **Wiring.** `ChainRerankerFactory` builds `ChainReranker` from `RerankSettings` (the parsed `MATCH_RERANKER`) and a
+  service locator in `config/services.yaml` (`ocr`, and `llm` = service `app.reranker.llm`). A name without a service
+  stops `bin/console app:match:settings`, and with it the container start, with a message that names the variable. The
+  chain asks in order until one picks, treats a second opinion that throws or names a non-candidate as undecided, and
+  joins the sources of those it asked (`ocr,llm:model`) when nobody is sure.
+- **`ocr`: the card number.** Every card prints its number (`ABC/W12-345 R`: the find id with or without the rarity)
+  at the bottom left. `OcrCardNumberReranker` runs the `tesseract` program (Symfony Process, text through stdin and
+  stdout, one thread, English data only, installed in the base stage of the `Dockerfile`: about 28 MB to download, 89 MB
+  on disk) on up to four views of the photo, cheapest first (`PhotoViews`): the whole photo, the lower half enlarged
+  twice, the lower left enlarged three times, the bottom strip enlarged three times. The first view in which a candidate
+  number is found decides. `CardNumberFinder` compares upper case text without spaces, line by line, with O/0, I/L/1,
+  S/5, B/8 and Z/2 treated as the same character on both sides, separators matching any one or two characters and the
+  number not followed by another digit; a number that only occurs inside the longer number of another candidate does
+  not count, numbers under five characters are not looked for. Exactly one candidate found is a pick; none or several
+  (two rarities of one number, for example) is undecided. `MATCH_OCR_TIMEOUT` is the budget of all views together; a
+  timeout, a missing program or a photo that is not an image is undecided with the reason in `detail` and in the log.
+  With generated photos the smallest capital height that is still read is 6 pixels in an 800 x 1000 photo, at tilts of
+  up to 5 degrees (see [recognition-evaluation.md](recognition-evaluation.md#second-opinion-and-the-answer-cache)).
 Because the decision is made on the server, the scan page needs no thresholds and every client behaves the same.
 
 Daily budget: `RecognitionBudgetInterface` is the cost brake for paid calls made through the web app.
@@ -163,7 +206,9 @@ call (`api_match`, `X-CSRF-Token`) and the same error format.
   the web's `MATCH_MAX_CANDIDATES`; `EvaluationStatistics` replays the web's decision (`MatchPolicy::isShown`,
   `shouldAutoSave`, the web's min score, margin and candidate count) for every auto-save score. `EvaluationStatistics` computes
   the rates, the score distributions and the threshold table from the candidate lists (pure, unit-tested with fixed
-  lists); `SummaryPrinter` and `ReportWriter` (CSV or JSON) output them.
+  lists); `SummaryPrinter` and `ReportWriter` (CSV or JSON) output them. `--reranker` applies the rule of the web
+  (`SecondOpinion`) to every photo and `EvaluationStatistics` adds the numbers before and after it; `CandidateCache`
+  keeps the matcher's answers per prepared photo (SHA-256 of the JPEG) so that a repeated run makes no paid call.
 - **Own budget.** The evaluation asks the service `app.evaluation_matcher` (`config/services.yaml`): a
   `MatchQueryHandler` whose budget is `CountingRecognitionBudget`, which never refuses and only counts the calls that
   were started. The daily cap of the web app (`DailyRecognitionBudget`, `VOYAGE_DAILY_LIMIT`) protects the web from a
@@ -307,7 +352,8 @@ rarity, its games and sets (`TcgSetRepository::findByCard()`, one query) and the
 src/
   Controller/          HTTP layer: match page and API, browse, collection, login, registration
   TcgCardMatching/     MatchPolicy (thresholds), Query/ (MatchQueryHandler), UseCase/ (match, confirm), Document/ (MongoDB
-                       results), ValueObject/, Console/ + Evaluation/ (match settings, recognition evaluation, sample sets)
+                       results), ValueObject/, Rerank/ (second opinion: chain, OCR of the card number), Console/ +
+                       Evaluation/ (match settings, recognition evaluation, sample sets)
   Import/              TcgCard/ (loader, reader, service, commands), Console/ (index command), MarketPrice/ (entity only)
   Shared/TcgCard/      Entity/, Document/, Repository/, ValueObject/ (FindId, CardNumber, Rarity), Doctrine/ (DBAL types)
   Shared/Http/         ApiExceptionSubscriber
