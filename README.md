@@ -335,7 +335,12 @@ Intentions, not promises:
   unclear scan and the names (OpenRouter also the picture URLs) of the candidates are sent to the model of
   `MATCH_LLM_MODELS` that answers, that is OpenRouter or Google Gemini. Free tiers may use the inputs to train their
   models and have small daily limits, so do not scan photos you want to keep private with them. The photo is neither
-  stored nor logged by this app; keys never appear in logs. At most `LLM_DAILY_LIMIT` photos a day are sent.
+  stored nor logged by this app; keys never appear in logs. At most `LLM_DAILY_LIMIT` photos a day are sent. OpenRouter
+  limits the `:free` models to 20 requests a minute and, per day, to 1000 requests with at least 10 credits bought and
+  50 without ([limits](https://openrouter.ai/docs/api-reference/limits)); the quota is shared with every other app that
+  uses the same key, so it can be used up before this app asked once. A model that answers that its daily free quota is
+  used up is skipped until 00:00 UTC, together with the other free OpenRouter models. Some free endpoints take no
+  picture URLs; they then get the candidates as text only.
 - **Costs:** every scan and every vectorized card is a paid Voyage API call. `/api/match` is limited to 20 requests
   per minute and user, and the whole instance is capped at `VOYAGE_DAILY_LIMIT` scans per day (default 2000, `0`
   disables the cap). The window is 24 hours from the first scan; when it is used up, scans fail with HTTP 503 and the

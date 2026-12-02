@@ -168,7 +168,13 @@ candidates)` returns a `RerankVerdict` with the picked find id (never one outsid
   The models come from `MATCH_LLM_MODELS` (`<platform>:<model>`, asked in order; entries without the key of their platform
   are dropped, and with nothing left the reranker is off and logs one warning). A failure moves on to the next model; a
   429 (`RateLimitExceededException`) additionally puts the model into a cool-down of `LLM_COOLDOWN` seconds in the
-  Symfony cache (`LlmCooldown`, pool `cache.app`) so that it is skipped for later photos. Each request has the overall
+  Symfony cache (`LlmCooldown`, pool `cache.app`) so that it is skipped for later photos. A 429 whose message names
+  `free-models-per-day` means that the daily free quota is used up: OpenRouter counts it per account, shared with every
+  other app on the same key (as documented at openrouter.ai/docs/api-reference/limits: 20 requests a minute, 1000 a day
+  with at least 10 credits bought, 50 without), so all `openrouter:*:free` models are skipped until the next 00:00 UTC
+  (`ClockInterface`). Some free endpoints answer 404 "No endpoints found that support image URLs": `LlmAsker` then asks
+  the same model once more with names only and `LlmImageUrlSupport` remembers for 24 hours (cache) that the model gets
+  no picture URLs; the two requests count as one photo for `LLM_DAILY_LIMIT`. Each request has the overall
   limit `LLM_TIMEOUT` (scoped HTTP clients `ai.http_client.openrouter` and `ai.http_client.gemini`, no retries), and no
   further model is asked once that time has passed. Models are passed to the platform as fully defined `Model` objects,
   not looked up in the bridge's catalog, because the list of free models changes every few days. `LlmReranker` never

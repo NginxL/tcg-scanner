@@ -22,12 +22,18 @@ final class ScriptedLlmPlatform implements PlatformInterface
     private array $asked = [];
 
     /**
+     * @var array<string, int>
+     */
+    private array $calls = [];
+
+    /**
      * @var list<array<mixed>|object|string>
      */
     private array $inputs = [];
 
     /**
-     * @param array<string, \Throwable|string> $script
+     * @param array<string, \Throwable|string|list<\Throwable|string>> $script a list answers the requests to that model
+     *                                                                           in turn, the last entry repeats
      */
     public function __construct(
         private readonly array $script,
@@ -56,7 +62,7 @@ final class ScriptedLlmPlatform implements PlatformInterface
         $name = $model instanceof Model ? $model->getName() : $model;
         $this->asked[] = $name;
         $this->inputs[] = $input;
-        $answer = $this->script[$name] ?? throw new \LogicException('Unexpected model ' . $name);
+        $answer = $this->nextAnswer($name);
         if ($answer instanceof \Throwable) {
             throw $answer;
         }
@@ -68,5 +74,18 @@ final class ScriptedLlmPlatform implements PlatformInterface
     public function getModelCatalog(): ModelCatalogInterface
     {
         throw new \LogicException('The scripted platform has no model catalog');
+    }
+
+    private function nextAnswer(string $name): \Throwable|string
+    {
+        $scripted = $this->script[$name] ?? throw new \LogicException('Unexpected model ' . $name);
+        if (! \is_array($scripted)) {
+            return $scripted;
+        }
+
+        $position = $this->calls[$name] ?? 0;
+        $this->calls[$name] = $position + 1;
+
+        return array_values($scripted)[min($position, \count($scripted) - 1)] ?? throw new \LogicException('Empty script for ' . $name);
     }
 }

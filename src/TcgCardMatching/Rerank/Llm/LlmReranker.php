@@ -12,7 +12,8 @@ use Symfony\AI\Platform\Exception\RateLimitExceededException;
 
 /**
  * Second opinion from a vision LLM. The models of MATCH_LLM_MODELS are asked one after the other until one gives a
- * usable answer: a model that is rate limited (429) is skipped for the cool-down, one that fails otherwise (5xx,
+ * usable answer: a model that is rate limited (429) is skipped for the cool-down (until midnight UTC when the daily free quota is used
+ * up), one that fails otherwise (5xx,
  * timeout, garbage) is only skipped for this photo. Never throws: every failure is an undecided verdict.
  */
 final readonly class LlmReranker implements CandidateRerankerInterface
@@ -82,7 +83,11 @@ final readonly class LlmReranker implements CandidateRerankerInterface
     private function handleFailure(LlmModel $model, \Throwable $e): void
     {
         if ($e instanceof RateLimitExceededException) {
-            $this->cooldown->coolDown($model);
+            if (LlmCooldown::isDailyQuota($e->getMessage())) {
+                $this->cooldown->coolDownUntilMidnight($model);
+            } else {
+                $this->cooldown->coolDown($model);
+            }
         }
 
         $this->logger->warning('A model of the LLM second opinion failed, the next one is asked', [

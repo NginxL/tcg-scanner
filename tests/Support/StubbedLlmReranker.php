@@ -31,13 +31,14 @@ final class StubbedLlmReranker
 
         return new LlmReranker(
             new LlmConfiguration('openrouter:' . self::MODEL, 'test-key', '', 8.0, $logger),
-            new LlmCooldown(new ArrayAdapter(), 600),
+            new LlmCooldown(new ArrayAdapter(), 600, new \Symfony\Component\Clock\MockClock('2026-12-02 10:00:00')),
             new LlmAsker(
                 new ServiceLocator([
                     'openrouter' => static fn (): ScriptedLlmPlatform => $platform,
                 ]),
                 new LlmPromptBuilder(),
                 new LlmAnswerParser(),
+                new \App\TcgCardMatching\Rerank\Llm\LlmImageUrlSupport(new ArrayAdapter()),
             ),
             new LlmDailyBudget(new RateLimiterFactory([
                 'id' => 'llm_daily',
