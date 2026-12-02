@@ -15,9 +15,14 @@ use App\TcgCardMatching\Document\MatchCandidate;
 use App\TcgCardMatching\Exception\InvalidMatchSettingsException;
 use App\TcgCardMatching\MatchPolicy;
 use App\TcgCardMatching\Query\MatchQuery;
+use App\TcgCardMatching\Rerank\RerankSettings;
+use App\TcgCardMatching\Rerank\RerankVerdict;
+use App\TcgCardMatching\Rerank\SecondOpinion;
 use App\TcgCardMatching\UseCase\MatchCardUseCase;
 use App\TcgCardMatching\UseCase\MatchResult;
 use App\TcgCardMatching\UseCase\MatchResultCandidate;
+use App\Tests\Stub\ScriptedReranker;
+use App\Tests\Support\At;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -29,6 +34,10 @@ use Symfony\AI\Platform\Message\Content\Image;
 #[UsesClass(MatchPolicy::class)]
 #[UsesClass(MatchResultCandidate::class)]
 #[UsesClass(MatchQuery::class)]
+#[UsesClass(SecondOpinion::class)]
+#[UsesClass(RerankSettings::class)]
+#[UsesClass(RerankVerdict::class)]
+#[UsesClass(\App\TcgCardMatching\Rerank\RerankCandidate::class)]
 #[UsesClass(InvalidMatchSettingsException::class)]
 final class MatchCardUseCaseTest extends TestCase
 {
@@ -142,6 +151,110 @@ final class MatchCardUseCaseTest extends TestCase
                 ],
             ],
         ], $result->toArray());
+    }
+
+    public function testAnUnclearMatchAsksTheSecondOpinionWithTheShownCandidatesAndThePhoto(): void
+    {
+        $reranker = new ScriptedReranker([null]);
+
+        $result = $this->matchWithOpinion([0.97, 0.96, 0.90], $reranker);
+
+        $asked = $reranker->asked();
+        self::assertCount(1, $asked);
+        self::assertSame(['SAMPLE-0 R', 'SAMPLE-1 R', 'SAMPLE-2 R'], array_map(static fn (\App\TcgCardMatching\Rerank\RerankCandidate $c): string => $c->findId, At::of($asked, 0)));
+        self::assertSame(['Sample Card 0', 'Sample Card 1', 'Sample Card 2'], array_map(static fn (\App\TcgCardMatching\Rerank\RerankCandidate $c): string => $c->name, At::of($asked, 0)));
+        self::assertSame([0.97, 0.96, 0.90], array_map(static fn (\App\TcgCardMatching\Rerank\RerankCandidate $c): float => $c->score, At::of($asked, 0)));
+        self::assertSame('stub', $result->secondOpinion?->source);
+    }
+
+    public function testAClearMatchDoesNotAskTheSecondOpinion(): void
+    {
+        $reranker = new ScriptedReranker(['SAMPLE-1 R']);
+
+        $result = $this->matchWithOpinion([0.97, 0.90], $reranker);
+
+        self::assertSame([], $reranker->asked());
+        self::assertNull($result->secondOpinion);
+        self::assertTrue($result->autoSave);
+        self::assertSame([0.97, 0.90], array_map(static fn (MatchResultCandidate $c): float => $c->score, $result->candidates));
+    }
+
+    public function testNoMatchDoesNotAskTheSecondOpinion(): void
+    {
+        $reranker = new ScriptedReranker(['SAMPLE-0 R']);
+
+        $result = $this->matchWithOpinion([0.80, 0.70], $reranker);
+
+        self::assertSame([], $reranker->asked());
+        self::assertNull($result->secondOpinion);
+    }
+
+    public function testNothingIsAskedWhenNoSecondOpinionIsConfigured(): void
+    {
+        $reranker = new ScriptedReranker(['SAMPLE-1 R']);
+
+        $result = $this->matchWithOpinion([0.97, 0.96], $reranker, new RerankSettings('none'));
+
+        self::assertSame([], $reranker->asked());
+        self::assertNull($result->secondOpinion);
+        self::assertFalse($result->autoSave);
+    }
+
+    public function testAPickMovesToTheFrontAndIsSavedOnItsOwn(): void
+    {
+        $result = $this->matchWithOpinion([0.97, 0.96, 0.90], new ScriptedReranker(['SAMPLE-2 R']));
+
+        self::assertSame(['SAMPLE-2 R', 'SAMPLE-0 R', 'SAMPLE-1 R'], array_map(static fn (MatchResultCandidate $c): ?string => $c->card->getFindId()?->value(), $result->candidates));
+        self::assertSame([0.90, 0.97, 0.96], array_map(static fn (MatchResultCandidate $c): float => $c->score, $result->candidates), 'every candidate keeps its own score');
+        self::assertTrue($result->autoSave);
+        self::assertSame('SAMPLE-2 R', $result->secondOpinion?->pickedFindId);
+    }
+
+    public function testAPickIsOnlyMovedToTheFrontWhenSavingItIsSwitchedOff(): void
+    {
+        $result = $this->matchWithOpinion([0.97, 0.96, 0.90], new ScriptedReranker(['SAMPLE-1 R']), new RerankSettings('ocr', false));
+
+        self::assertSame(['SAMPLE-1 R', 'SAMPLE-0 R', 'SAMPLE-2 R'], array_map(static fn (MatchResultCandidate $c): ?string => $c->card->getFindId()?->value(), $result->candidates));
+        self::assertFalse($result->autoSave);
+        self::assertSame('SAMPLE-1 R', $result->secondOpinion?->pickedFindId);
+    }
+
+    public function testASecondOpinionThatIsNotSureChangesNothingButIsReported(): void
+    {
+        $result = $this->matchWithOpinion([0.97, 0.96, 0.90], new ScriptedReranker([new RerankVerdict(null, 'ocr', 'no number found')]));
+
+        self::assertSame([0.97, 0.96, 0.90], array_map(static fn (MatchResultCandidate $c): float => $c->score, $result->candidates));
+        self::assertFalse($result->autoSave);
+        self::assertSame('ocr', $result->secondOpinion?->source);
+        self::assertNull($result->secondOpinion->pickedFindId);
+    }
+
+    public function testAPickThatIsNotAmongTheCandidatesIsIgnored(): void
+    {
+        $result = $this->matchWithOpinion([0.97, 0.96], new ScriptedReranker(['OTHER 1']));
+
+        self::assertSame([0.97, 0.96], array_map(static fn (MatchResultCandidate $c): float => $c->score, $result->candidates));
+        self::assertFalse($result->autoSave);
+        self::assertNull($result->secondOpinion?->pickedFindId);
+    }
+
+    public function testThePickCanBeTheCandidateThatWasAlreadyFirst(): void
+    {
+        $result = $this->matchWithOpinion([0.97, 0.96], new ScriptedReranker(['SAMPLE-0 R']));
+
+        self::assertSame([0.97, 0.96], array_map(static fn (MatchResultCandidate $c): float => $c->score, $result->candidates));
+        self::assertTrue($result->autoSave, 'a close runner-up no longer matters once the card number confirms the best candidate');
+    }
+
+    /**
+     * @param list<float> $scores
+     */
+    private function matchWithOpinion(array $scores, ScriptedReranker $reranker, RerankSettings $settings = new RerankSettings('ocr')): MatchResult
+    {
+        $repository = self::createStub(TcgCardRepositoryInterface::class);
+        $repository->method('findBy')->willReturn(array_map($this->card(...), array_keys($scores)));
+
+        return new MatchCardUseCase($this->matcher($scores), $repository, new MatchPolicy(), new SecondOpinion($reranker, $settings))(Image::fromDataUrl(self::PNG));
     }
 
     /**

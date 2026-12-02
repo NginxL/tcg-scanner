@@ -86,6 +86,12 @@ final class ApiMatchController extends AbstractController
             'candidates' => $matchResult->toArray(),
             'autoSave' => $matchResult->autoSave,
         ];
+        if ($matchResult->secondOpinion instanceof \App\TcgCardMatching\Rerank\RerankVerdict) {
+            $response['secondOpinion'] = [
+                'source' => $matchResult->secondOpinion->source,
+                'picked' => $matchResult->secondOpinion->pickedFindId !== null,
+            ];
+        }
         if ($this->demoMode && $matchResult->candidates === []) {
             $response['notice'] = $this->translator->trans('scan.demo.notice');
         }

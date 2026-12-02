@@ -131,6 +131,7 @@ final class RecognitionEvaluationIntegrationTest extends KernelTestCase
             'directory' => $this->directory,
             '--report' => $this->directory . '/report.json',
             '--top' => '3',
+            '--embedding-cache' => $this->directory . '/cache',
         ], [
             'interactive' => false,
         ]);
@@ -151,6 +152,31 @@ final class RecognitionEvaluationIntegrationTest extends KernelTestCase
         foreach ([1.0, 0.8, 0.5, 0.0] as $index => $expectedScore) {
             self::assertEqualsWithDelta($expectedScore, At::of($scores, $index), 0.001);
         }
+    }
+
+    public function testASecondRunAnswersFromTheCacheAndMakesNoCallAtAll(): void
+    {
+        $this->photos([['a.jpg', self::A], ['b.jpg', self::B]]);
+        $options = [
+            'directory' => $this->directory,
+            '--embedding-cache' => $this->directory . '/cache',
+        ];
+        new CommandTester(new Application($this->appKernel)->find('app:recognition:evaluate'))->execute($options, [
+            'interactive' => false,
+        ]);
+        $counter = self::getContainer()->get(CountingRecognitionBudget::class);
+        self::assertInstanceOf(CountingRecognitionBudget::class, $counter);
+        self::assertSame(2, $counter->calls());
+
+        $tester = new CommandTester(new Application($this->appKernel)->find('app:recognition:evaluate'));
+        $status = $tester->execute($options, [
+            'interactive' => false,
+        ]);
+
+        self::assertSame(Command::SUCCESS, $status, $tester->getDisplay());
+        self::assertSame(2, $counter->calls(), 'no further call: both photos were in the cache');
+        self::assertStringContainsString('This run makes 0 paid Voyage embedding calls', $tester->getDisplay());
+        self::assertMatchesRegularExpression('/top-1\)\s+1\s+50\.0 %/', $tester->getDisplay());
     }
 
     public function testTheEvaluationMatcherCountsInsteadOfUsingTheDailyBudgetOfTheWebApp(): void
@@ -285,8 +311,9 @@ final class RecognitionEvaluationIntegrationTest extends KernelTestCase
     private function photos(array $photos): void
     {
         $rows = "file,find_id\n";
-        foreach ($photos as [$file, $findId]) {
-            file_put_contents($this->directory . '/' . $file, TestImages::jpeg(240, 336));
+        foreach ($photos as $index => [$file, $findId]) {
+            // Different photos: the answer cache keys on the bytes of the prepared photo
+            file_put_contents($this->directory . '/' . $file, TestImages::jpeg(240 + $index * 8, 336));
             $rows .= $file . ',' . $findId . "\n";
         }
         file_put_contents($this->directory . '/manifest.csv', $rows);

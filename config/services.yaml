@@ -58,6 +58,19 @@ services:
         arguments:
             $client: '@app.evaluation_image_client'
 
+    # The second opinion on unclear matches: MATCH_RERANKER names the implementations to ask, in order. "llm" is
+    # app.reranker.llm; a name whose service does not exist stops the start (ChainRerankerFactory).
+    App\TcgCardMatching\Rerank\ChainRerankerFactory:
+        arguments:
+            $available: !service_locator
+                ocr: '@App\TcgCardMatching\Rerank\Ocr\OcrCardNumberReranker'
+                llm: '@?app.reranker.llm'
+
+    App\TcgCardMatching\Rerank\ChainReranker:
+        factory: ['@App\TcgCardMatching\Rerank\ChainRerankerFactory', 'create']
+
+    App\TcgCardMatching\Rerank\CandidateRerankerInterface: '@App\TcgCardMatching\Rerank\ChainReranker'
+
     App\TcgCardMatching\Evaluation\EmbeddedCardCatalogInterface: '@App\TcgCardMatching\Evaluation\MongoEmbeddedCardCatalog'
 
 

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\TcgCardMatching\Evaluation;
 
+use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
 use App\TcgCardMatching\Evaluation\CountingRecognitionBudget;
+use App\TcgCardMatching\Evaluation\EvaluationOptions;
 use App\TcgCardMatching\Evaluation\Gd;
 use App\TcgCardMatching\Evaluation\Manifest\ManifestEntry;
 use App\TcgCardMatching\Evaluation\PhotoPreparer;
@@ -13,6 +15,7 @@ use App\TcgCardMatching\Evaluation\Statistics\PhotoOutcome;
 use App\TcgCardMatching\Evaluation\Statistics\ScoredCard;
 use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\Exception\VectorSearchFailedException;
+use App\TcgCardMatching\MatchPolicy;
 use App\TcgCardMatching\Query\MatchQuery;
 use App\Tests\Stub\ScriptedCardMatcher;
 use App\Tests\Support\At;
@@ -65,7 +68,7 @@ final class RecognitionEvaluatorTest extends TestCase
             ],
         ], $budget);
 
-        $outcomes = new RecognitionEvaluator($matcher, new PhotoPreparer())->evaluate($this->directory, $this->entries('p1', 'p2'));
+        $outcomes = $this->evaluator($matcher)->evaluate($this->directory, $this->entries('p1', 'p2'));
 
         self::assertSame(2, $budget->calls());
         self::assertCount(2, $matcher->queries());
@@ -86,7 +89,7 @@ final class RecognitionEvaluatorTest extends TestCase
             'B' => 0.10,
         ]]);
 
-        $outcomes = new RecognitionEvaluator($matcher, new PhotoPreparer())->evaluate($this->directory, $this->entries('p1'));
+        $outcomes = $this->evaluator($matcher)->evaluate($this->directory, $this->entries('p1'));
 
         self::assertCount(2, At::of($outcomes, 0)->candidates, 'the 0.85 cut of MatchCardUseCase is not applied');
     }
@@ -101,12 +104,12 @@ final class RecognitionEvaluatorTest extends TestCase
         ]);
         $seen = [];
 
-        $outcomes = new RecognitionEvaluator($matcher, new PhotoPreparer())->evaluate(
+        $outcomes = $this->evaluator($matcher)->evaluate(
             $this->directory,
             $this->entries('p1', 'p2'),
-            static function (PhotoOutcome $outcome) use (&$seen): void {
+            new EvaluationOptions(onOutcome: static function (PhotoOutcome $outcome) use (&$seen): void {
                 $seen[] = $outcome->file;
-            },
+            }),
         );
 
         self::assertCount(2, $outcomes);
@@ -124,7 +127,7 @@ final class RecognitionEvaluatorTest extends TestCase
             'A' => 0.9,
         ]], $budget);
 
-        $outcomes = new RecognitionEvaluator($matcher, new PhotoPreparer())->evaluate($this->directory, $this->entries('broken', 'p1'));
+        $outcomes = $this->evaluator($matcher)->evaluate($this->directory, $this->entries('broken', 'p1'));
 
         self::assertTrue(At::of($outcomes, 0)->failed());
         self::assertSame(1, $budget->calls(), 'only the readable photo cost a call');
@@ -141,7 +144,7 @@ final class RecognitionEvaluatorTest extends TestCase
                 'A' => 0.9,
             ]]);
 
-        $outcomes = new RecognitionEvaluator($matcher, new PhotoPreparer())->evaluate($this->directory, $this->entries('p1', 'p2', 'p3', 'p4', 'p5'));
+        $outcomes = $this->evaluator($matcher)->evaluate($this->directory, $this->entries('p1', 'p2', 'p3', 'p4', 'p5'));
 
         self::assertCount(RecognitionEvaluator::MAX_CONSECUTIVE_FAILURES, $outcomes);
         self::assertCount(3, $matcher->queries(), 'no call after the third failure');
@@ -154,7 +157,7 @@ final class RecognitionEvaluatorTest extends TestCase
             'A' => 0.9,
         ], $failure, $failure]);
 
-        $outcomes = new RecognitionEvaluator($matcher, new PhotoPreparer())->evaluate($this->directory, $this->entries('p1', 'p2', 'p3', 'p4', 'p5'));
+        $outcomes = $this->evaluator($matcher)->evaluate($this->directory, $this->entries('p1', 'p2', 'p3', 'p4', 'p5'));
 
         self::assertCount(5, $outcomes);
     }
@@ -175,5 +178,10 @@ final class RecognitionEvaluatorTest extends TestCase
     private function entries(string ...$names): array
     {
         return array_values(array_map(static fn (string $name): ManifestEntry => new ManifestEntry($name . '.jpg', 'A', 2), $names));
+    }
+
+    private function evaluator(ScriptedCardMatcher $matcher): RecognitionEvaluator
+    {
+        return new RecognitionEvaluator($matcher, new PhotoPreparer(), new MatchPolicy(), self::createStub(TcgCardRepositoryInterface::class));
     }
 }

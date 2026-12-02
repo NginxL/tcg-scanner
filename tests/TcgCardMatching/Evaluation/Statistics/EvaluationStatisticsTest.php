@@ -11,6 +11,8 @@ use App\TcgCardMatching\Evaluation\Statistics\ScoredCard;
 use App\TcgCardMatching\Evaluation\Statistics\ScoreDistribution;
 use App\TcgCardMatching\Evaluation\Statistics\ThresholdRow;
 use App\TcgCardMatching\MatchPolicy;
+use App\TcgCardMatching\Rerank\RerankSettings;
+use App\TcgCardMatching\Rerank\RerankVerdict;
 use App\Tests\Support\At;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -122,7 +124,7 @@ final class EvaluationStatisticsTest extends TestCase
 
     public function testThresholdRowUsesTheShownLimitAndTheMarginOfThePolicy(): void
     {
-        $summary = new EvaluationStatistics(new MatchPolicy(minScore: 0.7, autoSaveMargin: 0.2))->summarise($this->outcomes(), [1]);
+        $summary = new EvaluationStatistics(new MatchPolicy(minScore: 0.7, autoSaveMargin: 0.2), new RerankSettings())->summarise($this->outcomes(), [1]);
         $rows = [];
         foreach ($summary->thresholds as $row) {
             $rows[number_format($row->threshold, 2)] = $row;
@@ -136,7 +138,7 @@ final class EvaluationStatisticsTest extends TestCase
 
     public function testNothingAnsweredGivesEmptyStatistics(): void
     {
-        $summary = new EvaluationStatistics(new MatchPolicy())->summarise([new PhotoOutcome('p', 'A', [], 'failed')], [1, 5]);
+        $summary = new EvaluationStatistics(new MatchPolicy(), new RerankSettings())->summarise([new PhotoOutcome('p', 'A', [], 'failed')], [1, 5]);
 
         self::assertSame(0, $summary->evaluated);
         self::assertSame([
@@ -146,6 +148,91 @@ final class EvaluationStatisticsTest extends TestCase
         self::assertNull($summary->expectedScore);
         self::assertNull($summary->marginHits);
         self::assertEqualsWithDelta(0.0, $summary->rate(0), self::DELTA);
+    }
+
+    public function testWithoutASecondOpinionThereAreNoNumbersForIt(): void
+    {
+        $summary = $this->summary();
+
+        self::assertNull($summary->secondOpinion);
+        self::assertSame([], $summary->thresholdsAfter);
+    }
+
+    public function testSecondOpinionNumbersCountAskedPickedRightAndWrongAndTheRateOfTheBestCandidate(): void
+    {
+        $summary = new EvaluationStatistics(new MatchPolicy(), new RerankSettings())->summarise($this->outcomesWithSecondOpinion(), [1], true);
+
+        $opinion = $summary->secondOpinion ?? self::fail('no second opinion numbers');
+        // Before: p1 (A first) and p4 (A first) are hits. After: p2 picked A (hit), p3 picked B (wrong, still no hit) and p4 stays.
+        self::assertSame(2, $opinion->topOneBefore);
+        self::assertSame(3, $opinion->topOneAfter);
+        self::assertSame(3, $opinion->asked);
+        self::assertSame(2, $opinion->picked);
+        self::assertSame(1, $opinion->pickedRight);
+        self::assertSame(1, $opinion->pickedWrong());
+    }
+
+    public function testTheTableAfterTheSecondOpinionSavesAPickAndMovesItToTheFront(): void
+    {
+        $summary = new EvaluationStatistics(new MatchPolicy(), new RerankSettings('ocr', true))->summarise($this->outcomesWithSecondOpinion(), [1], true);
+
+        $before = $this->rowAt($summary->thresholds, '0.90');
+        $after = $this->rowAt($summary->thresholdsAfter, '0.90');
+        // p1 is clear (0.97, margin .07) and saved in both tables; p2, p3 and p4 are not clear (margin .01)
+        self::assertSame([1, 1, 0, 3, 3, 0], [$before->autoSaved, $before->autoSavedCorrect, $before->autoSavedWrong(), $before->offered, $before->offeredWithExpected, $before->noMatch]);
+        self::assertSame([3, 2, 1, 1, 1, 0], [$after->autoSaved, $after->autoSavedCorrect, $after->autoSavedWrong(), $after->offered, $after->offeredWithExpected, $after->noMatch], 'p2 saved right, p3 saved wrong, p4 (not sure) still offered');
+    }
+
+    public function testWithoutSavingAPickItOnlyMovesToTheFrontOfTheOfferedCandidates(): void
+    {
+        $summary = new EvaluationStatistics(new MatchPolicy(), new RerankSettings('ocr', false))->summarise($this->outcomesWithSecondOpinion(), [1], true);
+
+        $after = $this->rowAt($summary->thresholdsAfter, '0.90');
+        self::assertSame([1, 1, 0, 3, 3, 0], [$after->autoSaved, $after->autoSavedCorrect, $after->autoSavedWrong(), $after->offered, $after->offeredWithExpected, $after->noMatch]);
+    }
+
+    /**
+     * p1 clear, A first | p2 not clear, A second, the second opinion picks A | p3 not clear, A second, it picks B (wrong)
+     * | p4 not clear, A first, not sure | p5 failed.
+     *
+     * @return list<PhotoOutcome>
+     */
+    private function outcomesWithSecondOpinion(): array
+    {
+        return [
+            $this->outcome('p1', [
+                'A' => 0.97,
+                'B' => 0.90,
+            ]),
+            $this->outcome('p2', [
+                'B' => 0.93,
+                'A' => 0.92,
+            ], new RerankVerdict('A', 'ocr')),
+            $this->outcome('p3', [
+                'C' => 0.93,
+                'A' => 0.92,
+                'B' => 0.91,
+            ], new RerankVerdict('B', 'ocr')),
+            $this->outcome('p4', [
+                'A' => 0.91,
+                'B' => 0.90,
+            ], RerankVerdict::undecided('ocr', 'nothing read')),
+            new PhotoOutcome('p5', 'A', [], 'failed'),
+        ];
+    }
+
+    /**
+     * @param list<ThresholdRow> $rows
+     */
+    private function rowAt(array $rows, string $threshold): ThresholdRow
+    {
+        foreach ($rows as $row) {
+            if (number_format($row->threshold, 2) === $threshold) {
+                return $row;
+            }
+        }
+
+        self::fail('no row for ' . $threshold);
     }
 
     /**
@@ -197,18 +284,18 @@ final class EvaluationStatisticsTest extends TestCase
     /**
      * @param array<string, float> $scores
      */
-    private function outcome(string $file, array $scores): PhotoOutcome
+    private function outcome(string $file, array $scores, ?RerankVerdict $verdict = null): PhotoOutcome
     {
         $candidates = [];
         foreach ($scores as $findId => $score) {
             $candidates[] = new ScoredCard((string) $findId, $score);
         }
 
-        return new PhotoOutcome($file, 'A', $candidates);
+        return new PhotoOutcome($file, 'A', $candidates, null, $verdict);
     }
 
     private function summary(): EvaluationSummary
     {
-        return new EvaluationStatistics(new MatchPolicy())->summarise($this->outcomes(), [1, 3, 5]);
+        return new EvaluationStatistics(new MatchPolicy(), new RerankSettings())->summarise($this->outcomes(), [1, 3, 5]);
     }
 }

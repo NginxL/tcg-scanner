@@ -164,6 +164,9 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
 | `MATCH_MIN_SCORE` | `0.85` | Candidates are shown only above this score (0 to 1) |
 | `MATCH_MAX_CANDIDATES` | `5` | Candidates shown at most, best first (1 to 20) |
 | `MATCH_AUTO_SAVE_SCORE` / `MATCH_AUTO_SAVE_MARGIN` | `0.90` / `0.025` | A scan is saved without asking only when the best score is at least the first and leads the runner-up by at least the second; otherwise the page asks. The margin is measured with a synthetic photo set, the score is a placeholder until calibrated with your own scans, see [docs/recognition-evaluation.md](docs/recognition-evaluation.md#results-so-far) |
+| `MATCH_RERANKER` | `none` | Second opinion on a scan the vector search alone cannot save: `ocr` reads the card number printed on the card (Tesseract, in the image) and picks the candidate that carries it, `llm` is reserved, `ocr,llm` asks in this order until one is sure. Asked only for unclear scans; a name this version does not provide stops the start. See [docs/architecture.md](docs/architecture.md#second-opinion) |
+| `MATCH_RERANK_AUTO_SAVE` | `1` | `1`: a candidate the second opinion picked is saved without asking; `0`: it only moves to the top of the list |
+| `MATCH_OCR_TIMEOUT` | `3` | Seconds all Tesseract runs of one scan may take together (above 0, at most 30) |
 | `APP_SECRET` | generated into `.env.local` | Symfony secret; required in `compose.prod.yaml` |
 | `REGISTRATION_ENABLED` | `0` | `1` enables `/register` (needs a real `MAILER_DSN`) |
 | `MAILER_DSN` | `null://null` | Mail transport; the dev stack overrides it with mailpit |

@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\TcgCardMatching\Console;
 
+use App\Shared\TcgCard\Entity\TcgCard;
+use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
+use App\Shared\TcgCard\ValueObject\CardNumber;
+use App\Shared\TcgCard\ValueObject\Rarity;
 use App\TcgCardMatching\Budget\RecognitionBudgetInterface;
 use App\TcgCardMatching\Console\EvaluateRecognitionCommand;
 use App\TcgCardMatching\Evaluation\CountingRecognitionBudget;
 use App\TcgCardMatching\Evaluation\EmbeddedCardCatalogInterface;
+use App\TcgCardMatching\Evaluation\EvaluationOptionsFactory;
 use App\TcgCardMatching\Evaluation\Manifest\ManifestReader;
 use App\TcgCardMatching\Evaluation\Manifest\PhotoInspector;
 use App\TcgCardMatching\Evaluation\PhotoPreparer;
@@ -17,14 +22,19 @@ use App\TcgCardMatching\Evaluation\Report\SummaryPrinter;
 use App\TcgCardMatching\Evaluation\Statistics\EvaluationStatistics;
 use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\MatchPolicy;
+use App\TcgCardMatching\Rerank\ChainRerankerFactory;
+use App\TcgCardMatching\Rerank\RerankSettings;
 use App\Tests\Stub\ArrayCardCatalog;
 use App\Tests\Stub\ScriptedCardMatcher;
+use App\Tests\Stub\ScriptedReranker;
 use App\Tests\Support\TestImages;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Serializer\Encoder\CsvEncoder;
 
@@ -41,6 +51,8 @@ final class EvaluateRecognitionCommandTest extends TestCase
 {
     private string $directory;
 
+    private string $projectDir;
+
     private CountingRecognitionBudget $budget;
 
     private ScriptedCardMatcher $matcher;
@@ -52,6 +64,7 @@ final class EvaluateRecognitionCommandTest extends TestCase
         $this->matcher = new ScriptedCardMatcher([]);
         $this->directory = sys_get_temp_dir() . '/evaluate-command-test-' . bin2hex(random_bytes(6));
         mkdir($this->directory);
+        $this->projectDir = $this->directory . '-project';
         // Four photos; the file name order (a, b, c, d) is the order of the calls
         foreach (['a', 'b', 'c', 'd'] as $i => $name) {
             file_put_contents($this->directory . '/' . $name . '.jpg', TestImages::jpeg(100 + $i * 10, 140));
@@ -62,7 +75,7 @@ final class EvaluateRecognitionCommandTest extends TestCase
     #[\Override]
     protected function tearDown(): void
     {
-        new Filesystem()->remove($this->directory);
+        new Filesystem()->remove([$this->directory, $this->projectDir]);
     }
 
     public function testPrintsTheNumbersAndTheCallsItMade(): void
@@ -165,7 +178,8 @@ final class EvaluateRecognitionCommandTest extends TestCase
     public function testDefaultMaxCallsIsThreeHundred(): void
     {
         for ($i = 0; $i < 301; ++$i) {
-            copy($this->directory . '/a.jpg', \sprintf('%s/photo-%03d.jpg', $this->directory, $i));
+            // Different photos: copies of one photo cost a single call
+            file_put_contents(\sprintf('%s/photo-%03d.jpg', $this->directory, $i), TestImages::jpeg(40 + $i, 56));
         }
         $rows = implode('', array_map(static fn (int $i): string => \sprintf("photo-%03d.jpg,SAMPLE/001 SR\n", $i), range(0, 300)));
         file_put_contents($this->directory . '/manifest.csv', "file,find_id\n" . $rows);
@@ -335,10 +349,170 @@ final class EvaluateRecognitionCommandTest extends TestCase
         self::assertStringContainsString('stays on your disk', $tester->getDisplay());
     }
 
+    public function testASecondRunOfTheSamePhotosMakesNoPaidCall(): void
+    {
+        $tester = $this->tester($this->script());
+        $this->execute($tester);
+
+        self::assertSame(Command::SUCCESS, $this->execute($tester));
+
+        self::assertSame(4, $this->budget->calls(), 'the second run was answered from the cache');
+        self::assertCount(4, $this->matcher->queries());
+        self::assertStringContainsString('This run makes 0 paid Voyage embedding calls', $tester->getDisplay());
+        self::assertMatchesRegularExpression('/top-1\)\s+2\s+50\.0 %/', $tester->getDisplay());
+        self::assertFileExists($this->projectDir . '/var/evaluation-cache');
+    }
+
+    public function testTheCallCountAndTheGuardCountOnlyThePhotosThatAreNotInTheCache(): void
+    {
+        $tester = $this->tester($this->script());
+        $this->execute($tester, [
+            '--limit' => '2',
+        ]);
+
+        $code = $this->execute($tester, [
+            '--max-calls' => '2',
+        ]);
+
+        self::assertSame(Command::SUCCESS, $code, 'four photos, two of them cached: two calls are within --max-calls=2');
+        self::assertSame(4, $this->budget->calls());
+        self::assertStringContainsString('This run makes 2 paid Voyage embedding calls (one per photo that is not in the embedding cache; 2 of 4 photos are)', $tester->getDisplay());
+    }
+
+    public function testADryRunSaysHowManyCallsTheCacheLeaves(): void
+    {
+        $tester = $this->tester($this->script());
+        $this->execute($tester, [
+            '--limit' => '3',
+        ]);
+
+        $this->execute($tester, [
+            '--dry-run' => true,
+        ]);
+
+        self::assertStringContainsString('This run makes 1 paid Voyage embedding calls', $tester->getDisplay());
+        self::assertSame(3, $this->budget->calls());
+    }
+
+    public function testTheCacheFolderCanBeChosen(): void
+    {
+        $tester = $this->tester($this->script());
+        $folder = $this->projectDir . '/my-cache';
+
+        $this->execute($tester, [
+            '--embedding-cache' => $folder,
+        ]);
+
+        $files = glob($folder . '/*.json');
+        self::assertIsArray($files);
+        self::assertCount(4, $files);
+        self::assertDirectoryDoesNotExist($this->projectDir . '/var/evaluation-cache');
+    }
+
+    public function testAnUnusableCacheFolderStopsBeforeAnyCall(): void
+    {
+        file_put_contents($this->projectDir . '-file', 'x');
+        $tester = $this->tester($this->script());
+
+        $code = $this->execute($tester, [
+            '--embedding-cache' => $this->projectDir . '-file/cache',
+        ]);
+
+        self::assertSame(Command::INVALID, $code);
+        self::assertStringContainsString('--embedding-cache', $tester->getDisplay());
+        self::assertSame(0, $this->budget->calls());
+        unlink($this->projectDir . '-file');
+    }
+
+    public function testWithoutARerankerThereIsNoSecondOpinionSection(): void
+    {
+        $tester = $this->tester($this->script());
+
+        $this->execute($tester);
+
+        self::assertStringNotContainsString('Second opinion', $tester->getDisplay());
+    }
+
+    public function testRerankerAsksOnlyForUnclearPhotosAndCountsRightAndWrongPicks(): void
+    {
+        // b (0.91 / 0.89) and c (0.92 / 0.90) are not clear; a (0.95 / 0.70) is, d has nothing above 0.85
+        $ocr = new ScriptedReranker(['SAMPLE/001 SR', 'SAMPLE/002 R'], 'ocr');
+        $tester = $this->tester($this->script(), null, $ocr);
+        $report = $this->directory . '/report.csv';
+
+        self::assertSame(Command::SUCCESS, $this->execute($tester, [
+            '--reranker' => 'ocr',
+            '--report' => $report,
+        ]));
+
+        $display = $tester->getDisplay();
+        self::assertCount(2, $ocr->asked());
+        self::assertMatchesRegularExpression('/Right card is the best candidate, vector search alone\s+2\s+50\.0 %/', $display);
+        self::assertMatchesRegularExpression('/Right card is the best candidate, after the second opinion\s+2\s+50\.0 %/', $display);
+        self::assertMatchesRegularExpression('/Second opinion asked\s+2\s+50\.0 %/', $display);
+        self::assertMatchesRegularExpression('/It picked a card\s+2\s+50\.0 %/', $display);
+        self::assertMatchesRegularExpression('/picked the right card\s+1\s+25\.0 %/', $display);
+        self::assertMatchesRegularExpression('/picked a wrong card\s+1\s+25\.0 %/', $display);
+        self::assertStringContainsString('The same table after the second opinion', $display);
+        $lines = explode("\r\n", rtrim((string) file_get_contents($report), "\r\n"));
+        self::assertStringContainsString(',ocr,"SAMPLE/001 SR",scripted', $lines[2] ?? '', 'the report row of photo b');
+        self::assertStringEndsWith(',,,', $lines[1] ?? '', 'photo a was clear and not asked');
+    }
+
+    public function testASecondRunWithARerankerCostsNothingBecauseTheAnswersAreCached(): void
+    {
+        $tester = $this->tester($this->script(), null, new ScriptedReranker(['SAMPLE/002 R', 'SAMPLE/002 R']));
+        $this->execute($tester);
+
+        $this->execute($tester, [
+            '--reranker' => 'ocr',
+        ]);
+
+        self::assertSame(4, $this->budget->calls());
+        self::assertStringContainsString('Second opinion asked', $tester->getDisplay());
+    }
+
+    public function testARerankerThatThisVersionDoesNotHaveStopsBeforeAnyCall(): void
+    {
+        $tester = $this->tester($this->script());
+
+        $code = $this->execute($tester, [
+            '--reranker' => 'llm',
+        ]);
+
+        self::assertSame(Command::INVALID, $code);
+        self::assertStringContainsString('"llm"', $tester->getDisplay());
+        self::assertSame(0, $this->budget->calls());
+    }
+
+    public function testAnInvalidRerankerListStopsBeforeAnyCall(): void
+    {
+        $tester = $this->tester($this->script());
+
+        $code = $this->execute($tester, [
+            '--reranker' => 'vision',
+        ]);
+
+        self::assertSame(Command::INVALID, $code);
+        self::assertStringContainsString('--reranker is "vision"', $tester->getDisplay());
+        self::assertSame(0, $this->budget->calls());
+    }
+
+    private function cards(): TcgCardRepositoryInterface
+    {
+        $repository = self::createStub(TcgCardRepositoryInterface::class);
+        $repository->method('findBy')->willReturn([
+            new TcgCard()->setName('Sample Card A')->setCardNumber(new CardNumber('SAMPLE/001'))->setRarity(new Rarity('SR')),
+            new TcgCard()->setName('Sample Card B')->setCardNumber(new CardNumber('SAMPLE/002'))->setRarity(new Rarity('R')),
+        ]);
+
+        return $repository;
+    }
+
     /**
      * @param list<array<string, float>|\Throwable> $script
      */
-    private function tester(array $script, ?EmbeddedCardCatalogInterface $catalog = null): CommandTester
+    private function tester(array $script, ?EmbeddedCardCatalogInterface $catalog = null, ?ScriptedReranker $ocr = null): CommandTester
     {
         $catalog = $catalog instanceof EmbeddedCardCatalogInterface ? $catalog : new ArrayCardCatalog([
             'SAMPLE/001 SR' => true,
@@ -351,10 +525,13 @@ final class EvaluateRecognitionCommandTest extends TestCase
             $this->budget,
             new ManifestReader($catalog, new PhotoInspector()),
             $catalog,
-            new RecognitionEvaluator($this->matcher, new PhotoPreparer()),
-            new EvaluationStatistics(new MatchPolicy()),
+            new RecognitionEvaluator($this->matcher, new PhotoPreparer(), new MatchPolicy(), $this->cards()),
+            new EvaluationStatistics(new MatchPolicy(), new RerankSettings()),
             new SummaryPrinter(),
             new ReportWriter(new CsvEncoder(), new Filesystem()),
+            new EvaluationOptionsFactory(new ChainRerankerFactory(new RerankSettings(), new ServiceLocator($ocr instanceof ScriptedReranker ? [
+                'ocr' => static fn (): ScriptedReranker => $ocr,
+            ] : []), new NullLogger()), new RerankSettings(), $this->projectDir),
         ));
 
         return new CommandTester($command);

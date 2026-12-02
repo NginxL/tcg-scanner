@@ -10,6 +10,9 @@ use App\TcgCardMatching\CardMatcherInterface;
 use App\TcgCardMatching\Document\MatchCandidate;
 use App\TcgCardMatching\MatchPolicy;
 use App\TcgCardMatching\Query\MatchQuery;
+use App\TcgCardMatching\Rerank\RerankCandidate;
+use App\TcgCardMatching\Rerank\RerankVerdict;
+use App\TcgCardMatching\Rerank\SecondOpinion;
 use Symfony\AI\Platform\Message\Content\Image;
 
 final readonly class MatchCardUseCase
@@ -18,6 +21,7 @@ final readonly class MatchCardUseCase
         private CardMatcherInterface $cardMatcher,
         private TcgCardRepositoryInterface $tcgCardRepository,
         private MatchPolicy $policy,
+        private ?SecondOpinion $secondOpinion = null,
     ) {
     }
 
@@ -36,7 +40,39 @@ final readonly class MatchCardUseCase
 
         $candidates = $this->buildCandidateList(\array_slice($shown, 0, $this->policy->maxCandidates));
 
-        return new MatchResult($candidates, $this->shouldAutoSave($candidates));
+        $autoSave = $this->shouldAutoSave($candidates);
+        $verdict = $this->secondOpinion?->ask($image->asBinary(), array_map($this->rerankCandidate(...), $candidates), $autoSave);
+        if (! $verdict instanceof RerankVerdict) {
+            return new MatchResult($candidates, $autoSave);
+        }
+
+        return $this->withVerdict($candidates, $verdict);
+    }
+
+    /**
+     * A pick moves the picked candidate to the front and, with MATCH_RERANK_AUTO_SAVE, makes it the one that is saved.
+     *
+     * @param list<MatchResultCandidate> $candidates
+     */
+    private function withVerdict(array $candidates, RerankVerdict $verdict): MatchResult
+    {
+        $picked = array_find($candidates, static fn (MatchResultCandidate $c): bool => $verdict->pickedFindId !== null && $c->card->getFindId()?->value() === $verdict->pickedFindId);
+        if (! $picked instanceof MatchResultCandidate) {
+            return new MatchResult($candidates, false, RerankVerdict::undecided($verdict->source, $verdict->detail));
+        }
+        $others = array_values(array_filter($candidates, static fn (MatchResultCandidate $c): bool => $c !== $picked));
+
+        return new MatchResult([$picked, ...$others], $this->secondOpinion?->savesPick() ?? false, $verdict);
+    }
+
+    private function rerankCandidate(MatchResultCandidate $candidate): RerankCandidate
+    {
+        return new RerankCandidate(
+            $candidate->card->getFindId()?->value() ?? '',
+            $candidate->card->getName() ?? '',
+            $candidate->card->getImage(),
+            $candidate->score,
+        );
     }
 
     /**
