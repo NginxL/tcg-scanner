@@ -128,7 +128,7 @@ candidates)` returns a `RerankVerdict` with the picked find id (never one outsid
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MATCH_RERANKER` | `none` | `none`, `ocr`, `llm`, or a comma list such as `ocr,llm`: asked in this order until one is sure |
+| `MATCH_RERANKER` | `ocr` | `none`, `ocr`, `llm`, or a comma list such as `ocr,llm`: asked in this order until one is sure |
 | `MATCH_RERANK_AUTO_SAVE` | `1` | `1`: a picked candidate is saved on its own (`autoSave` true); `0`: it only moves to the front and the page asks |
 | `MATCH_OCR_TIMEOUT` | `3` | Seconds that all Tesseract runs of one scan may take together (above 0, at most 30) |
 | `MATCH_LLM_MODELS` | two free OpenRouter models | `<platform>:<model>` entries (`openrouter`, `gemini`) of the `llm` second opinion, asked in order |
@@ -490,8 +490,8 @@ no match for a foreign image, pages); `make release-check mode=demo` does the sa
 - `voyage-multimodal-3.5` is registered by hand in `config/packages/ai.yaml` because the Symfony AI bridge's model
   catalog does not list it yet.
 - Only Weiss Schwarz can be imported (`TcgCardWeissSchwarzLoader`); `CardLoaderInterface` is the extension point.
-- Matching is vector search plus an optional second opinion (`MATCH_RERANKER`, off by default). An LLM-only scan existed once and was removed.
+- Matching is vector search plus a second opinion on unclear scans (`MATCH_RERANKER`, `ocr` by default). An LLM-only scan existed once and was removed.
 - The `/match` page needs a camera with `getUserMedia` (HTTPS, hence Caddy's internal certificate in dev).
-- Match quality depends entirely on the imported embeddings; there is no re-ranking and no fallback when none score
+- Match quality depends entirely on the imported embeddings; the second opinion only re-orders unclear candidates, and there is no fallback when none score
   above `MATCH_MIN_SCORE` (default 0.85). `app:recognition:evaluate` measures it; a synthetic sample set is optimistic
   because the "photographed" pictures are the embedded ones.

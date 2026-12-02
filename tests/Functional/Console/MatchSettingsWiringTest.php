@@ -38,7 +38,7 @@ final class MatchSettingsWiringTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testTheDefaultIsNoSecondOpinion(): void
+    public function testNoneTurnsTheSecondOpinionOff(): void
     {
         $this->set('none');
 
