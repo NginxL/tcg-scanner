@@ -82,6 +82,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The LLM second opinion works with free OpenRouter models that refuse image URLs (404 "No endpoints found that
+  support image URLs"): the same model is asked once more with the candidates by name only and remembered for 24 hours.
+  A 429 for the daily free quota (`free-models-per-day`, per OpenRouter account) cools all free OpenRouter models down
+  until 00:00 UTC instead of `LLM_COOLDOWN`.
 - The card number check of the OCR second opinion no longer misses cards whose rarity starts with a letter that looks
   like a digit (`SR`, `OR`, `BR`) and never picks a cut-off number that is the start of another candidate's number.
 - The card import keeps sets of different games apart: a set with the same name and code in another game, or in

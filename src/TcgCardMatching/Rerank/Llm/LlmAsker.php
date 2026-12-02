@@ -28,6 +28,7 @@ final readonly class LlmAsker
         private ContainerInterface $platforms,
         private LlmPromptBuilder $promptBuilder,
         private LlmAnswerParser $answerParser,
+        private LlmImageUrlSupport $imageUrlSupport,
     ) {
     }
 
@@ -39,10 +40,30 @@ final readonly class LlmAsker
         $platform = $this->platforms->get($model->platform->value);
         \assert($platform instanceof PlatformInterface);
 
-        $messages = $this->promptBuilder->build($jpeg, $candidates, $model->platform);
-        $text = $platform->invoke($this->definition($model), $messages)->asText();
+        $withUrls = $this->imageUrlSupport->accepts($model);
+        try {
+            $text = $this->invoke($platform, $model, $jpeg, $candidates, $withUrls);
+        } catch (\Throwable $e) {
+            if (! $withUrls || ! LlmImageUrlSupport::isRefusal($e->getMessage())) {
+                throw $e;
+            }
+
+            // The endpoint takes no picture URLs: remember that and ask the same model again by name only.
+            $this->imageUrlSupport->markRefused($model);
+            $text = $this->invoke($platform, $model, $jpeg, $candidates, false);
+        }
 
         return $this->answerParser->parse($text, $candidates);
+    }
+
+    /**
+     * @param list<RerankCandidate> $candidates
+     */
+    private function invoke(PlatformInterface $platform, LlmModel $model, string $jpeg, array $candidates, bool $withUrls): string
+    {
+        $messages = $this->promptBuilder->build($jpeg, $candidates, $model->platform, $withUrls);
+
+        return $platform->invoke($this->definition($model), $messages)->asText();
     }
 
     /**

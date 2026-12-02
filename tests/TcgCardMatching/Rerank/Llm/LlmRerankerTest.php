@@ -9,6 +9,7 @@ use App\TcgCardMatching\Rerank\Llm\LlmAsker;
 use App\TcgCardMatching\Rerank\Llm\LlmConfiguration;
 use App\TcgCardMatching\Rerank\Llm\LlmCooldown;
 use App\TcgCardMatching\Rerank\Llm\LlmDailyBudget;
+use App\TcgCardMatching\Rerank\Llm\LlmImageUrlSupport;
 use App\TcgCardMatching\Rerank\Llm\LlmPromptBuilder;
 use App\TcgCardMatching\Rerank\Llm\LlmReranker;
 use App\TcgCardMatching\Rerank\RerankCandidate;
@@ -16,8 +17,10 @@ use App\Tests\Stub\ScriptedLlmPlatform;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\AI\Platform\Exception\RateLimitExceededException;
+use Symfony\AI\Platform\Exception\RuntimeException;
 use Symfony\AI\Platform\Exception\ServerException;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\Exception\TimeoutException;
@@ -40,11 +43,14 @@ final class LlmRerankerTest extends TestCase
 
     private BufferingLogger $logger;
 
+    private MockClock $clock;
+
     #[\Override]
     protected function setUp(): void
     {
         $this->platform = new ScriptedLlmPlatform([]);
         $this->logger = new BufferingLogger();
+        $this->clock = new MockClock('2026-12-02 10:00:00');
     }
 
     #[\Override]
@@ -216,6 +222,94 @@ final class LlmRerankerTest extends TestCase
         self::assertCount(2, $this->platform->asked());
     }
 
+    public function testAModelThatRefusesImageUrlsIsAskedAgainWithoutThemAndRemembered(): void
+    {
+        $refusal = new RuntimeException('Error "404"-- (-): "No endpoints found that support image URLs".');
+        $reranker = $this->reranker([
+            'vendor/model-a:free' => [$refusal, self::PICK_B, self::PICK_B],
+        ], dailyLimit: 10);
+
+        $first = $reranker->rerank('jpeg-bytes', $this->candidates());
+        $second = $reranker->rerank('jpeg-bytes', $this->candidates());
+
+        self::assertSame('card-b', $first->pickedFindId);
+        self::assertSame('llm:openrouter:vendor/model-a:free', $first->source);
+        self::assertSame('card-b', $second->pickedFindId);
+        self::assertSame(['vendor/model-a:free', 'vendor/model-a:free', 'vendor/model-a:free'], $this->platform->asked());
+        $inputs = array_map(serialize(...), $this->platform->inputs());
+        self::assertStringContainsString('images.example.com', ($inputs[0] ?? ''));
+        self::assertStringNotContainsString('images.example.com', ($inputs[1] ?? ''), 'the second request has no picture URLs');
+        self::assertStringContainsString('Sample Card A', ($inputs[1] ?? ''));
+        self::assertStringNotContainsString('images.example.com', ($inputs[2] ?? ''), 'the next photo goes straight without them');
+    }
+
+    public function testTheRetryWithoutImageUrlsCountsAsOnePhotoForTheDailyLimit(): void
+    {
+        $refusal = new RuntimeException('Error "404"-- (-): "No endpoints found that support image URLs".');
+        $reranker = $this->reranker([
+            'vendor/model-a:free' => [$refusal, self::PICK_B, self::PICK_B],
+        ], dailyLimit: 2);
+
+        $reranker->rerank('jpeg-bytes', $this->candidates());
+        $second = $reranker->rerank('jpeg-bytes', $this->candidates());
+        $third = $reranker->rerank('jpeg-bytes', $this->candidates());
+
+        self::assertSame('card-b', $second->pickedFindId);
+        self::assertSame('daily limit reached', $third->detail);
+    }
+
+    public function testAnotherErrorIsNotRetriedWithoutImageUrls(): void
+    {
+        $reranker = $this->reranker([
+            'vendor/model-a:free' => new RuntimeException('Error "404"-- (-): "No such model".'),
+            'vendor/model-b:free' => self::PICK_B,
+        ]);
+
+        $verdict = $reranker->rerank('jpeg-bytes', $this->candidates());
+
+        self::assertSame('llm:openrouter:vendor/model-b:free', $verdict->source);
+        self::assertSame(['vendor/model-a:free', 'vendor/model-b:free'], $this->platform->asked());
+    }
+
+    public function testTheDailyFreeQuotaCoolsEveryFreeModelDownUntilMidnightUtc(): void
+    {
+        $quota = new RateLimitExceededException(null, 'Rate limit exceeded: free-models-per-day-high-balance');
+        $reranker = $this->reranker([
+            'vendor/model-a:free' => [$quota, self::PICK_B],
+            'vendor/model-b:free' => self::PICK_B,
+            'flash-x' => self::PICK_B,
+        ]);
+
+        $first = $reranker->rerank('jpeg-bytes', $this->candidates());
+        $this->clock->sleep(3600 * 13);
+        $second = $reranker->rerank('jpeg-bytes', $this->candidates());
+        $this->clock->sleep(3601);
+        $third = $reranker->rerank('jpeg-bytes', $this->candidates());
+
+        self::assertSame('llm:openrouter:vendor/model-b:free', $first->source);
+        self::assertSame('llm:gemini:flash-x', $second->source, 'model-b shares the quota: 23:00 UTC is still cooling');
+        self::assertSame('llm:openrouter:vendor/model-a:free', $third->source, 'after 00:00 UTC the models are asked again');
+    }
+
+    public function testAnotherRateLimitOnlyCoolsOneModelDownForTheCooldown(): void
+    {
+        $reranker = $this->reranker([
+            'vendor/model-a:free' => new RateLimitExceededException(30, 'Provider returned error'),
+            'vendor/model-b:free' => self::PICK_B,
+        ]);
+
+        $reranker->rerank('jpeg-bytes', $this->candidates());
+        $second = $reranker->rerank('jpeg-bytes', $this->candidates());
+        $this->clock->sleep(601);
+        $reranker->rerank('jpeg-bytes', $this->candidates());
+
+        self::assertSame('llm:openrouter:vendor/model-b:free', $second->source);
+        self::assertSame(
+            ['vendor/model-a:free', 'vendor/model-b:free', 'vendor/model-b:free', 'vendor/model-a:free', 'vendor/model-b:free'],
+            $this->platform->asked(),
+        );
+    }
+
     public function testTheRequestCarriesThePhotoAndTheCandidates(): void
     {
         $this->reranker([
@@ -248,7 +342,7 @@ final class LlmRerankerTest extends TestCase
     }
 
     /**
-     * @param array<string, \Throwable|string> $script the answer of each model by name
+     * @param array<string, \Throwable|string|list<\Throwable|string>> $script the answer of each model by name
      */
     private function reranker(
         array $script,
@@ -263,7 +357,7 @@ final class LlmRerankerTest extends TestCase
 
         return new LlmReranker(
             new LlmConfiguration($models, $openRouterKey, $geminiKey, $timeout, $logger),
-            new LlmCooldown(new ArrayAdapter(), 600),
+            new LlmCooldown(new ArrayAdapter(0, false, 0, 0, $this->clock), 600, $this->clock),
             new LlmAsker(
                 new ServiceLocator([
                     'openrouter' => static fn (): \App\Tests\Stub\ScriptedLlmPlatform => $platform,
@@ -271,6 +365,7 @@ final class LlmRerankerTest extends TestCase
                 ]),
                 new LlmPromptBuilder(),
                 new LlmAnswerParser(),
+                new LlmImageUrlSupport(new ArrayAdapter()),
             ),
             new LlmDailyBudget(
                 new RateLimiterFactory([

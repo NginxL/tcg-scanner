@@ -28,11 +28,11 @@ final readonly class LlmPromptBuilder
     /**
      * @param list<RerankCandidate> $candidates
      */
-    public function build(string $jpeg, array $candidates, LlmPlatform $platform): MessageBag
+    public function build(string $jpeg, array $candidates, LlmPlatform $platform, bool $withPictureUrls = true): MessageBag
     {
         $parts = ['The photo to identify:', new Image($jpeg, 'image/jpeg'), 'The candidates:'];
         foreach ($candidates as $candidate) {
-            array_push($parts, ...$this->describe($candidate, $platform));
+            array_push($parts, ...$this->describe($candidate, $platform, $withPictureUrls));
         }
 
         return new MessageBag(Message::forSystem(self::INSTRUCTION), Message::ofUser(...$parts));
@@ -41,10 +41,10 @@ final readonly class LlmPromptBuilder
     /**
      * @return list<ContentInterface|string>
      */
-    private function describe(RerankCandidate $candidate, LlmPlatform $platform): array
+    private function describe(RerankCandidate $candidate, LlmPlatform $platform, bool $withPictureUrls): array
     {
         $parts = [\sprintf('findId: %s, name: %s', $candidate->findId, $candidate->name)];
-        if ($platform->fetchesImageUrls() && $candidate->imageUrl !== null) {
+        if ($withPictureUrls && $platform->fetchesImageUrls() && $candidate->imageUrl !== null) {
             $parts[] = new ImageUrl($candidate->imageUrl);
         }
 
