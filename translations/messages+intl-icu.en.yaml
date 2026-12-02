@@ -195,6 +195,7 @@ scan:
         group: "Correct the saved card"
         undo: "Undo"
         wrong: "Wrong card"
+    retry: "Try again"
     result:
         recognized: "Card recognized!"
         lookup: "Looking up details..."
@@ -211,6 +212,7 @@ scan:
             card_found: "CARD FOUND - HOLD..."
             saved: "✅ SAVED!"
             select_card: "SELECT CARD..."
+            is_this_your_card: "IS THIS YOUR CARD?"
             remove_card: "REMOVE CARD"
             taking_back: "TAKING BACK..."
             copy_taken_back: "COPY TAKEN BACK"

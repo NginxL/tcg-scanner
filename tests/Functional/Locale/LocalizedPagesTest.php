@@ -231,7 +231,7 @@ final class LocalizedPagesTest extends WebTestCase
         }
         preg_match_all("/(?:this\\.t|setStatus|showError)\\('([a-z_]+)'/", $source, $calls);
         preg_match_all("/LABEL_[A-Z_]+ = '([a-z_]+)'/", $source, $labels);
-        preg_match_all("/'(copy_taken_back_pick|select_card|camera_error|no_camera_demo)'/", $source, $others);
+        preg_match_all("/'(copy_taken_back_pick|select_card|is_this_your_card|camera_error|no_camera_demo)'/", $source, $others);
         $used = array_unique([...$calls[1], ...$labels[1], ...$others[1]]);
         $provided = array_keys($this->messages($this->get('/match', 'en')));
 

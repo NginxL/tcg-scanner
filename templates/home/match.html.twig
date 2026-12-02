@@ -27,6 +27,7 @@
         card_found: 'scan.js.status.card_found'|trans,
         saved: 'scan.js.status.saved'|trans,
         select_card: 'scan.js.status.select_card'|trans,
+        is_this_your_card: 'scan.js.status.is_this_your_card'|trans,
         remove_card: 'scan.js.status.remove_card'|trans,
         taking_back: 'scan.js.status.taking_back'|trans,
         copy_taken_back: 'scan.js.status.copy_taken_back'|trans,
@@ -86,6 +87,7 @@
         <div id="ui-layer" data-scan-target="uiLayer">
             <!-- shown in 'choosing' state -->
             <div id="choices-list" data-scan-target="choices"></div>
+            <button type="button" id="retry-btn" data-scan-target="retryButton" data-action="click->scan#retry" hidden>{{ 'scan.retry'|trans }}</button>
 
             <!-- shown in 'success'/'confirmed' state -->
             <div id="card-result" data-scan-target="result">

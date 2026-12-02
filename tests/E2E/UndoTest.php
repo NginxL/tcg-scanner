@@ -142,6 +142,34 @@ final class UndoTest extends PantherTestCase
         self::assertSame(1, $client->executeScript('return window.matchRequests'), 'a correction makes no second match request');
     }
 
+    public function testAClearMatchWithARunnerUpIsSavedOnItsOwnAndWrongCardOffersTheRunnerUp(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->request('GET', '/match?_test=1');
+        $this->waitForReadyState($client);
+        $this->stubMatch($client, [self::$cardA, self::$cardB], autoSave: true);
+
+        $client->executeScript("window.tcgActor.send({ type: 'SCAN_TICK' })");
+        // No choice list: the server says the first candidate is clear
+        $client->waitForElementToContain('#status-indicator', 'CARD FOUND', 8);
+        self::assertSame(1, $this->quantityOf(self::$cardA), 'the best candidate was saved on its own');
+        self::assertSame(0, $this->quantityOf(self::$cardB));
+
+        // It was the wrong one: the runner-up of the same match is offered, with no second match request
+        self::assertTrue($this->isShown($client, 'wrong-card-btn'));
+        $client->findElement(WebDriverBy::id('wrong-card-btn'))->click();
+        $client->waitForElementToContain('#status-indicator', 'PICK THE RIGHT CARD', 8);
+        self::assertSame(0, $this->quantityOf(self::$cardA));
+        $choices = $client->getCrawler()->filter('#choices-list .choice-btn');
+        self::assertCount(1, $choices);
+        self::assertSame('E2E-UNDO-002 RR', $choices->attr('data-find-id'));
+
+        $client->findElement(WebDriverBy::cssSelector('#choices-list .choice-btn'))->click();
+        $client->waitForElementToContain('#status-indicator', 'CARD FOUND', 8);
+        self::assertSame(1, $this->quantityOf(self::$cardB));
+        self::assertSame(1, $client->executeScript('return window.matchRequests'));
+    }
+
     private function quantityOf(TcgCard $card): int
     {
         return Sql::int(self::$em->getConnection()->fetchOne(
@@ -167,7 +195,7 @@ final class UndoTest extends PantherTestCase
      *
      * @param list<TcgCard> $cards
      */
-    private function stubMatch(Client $client, array $cards): void
+    private function stubMatch(Client $client, array $cards, ?bool $autoSave = null): void
     {
         $candidates = [];
         foreach ($cards as $index => $card) {
@@ -179,12 +207,19 @@ final class UndoTest extends PantherTestCase
                 ],
             ];
         }
+        // Without $autoSave the answer has no such field, like before the server decided
+        $answer = $autoSave === null ? [
+            'candidates' => $candidates,
+        ] : [
+            'candidates' => $candidates,
+            'autoSave' => $autoSave,
+        ];
         $client->executeScript(
             'window.matchRequests = 0; const realFetch = window.fetch.bind(window);'
             . 'window.fetch = (url, opts) => {'
             . '    if (typeof url === "string" && url.endsWith("/api/match")) {'
             . '        window.matchRequests++;'
-            . '        return Promise.resolve(new Response(JSON.stringify({ candidates: ' . json_encode($candidates, JSON_THROW_ON_ERROR) . ' }),'
+            . '        return Promise.resolve(new Response(JSON.stringify(' . json_encode($answer, JSON_THROW_ON_ERROR) . '),'
             . '            { status: 200, headers: { "Content-Type": "application/json" } }));'
             . '    }'
             . '    return realFetch(url, opts);'

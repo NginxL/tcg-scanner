@@ -20,7 +20,7 @@ The page has no inline script or style (it runs under a strict Content-Security-
 | `assets/scan/frames.js`, `detector.js` | Reading pixels from the video; background learning, card presence and motion |
 | `assets/scan/zoom.js` | Pinch-to-zoom |
 
-Values that Twig used to write into the script reach the controller as Stimulus values (`stimulus_controller()` in the template renders `data-scan-login-url-value`, `-match-url-value`, `-confirm-url-value`, `-undo-url-value`, `-csrf-token-value`, `-csrf-header-value` and `-demo-value` on `<body>`). In demo mode `<body>` also has the class `is-demo`, which the stylesheet uses for the sample strip. With `?_test=1` in the URL the controller exposes the state machine as `window.tcgActor` for the browser E2E test.
+Values that Twig used to write into the script reach the controller as Stimulus values (`stimulus_controller()` in the template renders `data-scan-login-url-value`, `-match-url-value`, `-confirm-url-value`, `-undo-url-value`, `-csrf-token-value`, `-csrf-header-value` and `-demo-value` on `<body>`). In demo mode `<body>` also has the class `is-demo`, which the stylesheet uses for the sample strip. While the result panel (result, choices or question) shows, the strip is hidden (`visibility`, so nothing moves): the panel would cover it, and a sample can only be tapped when the machine is idle anyway. The sample cards give every outcome of the scan page with the default thresholds: Cinder Fox is saved on its own, Tidal Warden is saved on its own with Velvet Tide as runner-up ("Wrong card" offers it), Glass Comet and Quartz Sprite are too close (both offered), Salt Pilgrim is a poor scan (one candidate, "Is this your card?"); see [architecture.md](architecture.md#demo-mode). With `?_test=1` in the URL the controller exposes the state machine as `window.tcgActor` for the browser E2E test.
 
 ## Flow
 
@@ -33,8 +33,9 @@ camera opens
        no candidate above the server's score threshold -> "NO MATCH", then idle
        request failed -> "SERVICE ERROR" / "TOO MANY REQUESTS", then idle
        daily budget used up (503 + Retry-After) -> "DAILY LIMIT REACHED", scanner stops until reload
-       one candidate    -> confirmed right away
-       several          -> user picks one
+       "autoSave": true  -> the best candidate is saved right away
+       "autoSave": false -> the candidates are shown, also a single one ("Is this your card?"): tap one to save it,
+                            or "Try again"
   -> POST /api/match/confirm adds the card to the user's collection (one more copy if it is already there)
   -> progress bar (2.5 s), then "SAVED!", after 3 s "REMOVE CARD" until the card has left the frame, then idle again
      (Undo and "Wrong card" are available from the saved card until the machine is idle again)
@@ -46,7 +47,17 @@ Without a camera, or after the permission prompt was declined, the status line s
 
 ## State machine
 
-The page is driven by an XState v5 machine with the states `idle`, `stabilizing`, `scanning`, `choosing`, `confirming`, `failed` (error message, then back to `idle`), `limitReached` (final), `success`, `confirmed`, `awaitingRemoval`, `undoing` and `undone`. Events: `SCAN_TICK` (card present), `CARD_REMOVED` (motion detected), `CARD_CHOSEN` (user picked a candidate), `CONFIRMED` (progress bar finished), `CARD_GONE` (presence check: the card is no longer in the frame), `SAMPLE_PICKED` (demo), `UNDO` (Undo or "Wrong card" was tapped, field `reselect`).
+The page is driven by an XState v5 machine with the states `idle`, `stabilizing`, `scanning`, `choosing` (the user decides), `confirming`, `failed` (error message, then back to `idle`), `limitReached` (final), `success`, `confirmed`, `awaitingRemoval`, `undoing` and `undone`. Events: `SCAN_TICK` (card present), `CARD_REMOVED` (motion detected), `CARD_CHOSEN` (user picked a candidate), `RETRY` ("Try again" tapped), `CONFIRMED` (progress bar finished), `CARD_GONE` (presence check: the card is no longer in the frame), `SAMPLE_PICKED` (demo), `UNDO` (Undo or "Wrong card" was tapped, field `reselect`).
+
+### When a match is saved on its own
+
+The answer of `POST /api/match` carries `autoSave`, decided on the server by `MatchPolicy`: true when the best score is at least `MATCH_AUTO_SAVE_SCORE` (default 0.90) and leads the second best by at least `MATCH_AUTO_SAVE_MARGIN` (default 0.03); a single candidate has no runner-up and always leads. The machine does not weigh scores and has no thresholds. After `scanning`:
+
+- `autoSave` true: `confirming` with the first candidate, then `success` as before (progress bar, Undo, "Wrong card" when there are other candidates).
+- `autoSave` false and at least one candidate: `choosing`. The candidates are buttons (name and score, a tap saves that card, the event `CARD_CHOSEN`) and a button "Try again" (`#retry-btn`, event `RETRY`) is shown below them. With one candidate the status line says `IS THIS YOUR CARD?` (the question), with several `SELECT CARD...`. `RETRY` saves nothing: with a camera it goes to `awaitingRemoval` (the card must leave the frame, otherwise the same picture would be sent again and cost another recognition call), without a camera to `idle`. Motion (`CARD_REMOVED`) also ends `choosing`.
+- no candidate: `NO MATCH` as before.
+
+An answer without the `autoSave` field (not sent by this server) keeps the old rule: one candidate is saved, several are chosen from.
 
 ### Undo and correction
 
@@ -75,7 +86,6 @@ In `assets/scan/config.js`.
 | `ERROR_DISPLAY` | 2500 ms | Time an error message stays in the status line before `failed` returns to `idle` |
 | `MOTION_THRESHOLD` | 0.12 | Fraction of changed pixels that counts as motion |
 | `CARD_PRESENT_THRESHOLD` | 0.18 | Fraction of pixels differing from the background that counts as a card |
-| `MIN_SCORE` | 0.85 | Declared but not used; the 0.85 threshold is applied on the server |
 | `BG_LEARN_DURATION` | 3000 ms | Background learning time |
 | `BG_LEARN_ALPHA` | 0.1 | Weight of new frames in the background model |
 
@@ -88,4 +98,4 @@ In `assets/scan/config.js`.
 
 ## Server side
 
-`POST /api/match` is rate limited (`api_match`, 20 requests per minute and user) and every call to Voyage counts against the daily budget (`VOYAGE_DAILY_LIMIT`, see [architecture.md](architecture.md#matching)). The image is embedded with the Voyage multimodal model and matched against the MongoDB vector index; the response contains `candidates` (score, `tcgCard.name`, `tcgCard.findId`), already filtered to scores above 0.85. See [architecture.md](architecture.md#matching) for the matching pipeline.
+`POST /api/match` is rate limited (`api_match`, 20 requests per minute and user) and every call to Voyage counts against the daily budget (`VOYAGE_DAILY_LIMIT`, see [architecture.md](architecture.md#matching)). The image is embedded with the Voyage multimodal model and matched against the MongoDB vector index; the response contains `candidates` (score, `tcgCard.name`, `tcgCard.findId`), already filtered to scores above `MATCH_MIN_SCORE` (default 0.85) and cut at `MATCH_MAX_CANDIDATES` (default 5), and `autoSave` (see above). The thresholds are server configuration (`.env`), not constants of the page. See [architecture.md](architecture.md#matching) for the matching pipeline.

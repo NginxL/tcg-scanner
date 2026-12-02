@@ -9,10 +9,12 @@ use App\Shared\TcgCard\Entity\TcgCard;
 final readonly class MatchResult
 {
     /**
-     * @param list<MatchResultCandidate> $candidates
+     * @param list<MatchResultCandidate> $candidates best first
+     * @param bool $autoSave whether the best candidate is clear enough to be saved without asking (see MatchPolicy)
      */
     public function __construct(
         public array $candidates,
+        public bool $autoSave = false,
     ) {
     }
 

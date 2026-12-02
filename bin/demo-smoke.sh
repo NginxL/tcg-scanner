@@ -13,8 +13,12 @@ demo_email="${DEMO_EMAIL:-demo@example.com}"
 demo_password="${DEMO_PASSWORD:-demo-password-2026}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sample_file="${root_dir}/demo/images/emb-001.png"
-# Name of the card of that image in demo/cards.json
-expected_name="$(sed -n 's/.*"name": *"\([^"]*\)".*"image": *"emb-001\.png".*/\1/p' "${root_dir}/demo/cards.json")"
+
+# Name of the card of an image in demo/cards.json
+card_name() {
+    sed -n "s/.*\"name\": *\"\([^\"]*\)\".*\"image\": *\"$1\".*/\1/p" "${root_dir}/demo/cards.json"
+}
+expected_name="$(card_name emb-001.png)"
 
 work_dir="$(mktemp -d)"
 trap 'rm -rf "${work_dir}"' EXIT
@@ -83,6 +87,24 @@ api_headers=(--header "Origin: ${base_url}" --header "X-CSRF-Token: ${api_token}
 curl "${curl_opts[@]}" --cookie "${jar}" "${api_headers[@]}" --form "image=@${sample_file};type=image/png" "${base_url}/api/match" > "${work_dir}/match.json"
 grep -q "\"${expected_name}\"" "${work_dir}/match.json" || fail "sample image: expected the card \"${expected_name}\", got: $(cat "${work_dir}/match.json")"
 ok "sample image is matched to \"${expected_name}\""
+# A clear match: the server says that the scan page may save it on its own.
+grep -q '"autoSave":true' "${work_dir}/match.json" || fail "sample image: expected \"autoSave\":true, got: $(cat "${work_dir}/match.json")"
+ok "a clear match is marked autoSave"
+
+# Two sample cards that look alike are each other's runner-up and the match is not clear enough to save unasked;
+# a poorly scanned card is a single candidate that is not sure either (see "similarTo" and "scanScore" in cards.json).
+ambiguous_name="$(card_name emb-004.png)"
+ambiguous_other="$(card_name emb-008.png)"
+[ -n "${ambiguous_name}" ] && [ -n "${ambiguous_other}" ] || fail "cannot read the names of emb-004.png and emb-008.png from demo/cards.json"
+curl "${curl_opts[@]}" --cookie "${jar}" "${api_headers[@]}" --form "image=@${root_dir}/demo/images/emb-004.png;type=image/png" "${base_url}/api/match" > "${work_dir}/ambiguous.json"
+grep -q "\"${ambiguous_name}\"" "${work_dir}/ambiguous.json" && grep -q "\"${ambiguous_other}\"" "${work_dir}/ambiguous.json" || fail "look-alike: expected \"${ambiguous_name}\" and \"${ambiguous_other}\", got: $(cat "${work_dir}/ambiguous.json")"
+grep -q '"autoSave":false' "${work_dir}/ambiguous.json" || fail "look-alike: expected \"autoSave\":false, got: $(cat "${work_dir}/ambiguous.json")"
+ok "look-alike sample cards are both offered and not saved on their own"
+unsure_name="$(card_name emb-009.png)"
+[ -n "${unsure_name}" ] || fail "cannot read the name of emb-009.png from demo/cards.json"
+curl "${curl_opts[@]}" --cookie "${jar}" "${api_headers[@]}" --form "image=@${root_dir}/demo/images/emb-009.png;type=image/png" "${base_url}/api/match" > "${work_dir}/unsure.json"
+grep -q "\"${unsure_name}\"" "${work_dir}/unsure.json" && grep -q '"autoSave":false' "${work_dir}/unsure.json" || fail "poor scan: expected \"${unsure_name}\" with \"autoSave\":false, got: $(cat "${work_dir}/unsure.json")"
+ok "a poorly scanned sample card is a single candidate that asks"
 
 # 4. Any other image yields no candidates and the demo notice (1x1 PNG).
 printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==' | base64 -d > "${work_dir}/other.png"

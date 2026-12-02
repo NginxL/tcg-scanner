@@ -8,45 +8,59 @@ use App\Shared\TcgCard\Entity\TcgCard;
 use App\Shared\TcgCard\Repository\TcgCardRepositoryInterface;
 use App\TcgCardMatching\CardMatcherInterface;
 use App\TcgCardMatching\Document\MatchCandidate;
+use App\TcgCardMatching\MatchPolicy;
 use App\TcgCardMatching\Query\MatchQuery;
 use Symfony\AI\Platform\Message\Content\Image;
 
 final readonly class MatchCardUseCase
 {
-    private const float SCORE_THRESHOLD = 0.85;
-
     public function __construct(
         private CardMatcherInterface $cardMatcher,
         private TcgCardRepositoryInterface $tcgCardRepository,
+        private MatchPolicy $policy,
     ) {
     }
 
     public function __invoke(Image $image): MatchResult
     {
-        $scannedImage = $image->asDataUrl();
-        $allMatches = $this->cardMatcher->match(new MatchQuery(null, $scannedImage));
-        $highScore = array_values(array_filter(
+        $allMatches = $this->cardMatcher->match(new MatchQuery(null, $image->asDataUrl()));
+        $shown = array_values(array_filter(
             $allMatches,
-            static fn (MatchCandidate $c): bool => $c->score > self::SCORE_THRESHOLD,
+            fn (MatchCandidate $c): bool => $this->policy->isShown($c->score),
         ));
+        usort($shown, static fn (MatchCandidate $a, MatchCandidate $b): int => $b->score <=> $a->score);
 
-        if ($highScore === []) {
+        if ($shown === []) {
             return new MatchResult([]);
         }
 
-        return new MatchResult($this->buildCandidateList($highScore));
+        $candidates = $this->buildCandidateList(\array_slice($shown, 0, $this->policy->maxCandidates));
+
+        return new MatchResult($candidates, $this->shouldAutoSave($candidates));
     }
 
     /**
-     * @param list<MatchCandidate> $highScore
+     * @param list<MatchResultCandidate> $candidates best first
+     */
+    private function shouldAutoSave(array $candidates): bool
+    {
+        if ($candidates === []) {
+            return false;
+        }
+
+        return $this->policy->shouldAutoSave($candidates[0]->score, ($candidates[1] ?? null)?->score);
+    }
+
+    /**
+     * @param list<MatchCandidate> $shown
      * @return list<MatchResultCandidate>
      */
-    private function buildCandidateList(array $highScore): array
+    private function buildCandidateList(array $shown): array
     {
-        $cardsByFindId = $this->loadCardsByFindId($highScore);
+        $cardsByFindId = $this->loadCardsByFindId($shown);
 
         $candidates = [];
-        foreach ($highScore as $candidate) {
+        foreach ($shown as $candidate) {
             $card = $cardsByFindId[$candidate->tcgCard->findId] ?? null;
             if ($card !== null) {
                 $candidates[] = new MatchResultCandidate($candidate->score, $card);
@@ -57,12 +71,12 @@ final readonly class MatchCardUseCase
     }
 
     /**
-     * @param list<MatchCandidate> $highScore
+     * @param list<MatchCandidate> $shown
      * @return array<string, TcgCard>
      */
-    private function loadCardsByFindId(array $highScore): array
+    private function loadCardsByFindId(array $shown): array
     {
-        $findIds = array_map(static fn (MatchCandidate $c): string => $c->tcgCard->findId, $highScore);
+        $findIds = array_map(static fn (MatchCandidate $c): string => $c->tcgCard->findId, $shown);
         $cardsByFindId = [];
         foreach ($this->tcgCardRepository->findBy([
             'findId' => $findIds,

@@ -12,7 +12,9 @@ use App\Shared\TcgCard\ValueObject\CardNumber;
 use App\Shared\TcgCard\ValueObject\Rarity;
 use App\TcgCardMatching\Budget\DailyRecognitionBudget;
 use App\TcgCardMatching\CardMatcherInterface;
+use App\TcgCardMatching\Document\MatchCandidate;
 use App\TcgCardMatching\Exception\VectorizationFailedException;
+use App\TcgCardMatching\MatchPolicy;
 use App\TcgCardMatching\Query\MatchQuery;
 use App\TcgCardMatching\Query\MatchQueryHandler;
 use App\TcgCardMatching\UseCase\ConfirmMatchUseCase;
@@ -171,6 +173,9 @@ final class ApiMatchControllerTest extends WebTestCase
         assert(isset($tcgCard['name'], $tcgCard['findId']));
         self::assertSame('Test Cinder Fox', $tcgCard['name']);
         self::assertSame(self::FIND_ID, $tcgCard['findId']);
+        // The stored vector is the query vector (score 1.0) and nothing else is stored: clear enough to save
+        self::assertArrayHasKey('autoSave', $data);
+        self::assertTrue($data['autoSave'], 'The scan page saves a clear match on its own when "autoSave" is true');
 
         // /api/match no longer writes to collection — assert no write happened
         $em = self::getContainer()->get(EntityManagerInterface::class);
@@ -207,6 +212,8 @@ final class ApiMatchControllerTest extends WebTestCase
 
         self::assertArrayHasKey('candidates', $data);
         self::assertSame([], $data['candidates'], 'Empty DB must return empty candidates array, never null');
+        self::assertArrayHasKey('autoSave', $data);
+        self::assertFalse($data['autoSave'], 'Without a candidate there is nothing to save');
     }
 
     public function testConfirmEndpointAddsCardToCollection(): void
@@ -616,7 +623,7 @@ final class ApiMatchControllerTest extends WebTestCase
                 throw new \RuntimeException('mongodb://root:s3cr3t@mongodb:27017 refused connection');
             }
         };
-        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, self::createStub(TcgCardRepositoryInterface::class)));
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, self::createStub(TcgCardRepositoryInterface::class), new MatchPolicy()));
 
         $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
             'image' => $this->createTestJpeg(),
@@ -635,7 +642,7 @@ final class ApiMatchControllerTest extends WebTestCase
                 throw VectorizationFailedException::fromPrevious('Failed to vectorize', new \RuntimeException('Voyage key abc rejected'));
             }
         };
-        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, self::createStub(TcgCardRepositoryInterface::class)));
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, self::createStub(TcgCardRepositoryInterface::class), new MatchPolicy()));
 
         $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
             'image' => $this->createTestJpeg(),
@@ -667,6 +674,111 @@ final class ApiMatchControllerTest extends WebTestCase
         );
 
         $this->assertGenericServerError($client);
+    }
+
+    /**
+     * @return iterable<string, array{list<float>, bool}>
+     */
+    public static function scoresAndTheirDecision(): iterable
+    {
+        yield 'clear winner, weak runner-up' => [[0.97, 0.86], true];
+        yield 'close runner-up' => [[0.97, 0.96], false];
+        yield 'single weak match' => [[0.88], false];
+        yield 'single clear match' => [[0.97], true];
+    }
+
+    /**
+     * @param list<float> $scores
+     */
+    #[DataProvider('scoresAndTheirDecision')]
+    public function testTheAnswerCarriesTheDecisionToSaveOnItsOwn(array $scores, bool $autoSave): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $this->useCandidates($scores);
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+
+        self::assertResponseIsSuccessful();
+        /** @var array{candidates: list<array{score: float, tcgCard: array{name: string, findId: string}}>, autoSave: bool} $data */
+        $data = json_decode((string) $client->getResponse()->getContent(), true);
+        self::assertSame($autoSave, $data['autoSave']);
+        self::assertSame($scores, array_column($data['candidates'], 'score'), 'every candidate above the minimum is returned, best first');
+        $first = $data['candidates'][0] ?? self::fail('No candidate');
+        self::assertSame('Sample Card 0', $first['tcgCard']['name']);
+        self::assertSame('SAMPLE-0 R', $first['tcgCard']['findId']);
+        self::assertSame(['candidates', 'autoSave'], array_keys($data), 'the existing fields stay, "autoSave" is the one new field');
+    }
+
+    public function testAtMostFiveCandidatesAreReturnedAndLowScoresAreCut(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $this->useCandidates([0.99, 0.95, 0.93, 0.91, 0.89, 0.87, 0.85, 0.60]);
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+
+        /** @var array{candidates: list<array{score: float}>, autoSave: bool} $data */
+        $data = json_decode((string) $client->getResponse()->getContent(), true);
+        self::assertSame([0.99, 0.95, 0.93, 0.91, 0.89], array_column($data['candidates'], 'score'));
+        self::assertTrue($data['autoSave']);
+    }
+
+    public function testScoresAtOrBelowTheMinimumAreNoMatch(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $this->useCandidates([0.85, 0.80]);
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('{"candidates":[],"autoSave":false}', $client->getResponse()->getContent());
+    }
+
+    /**
+     * Replaces the use case with one whose matcher returns candidates with these scores (cards "Sample Card 0", ...).
+     *
+     * @param list<float> $scores
+     */
+    private function useCandidates(array $scores): void
+    {
+        $candidates = [];
+        $cards = [];
+        foreach ($scores as $index => $score) {
+            $card = new TcgCardEntity()
+                ->setName('Sample Card ' . $index)
+                ->setCardNumber(new CardNumber('SAMPLE-' . $index))
+                ->setRarity(new Rarity('R'));
+            $cards[] = $card;
+            $candidate = new MatchCandidate();
+            $candidate->score = $score;
+            $candidate->tcgCard = new TcgCardDocument('SAMPLE-' . $index . ' R', 'Sample Card ' . $index, []);
+            $candidates[] = $candidate;
+        }
+        $matcher = new readonly class($candidates) implements CardMatcherInterface {
+            /**
+             * @param list<MatchCandidate> $candidates
+             */
+            public function __construct(
+                private array $candidates,
+            ) {
+            }
+
+            public function match(MatchQuery $query): array
+            {
+                return $this->candidates;
+            }
+        };
+        $repository = self::createStub(TcgCardRepositoryInterface::class);
+        $repository->method('findBy')->willReturn($cards);
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, $repository, new MatchPolicy()));
     }
 
     private function assertGenericServerError(KernelBrowser $client): void
@@ -714,8 +826,9 @@ final class ApiMatchControllerTest extends WebTestCase
             self::getContainer()->get(DocumentManager::class),
             new NullLogger(),
             new DailyRecognitionBudget($factory, $limit, new NullLogger()),
+            new MatchPolicy(),
         );
-        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($handler, self::getContainer()->get(TcgCardRepositoryInterface::class)));
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($handler, self::getContainer()->get(TcgCardRepositoryInterface::class), new MatchPolicy()));
     }
 
     /**

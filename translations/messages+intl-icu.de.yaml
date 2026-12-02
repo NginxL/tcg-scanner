@@ -195,6 +195,7 @@ scan:
         group: "Gespeicherte Karte korrigieren"
         undo: "Rückgängig"
         wrong: "Falsche Karte"
+    retry: "Nochmal versuchen"
     result:
         recognized: "Karte erkannt!"
         lookup: "Details werden geladen ..."
@@ -211,6 +212,7 @@ scan:
             card_found: "KARTE GEFUNDEN - HALTEN ..."
             saved: "✅ GESPEICHERT!"
             select_card: "KARTE WÄHLEN ..."
+            is_this_your_card: "IST DAS DEINE KARTE?"
             remove_card: "KARTE ENTFERNEN"
             taking_back: "WIRD ZURÜCKGENOMMEN ..."
             copy_taken_back: "EXEMPLAR ZURÜCKGENOMMEN"
