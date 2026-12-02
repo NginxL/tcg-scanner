@@ -9,6 +9,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `app:recognition:evaluate <folder>` measures how often the scanner finds the right card. The folder holds photos and
+  a `manifest.csv` (`file,find_id`); every photo is prepared like the scan page does (800 px JPEG, quality 0.92, EXIF
+  orientation applied), embedded (one paid Voyage call per photo) and matched by the same matcher as `/api/match`, with
+  the candidates kept before the `MATCH_MIN_SCORE` cut (it asks the vector search for ten candidates, independent of
+  `MATCH_MAX_CANDIDATES`, so `--top` up to 10 works). The command prints top-1 and top-K hit rates (`--top`), the score of the
+  right card and of the best wrong card (quartiles), the margin between the best and the second candidate for hits and
+  misses, and what an auto-save score from 0.80 to 0.98 would have done (auto-saved, right, wrong, offered to
+  pick, no match). `--report=FILE.csv|.json` writes one row per photo (it holds card keys and stays on your disk),
+  `--limit`, `--dry-run`. The manifest is validated before any call (missing file, unknown card, card without
+  embedding, duplicate row). The cost guard prints the number of paid calls, refuses more than `--max-calls` (300),
+  asks for confirmation unless `--no-interaction`, and reports the calls it made; these calls are not counted against
+  `VOYAGE_DAILY_LIMIT`. An empty vector index or a search index that is not ready is reported before any call.
+- `app:recognition:make-sample-set [<folder>]` draws a synthetic photo set from the card pictures of random cards that
+  have an embedding (`--count`, `--variants`, `--difficulty=easy|medium|hard`, `--seed`, `--game`): the card smaller on a
+  plain, gradient or noisy background, rotated, tilted, with brightness, contrast and colour shift, blur, a glare spot
+  and JPEG compression. Downloads are https only, refuse private network addresses and have size and time limits.
+  The set is optimistic (the photographed pictures are the embedded ones); real photos are the reference.
+- `make eval-recognition dir=<folder>` and `make sample-set`, and [docs/recognition-evaluation.md](docs/recognition-evaluation.md)
+  (how to take photos, the manifest, how to read the numbers, privacy of the report).
 - The scan page saves a match on its own only when it is clear: the answer of `POST /api/match` has a new field
   `autoSave`, true when the best score is at least `MATCH_AUTO_SAVE_SCORE` (default 0.90) and leads the second best by
   at least `MATCH_AUTO_SAVE_MARGIN` (default 0.03; a single candidate has no runner-up). The decision is made in PHP

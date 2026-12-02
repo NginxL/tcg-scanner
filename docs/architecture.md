@@ -147,6 +147,35 @@ entry). A card the user does not own is not changed: the answer is `quantity: 0`
 `{"tcgCard": {"name", "findId", "quantity"}, "removed": bool}`. It uses the same token id and header as the confirm
 call (`api_match`, `X-CSRF-Token`) and the same error format.
 
+## Measuring the recognition
+
+`app:recognition:evaluate` and `app:recognition:make-sample-set` (`src/TcgCardMatching/Console`, logic in
+`src/TcgCardMatching/Evaluation`) turn a folder of photos into hit rates; usage and how to read the numbers are in
+[recognition-evaluation.md](recognition-evaluation.md). How they fit in:
+
+- **Same pipeline as the web.** `PhotoPreparer` draws a photo at 800 px width and encodes a JPEG with quality 92, the
+  numbers of `assets/scan/frames.js` (a unit test compares them), after applying the EXIF orientation. The question goes
+  to `MatchQueryHandler` through `CardMatcherInterface`, one embedding request per photo; `RecognitionEvaluator` keeps
+  the raw candidates (best first) and does not apply the `MATCH_MIN_SCORE` cut of `MatchCardUseCase`. The matcher service uses its own `MatchPolicy`
+  (`app.evaluation_match_policy`) with `RecognitionEvaluator::CANDIDATES` = 10 candidates, so `--top` is not capped by
+  the web's `MATCH_MAX_CANDIDATES`; `EvaluationStatistics` replays the web's decision (`MatchPolicy::isShown`,
+  `shouldAutoSave`, the web's min score, margin and candidate count) for every auto-save score. `EvaluationStatistics` computes
+  the rates, the score distributions and the threshold table from the candidate lists (pure, unit-tested with fixed
+  lists); `SummaryPrinter` and `ReportWriter` (CSV or JSON) output them.
+- **Own budget.** The evaluation asks the service `app.evaluation_matcher` (`config/services.yaml`): a
+  `MatchQueryHandler` whose budget is `CountingRecognitionBudget`, which never refuses and only counts the calls that
+  were started. The daily cap of the web app (`DailyRecognitionBudget`, `VOYAGE_DAILY_LIMIT`) protects the web from a
+  runaway scanner and is neither used nor reduced; the command prints the counted calls instead, asks before it starts
+  and refuses more than `--max-calls` (default 300).
+- **Checks before any paid call.** `ManifestReader` validates `manifest.csv` against the folder and the card store
+  (`EmbeddedCardCatalogInterface`, implemented on MongoDB by `MongoEmbeddedCardCatalog`), and the command checks that
+  cards have embeddings and that the `default` search index is queryable. Three failed photos in a row stop the run.
+- **Sample set.** `SampleSetBuilder` draws random embedded cards (seeded `Random\Randomizer`), `CardImageDownloader`
+  fetches the first picture (https only, `NoPrivateNetworkHttpClient`, size and time limits, content checked as image)
+  and `CardPhotoSimulator` draws the photo with GD: background, keystone tilt, rotation, brightness, contrast, colour,
+  blur, glare and JPEG compression, strength from `Difficulty`. The php image has GD, not Imagick. The set and the
+  report stay on the disk of the operator; card pictures are never kept or committed.
+
 ## Collection
 
 `User/Entity/CollectionEntry` is one row of `user_tcg_card`: user, card, `quantity` (at least 1, also a database
@@ -275,7 +304,8 @@ rarity, its games and sets (`TcgSetRepository::findByCard()`, one query) and the
 ```
 src/
   Controller/          HTTP layer: match page and API, browse, collection, login, registration
-  TcgCardMatching/     MatchPolicy (thresholds), Console/, Query/ (MatchQueryHandler), UseCase/ (match, confirm), Document/ (MongoDB results), ValueObject/
+  TcgCardMatching/     MatchPolicy (thresholds), Query/ (MatchQueryHandler), UseCase/ (match, confirm), Document/ (MongoDB
+                       results), ValueObject/, Console/ + Evaluation/ (match settings, recognition evaluation, sample sets)
   Import/              TcgCard/ (loader, reader, service, commands), Console/ (index command), MarketPrice/ (entity only)
   Shared/TcgCard/      Entity/, Document/, Repository/, ValueObject/ (FindId, CardNumber, Rarity), Doctrine/ (DBAL types)
   Shared/Http/         ApiExceptionSubscriber
@@ -348,6 +378,7 @@ not registered. `demo/` and `.env.demo` are not part of the production image.
 | Location | Kind | Needs |
 |---|---|---|
 | `tests/Shared`, `tests/User`, `tests/Import` | unit tests (value objects, Doctrine types, forms, JSON reader) | nothing |
+| `tests/TcgCardMatching` | unit tests: budget, query handler, the evaluation (statistics, manifest, photo preparation, sample set, both commands with stub matcher and catalog) | nothing |
 | `tests/Demo` | unit tests for the demo catalogue and vectorizer, and a kernel test of the `demo` environment's wiring | nothing |
 | `tests/Functional` | controller and console tests (`WebTestCase`), including the import commands and the sign-up path | PostgreSQL, MongoDB |
 | `tests/Integration` | vector search against a real index, with a fixed vectorizer (`tests/Stub`); repositories | PostgreSQL, MongoDB Atlas Local |
@@ -380,4 +411,5 @@ no match for a foreign image, pages); `make release-check mode=demo` does the sa
 - Matching is vector search only. An LLM-based scan existed once, was removed, and is on the roadmap.
 - The `/match` page needs a camera with `getUserMedia` (HTTPS, hence Caddy's internal certificate in dev).
 - Match quality depends entirely on the imported embeddings; there is no re-ranking and no fallback when none score
-  above `MATCH_MIN_SCORE` (default 0.85).
+  above `MATCH_MIN_SCORE` (default 0.85). `app:recognition:evaluate` measures it; a synthetic sample set is optimistic
+  because the "photographed" pictures are the embedded ones.

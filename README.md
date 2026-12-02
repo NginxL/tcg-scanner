@@ -135,6 +135,11 @@ continues with the next one and exits non-zero. It can be re-run: it only touche
 
 **Match.** Open `/match`, allow camera access and hold a card in front of the camera.
 
+**Measure.** How often does the scanner find the right card? `make sample-set` draws synthetic phone photos of
+your cards for a first (optimistic) number, `make eval-recognition dir=<folder>` turns a folder of photos plus a
+`manifest.csv` into hit rates, scores and a threshold table. It makes one paid Voyage call per photo, asks before it
+starts and says how many calls it made. See [docs/recognition-evaluation.md](docs/recognition-evaluation.md).
+
 **Use it from a phone.** The dev stack listens on `127.0.0.1` only. To reach it from a phone on a network you trust,
 put `APP_BIND_ADDRESS=0.0.0.0` into `.env.local` and run `make down && make up`. Caddy answers for `localhost` and for
 names ending in `.local`, so if your computer is reachable as `my-computer.local` (mDNS: Bonjour, Avahi), open
@@ -226,8 +231,9 @@ flowchart LR
 ```
 
 Details: [docs/architecture.md](docs/architecture.md) (stores, import pipeline, matching, tests and CI),
-[docs/scanner.md](docs/scanner.md) (the scan page and its state machine) and
-[docs/collection-csv.md](docs/collection-csv.md) (exporting and importing a collection as CSV).
+[docs/scanner.md](docs/scanner.md) (the scan page and its state machine),
+[docs/collection-csv.md](docs/collection-csv.md) (exporting and importing a collection as CSV) and
+[docs/recognition-evaluation.md](docs/recognition-evaluation.md) (measuring how often the right card is found).
 
 ## Development
 
@@ -272,7 +278,9 @@ documentation stay English.
   card is in the frame. A match that is not clear is shown as a question or a list. Scanning a card you already own
   adds a copy; copies and cards are removed on the collection page or the card page.
 - No hosted instance: you run it yourself. The setup is single-node (one app container, one Postgres, one MongoDB).
-- Recognition quality depends on the image data you embed and on lighting and camera. There are no accuracy numbers.
+- Recognition quality depends on the image data you embed and on lighting and camera. No accuracy numbers are published;
+  `app:recognition:evaluate` measures them for your own photos, and `app:recognition:make-sample-set` makes a synthetic
+  (optimistic) photo set for a first estimate, see [docs/recognition-evaluation.md](docs/recognition-evaluation.md).
 - The project has not been security-audited. See [SECURITY.md](SECURITY.md) for reporting problems.
 
 ## Roadmap
