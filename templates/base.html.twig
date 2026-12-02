@@ -7,6 +7,10 @@
     <meta name="csp-nonce" content="{{ csp_nonce() }}">
     <title>{% block title %}TCG Scanner{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
+    {# Installable app: public/manifest.json, public/sw.js (registered by assets/pwa.js) #}
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#121212">
     {% block stylesheets %}
         {{ encore_entry_link_tags('app') }}
         {# In the head (deferred): Turbo warns when it is loaded from the body #}

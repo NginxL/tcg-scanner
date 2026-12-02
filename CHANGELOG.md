@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Installable app (PWA): web app manifest, icons and a service worker that keeps the app shell and static files only
+  (never pages, `/api/*`, POSTs or camera photos); without a connection a short offline page is shown. README section
+  "Install on a phone" (HTTPS, trusting Caddy's internal CA on Android). Caddy sends `sw.js` with `Cache-Control:
+  no-cache` and, for `sw.js` and `offline.html` only, a slightly wider Content-Security-Policy.
 - Second opinion on unclear matches from a vision LLM (`LlmReranker`, `MATCH_RERANKER=llm`): the photo and the
   candidates go to the first model of `MATCH_LLM_MODELS` (`openrouter:<model>` or `gemini:<model>`, free models by
   default); when it is rate limited (429, then skipped for `LLM_COOLDOWN` seconds), down, too slow or answers
