@@ -140,6 +140,61 @@ card pictures are not kept. The file names carry no card name (`sample-0001-v1.j
 
 The set is for your disk only. **Do not commit it or publish it**: the card pictures belong to their owners.
 
+## Results so far
+
+Measured on 2 December 2026 with `voyage-multimodal-3.5` (Atlas cosine score = (1 + cos) / 2) against a catalogue of
+59,913 cards, 57,701 of them with an embedding. Two synthetic sets of the same 200 cards, one photo per card, made with
+`--seed=1`, once with `--difficulty=medium` and once with `--difficulty=easy`, evaluated with the settings of the web
+page. The photos are drawn from the catalogue pictures, so the numbers are optimistic; real phone photos are the
+reference and will follow.
+
+| | medium | easy |
+|---|---|---|
+| top-1 | 156 / 200 = 78.0 % | 173 / 200 = 86.5 % |
+| top-5 | 187 / 200 = 93.5 % | 191 / 200 = 95.5 % |
+| right card not in the 10 candidates | 11 | 7 |
+| score of the right card, median (Q1-Q3) | 0.920 (0.909-0.929) | 0.929 (0.919-0.940) |
+| score of the best wrong card, median (min) | 0.902 (0.835) | 0.906 (0.835) |
+| margin top-1 minus top-2 when top-1 is right, median | 0.0215 | 0.0237 |
+| margin when top-1 is wrong, maximum | 0.0184 | 0.0149 |
+
+Photos saved without a question (best score at least 0.90 and a margin of at least M), and how many of those were
+wrong:
+
+| M | medium | easy |
+|---|---|---|
+| 0.015 | 102, 1 wrong | 131, 0 wrong |
+| 0.020 | 84, 0 wrong | 110, 0 wrong |
+| 0.025 | 61, 0 wrong | 82, 0 wrong |
+| 0.030 (before) | 45, 0 wrong | 66, 0 wrong |
+
+Why `MATCH_AUTO_SAVE_MARGIN` is 0.025: no wrong card was saved in the 400 photos, and about a third more photos are
+saved without a question than with 0.03. 0.02 sits too close to the largest margin of a wrong top-1 answer (0.0184),
+and at 0.015 one wrong card is saved. The auto-save score hardly matters between 0.80 and 0.91 (the margin decides);
+0.92 and above cut right answers, so `MATCH_AUTO_SAVE_SCORE` stays 0.90. `MATCH_MIN_SCORE` (0.85) and
+`MATCH_MAX_CANDIDATES` (5) are unchanged.
+
+Limits:
+
+- A few catalogue cards win wrongly again and again (a "hub" effect of some pictures). Wrong top-1 answers were other
+  cards, never the same card number in another rarity.
+- "No match" is rare: the best wrong card scores at least 0.835, so almost every photo gets candidates above
+  `MATCH_MIN_SCORE`. That is a known limit and is not changed here.
+- The sample-set downloader skips pictures that redirect to `http`, so those cards were replaced by others.
+- 2,212 cards have no picture (the image URL answers 404 at the source, or the import has none); they have no
+  embedding and cannot be recognised.
+
+To repeat the run:
+
+```bash
+make sample-set dir=var/sample-medium c="--count=200 --seed=1 --difficulty=medium"
+make sample-set dir=var/sample-easy c="--count=200 --seed=1 --difficulty=easy"
+make eval-recognition dir=var/sample-medium c="--top=5"
+make eval-recognition dir=var/sample-easy c="--top=5"
+```
+
+Each evaluation makes 200 paid Voyage calls.
+
 ## Reading the output
 
 ```
@@ -166,7 +221,7 @@ Results: 200 photos answered
 - **Threshold table.** For `X` from 0.80 to 0.98 it replays what the web does with `X` as the auto-save score
   (`MATCH_AUTO_SAVE_SCORE`): candidates must score *above* `MATCH_MIN_SCORE` (0.85) to be shown at all, at most
   `MATCH_MAX_CANDIDATES` are shown; if the best one scores at least `X` and leads the runner-up by at least
-  `MATCH_AUTO_SAVE_MARGIN` (0.03), it is saved without a question (*auto-saved*), otherwise the shown candidates are
+  `MATCH_AUTO_SAVE_MARGIN` (0.025), it is saved without a question (*auto-saved*), otherwise the shown candidates are
   offered to pick from (*offered*, and whether the right card is among them); nothing shown is *no match*. Min score,
   margin and candidate count are those of the environment the command runs in. The column "of which wrong" is the
   number to watch: a wrongly auto-saved card puts a copy of the wrong card into the collection until somebody notices.

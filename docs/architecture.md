@@ -101,11 +101,13 @@ The settings (`MatchPolicy`, environment variables documented in `.env`):
 | `MATCH_MIN_SCORE` | `0.85` | Candidates are shown only when their score is strictly above this (0 to 1) |
 | `MATCH_MAX_CANDIDATES` | `5` | Candidates returned, best first (1 to 20); the vector search considers 20 times as many |
 | `MATCH_AUTO_SAVE_SCORE` | `0.90` | `autoSave` needs a best score of at least this (0 to 1) ... |
-| `MATCH_AUTO_SAVE_MARGIN` | `0.03` | ... and a lead over the second best of at least this (0 to 1); a single candidate has no runner-up and always leads |
+| `MATCH_AUTO_SAVE_MARGIN` | `0.025` | ... and a lead over the second best of at least this (0 to 1); a single candidate has no runner-up and always leads |
 
 The defaults keep a clear single match behaving as before (it is saved on its own), but a weak single match (best score
-0.85 to 0.90) and a best candidate that leads the runner-up by less than 0.03 are now put to the user instead of being
-saved or listed; they are placeholders until they are calibrated with real scans. Values outside their range fail the
+0.85 to 0.90) and a best candidate that leads the runner-up by less than 0.025 are now put to the user instead of being
+saved or listed; the margin was calibrated with a synthetic photo set (see
+[recognition-evaluation.md](recognition-evaluation.md#results-so-far)), the rest are placeholders until they are
+calibrated with real scans. Values outside their range fail the
 construction of `MatchPolicy` with an error that names the variable. `bin/console app:match:settings` shows the
 effective values; the container entrypoint runs it, so a wrong value stops the start instead of failing the first scan.
 Because the decision is made on the server, the scan page needs no thresholds and every client behaves the same.

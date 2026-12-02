@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The measured hit rates (78.0 % best candidate and 93.5 % among the best five on medium photos, 86.5 % and 95.5 % on
+  easy ones, synthetic set, optimistic) in the README ("How well does it recognise cards?") and the full tables, the
+  limits and the commands to repeat the run in [docs/recognition-evaluation.md](docs/recognition-evaluation.md).
 - `app:recognition:evaluate <folder>` measures how often the scanner finds the right card. The folder holds photos and
   a `manifest.csv` (`file,find_id`); every photo is prepared like the scan page does (800 px JPEG, quality 0.92, EXIF
   orientation applied), embedded (one paid Voyage call per photo) and matched by the same matcher as `/api/match`, with
@@ -30,7 +33,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   (how to take photos, the manifest, how to read the numbers, privacy of the report).
 - The scan page saves a match on its own only when it is clear: the answer of `POST /api/match` has a new field
   `autoSave`, true when the best score is at least `MATCH_AUTO_SAVE_SCORE` (default 0.90) and leads the second best by
-  at least `MATCH_AUTO_SAVE_MARGIN` (default 0.03; a single candidate has no runner-up). The decision is made in PHP
+  at least `MATCH_AUTO_SAVE_MARGIN` (default 0.025; a single candidate has no runner-up). The decision is made in PHP
   (`MatchPolicy`); the scan page only follows it. Otherwise it shows the candidates, a single one as the question
   "Is this your card?", with a "Try again" button that waits for the card to leave the frame. The defaults are
   placeholders until they are calibrated with real scans.
@@ -46,9 +49,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- `MATCH_AUTO_SAVE_MARGIN` defaults to 0.025 instead of 0.03, measured with two synthetic sets of 200 photos: no wrong
+  card was saved without a question in 400 photos and about a third more photos are saved on their own. 0.02 is too
+  close to the largest margin of a wrong best candidate (0.0184).
 - `POST /api/match` returns at most `MATCH_MAX_CANDIDATES` (5) candidates instead of up to 10, and the vector search
   asks for that many with 20 times as many `numCandidates` (before: limit 10, 200 candidates). Behaviour change: a
-  single candidate scoring 0.85 to 0.90 or a best candidate with a runner-up less than 0.03 behind is no longer saved
+  single candidate scoring 0.85 to 0.90 or a best candidate with a runner-up less than 0.025 behind is no longer saved
   or listed as before but put to the user (single: asked, several: chosen from).
 - Demo, 390 px wide phone: the strip of sample cards is hidden while the result panel shows, instead of lying under it.
 

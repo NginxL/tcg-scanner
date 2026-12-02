@@ -51,7 +51,7 @@ The page is driven by an XState v5 machine with the states `idle`, `stabilizing`
 
 ### When a match is saved on its own
 
-The answer of `POST /api/match` carries `autoSave`, decided on the server by `MatchPolicy`: true when the best score is at least `MATCH_AUTO_SAVE_SCORE` (default 0.90) and leads the second best by at least `MATCH_AUTO_SAVE_MARGIN` (default 0.03); a single candidate has no runner-up and always leads. The machine does not weigh scores and has no thresholds. After `scanning`:
+The answer of `POST /api/match` carries `autoSave`, decided on the server by `MatchPolicy`: true when the best score is at least `MATCH_AUTO_SAVE_SCORE` (default 0.90) and leads the second best by at least `MATCH_AUTO_SAVE_MARGIN` (default 0.025); a single candidate has no runner-up and always leads. The machine does not weigh scores and has no thresholds. After `scanning`:
 
 - `autoSave` true: `confirming` with the first candidate, then `success` as before (progress bar, Undo, "Wrong card" when there are other candidates).
 - `autoSave` false and at least one candidate: `choosing`. The candidates are buttons (name and score, a tap saves that card, the event `CARD_CHOSEN`) and a button "Try again" (`#retry-btn`, event `RETRY`) is shown below them. With one candidate the status line says `IS THIS YOUR CARD?` (the question), with several `SELECT CARD...`. `RETRY` saves nothing: with a camera it goes to `awaitingRemoval` (the card must leave the frame, otherwise the same picture would be sent again and cost another recognition call), without a camera to `idle`. Motion (`CARD_REMOVED`) also ends `choosing`.
