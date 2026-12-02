@@ -164,6 +164,9 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
 | `MATCH_MIN_SCORE` | `0.85` | Candidates are shown only above this score (0 to 1) |
 | `MATCH_MAX_CANDIDATES` | `5` | Candidates shown at most, best first (1 to 20) |
 | `MATCH_AUTO_SAVE_SCORE` / `MATCH_AUTO_SAVE_MARGIN` | `0.90` / `0.025` | A scan is saved without asking only when the best score is at least the first and leads the runner-up by at least the second; otherwise the page asks. The margin is measured with a synthetic photo set, the score is a placeholder until calibrated with your own scans, see [docs/recognition-evaluation.md](docs/recognition-evaluation.md#results-so-far) |
+| `OPENROUTER_API_KEY` / `GEMINI_API_KEY` | empty | Keys for the optional second opinion from a vision LLM (`MATCH_RERANKER=llm`); a model of a platform without a key is never asked, see [Data and privacy](#data-and-privacy) |
+| `MATCH_LLM_MODELS` | three free vision models | Comma-separated `<platform>:<model>` entries (`openrouter` or `gemini`), asked in this order; the next one is asked when a model is rate limited, down, too slow or answers nonsense. Free tiers have small daily limits |
+| `LLM_DAILY_LIMIT` / `LLM_TIMEOUT` / `LLM_COOLDOWN` | `200` / `8` / `600` | Photos sent to an LLM per day for the whole instance (`0` = no cap); seconds one request may take (no further model is tried after that); seconds a model that answered 429 is skipped |
 | `APP_SECRET` | generated into `.env.local` | Symfony secret; required in `compose.prod.yaml` |
 | `REGISTRATION_ENABLED` | `0` | `1` enables `/register` (needs a real `MAILER_DSN`) |
 | `MAILER_DSN` | `null://null` | Mail transport; the dev stack overrides it with mailpit |
@@ -325,6 +328,11 @@ Intentions, not promises:
   navbar buttons.
 - **Nothing else:** the templates and frontend assets load no analytics, trackers, CDN scripts or fonts; the
   frontend is built locally and served by the app.
+- **Second opinion from a vision LLM (off by default):** when `MATCH_RERANKER=llm` and a key is set, the photo of an
+  unclear scan and the names (OpenRouter also the picture URLs) of the candidates are sent to the model of
+  `MATCH_LLM_MODELS` that answers, that is OpenRouter or Google Gemini. Free tiers may use the inputs to train their
+  models and have small daily limits, so do not scan photos you want to keep private with them. The photo is neither
+  stored nor logged by this app; keys never appear in logs. At most `LLM_DAILY_LIMIT` photos a day are sent.
 - **Costs:** every scan and every vectorized card is a paid Voyage API call. `/api/match` is limited to 20 requests
   per minute and user, and the whole instance is capped at `VOYAGE_DAILY_LIMIT` scans per day (default 2000, `0`
   disables the cap). The window is 24 hours from the first scan; when it is used up, scans fail with HTTP 503 and the

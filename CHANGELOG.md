@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Second opinion on unclear matches from a vision LLM (`LlmReranker`, `MATCH_RERANKER=llm`): the photo and the
+  candidates go to the first model of `MATCH_LLM_MODELS` (`openrouter:<model>` or `gemini:<model>`, free models by
+  default); when it is rate limited (429, then skipped for `LLM_COOLDOWN` seconds), down, too slow or answers
+  nonsense, the next one is asked. Only a findId of the candidates is accepted. Off without `OPENROUTER_API_KEY` /
+  `GEMINI_API_KEY`; capped at `LLM_DAILY_LIMIT` photos a day; the photo goes to the provider, see the privacy note in
+  the README. New dependencies: `symfony/ai-open-router-platform`, `symfony/ai-gemini-platform` (MIT).
 - The measured hit rates (78.0 % best candidate and 93.5 % among the best five on medium photos, 86.5 % and 95.5 % on
   easy ones, synthetic set, optimistic) in the README ("How well does it recognise cards?") and the full tables, the
   limits and the commands to repeat the run in [docs/recognition-evaluation.md](docs/recognition-evaluation.md).

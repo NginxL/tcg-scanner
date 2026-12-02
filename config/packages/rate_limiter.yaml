@@ -28,6 +28,13 @@ framework:
             limit: '%env(int:VOYAGE_DAILY_LIMIT)%'
             interval: '1 day'
             cache_pool: cache.voyage_budget
+        # Daily cap for the second opinion of a vision LLM (see LlmDailyBudget), same pool and same rules as above.
+        # LLM_DAILY_LIMIT=0 disables the cap.
+        llm_daily:
+            policy: fixed_window
+            limit: '%env(int:LLM_DAILY_LIMIT)%'
+            interval: '1 day'
+            cache_pool: cache.voyage_budget
 
 when@test:
     framework:
@@ -41,4 +48,6 @@ when@test:
             verification_resend:
                 storage_service: test.rate_limiter_storage
             voyage_daily:
+                storage_service: test.rate_limiter_storage
+            llm_daily:
                 storage_service: test.rate_limiter_storage

@@ -11,3 +11,14 @@ framework:
                     delay: 200
                     multiplier: 2.0
                     jitter: 0.1
+
+            # Second opinion from a vision LLM (App\TcgCardMatching\Rerank\Llm): one overall time limit, no retries (the
+            # next model of MATCH_LLM_MODELS is the retry). LLM_TIMEOUT is in seconds.
+            ai.http_client.openrouter:
+                scope: 'https://openrouter\.ai'
+                timeout: '%env(float:LLM_TIMEOUT)%'
+                max_duration: '%env(float:LLM_TIMEOUT)%'
+            ai.http_client.gemini:
+                scope: 'https://generativelanguage\.googleapis\.com'
+                timeout: '%env(float:LLM_TIMEOUT)%'
+                max_duration: '%env(float:LLM_TIMEOUT)%'

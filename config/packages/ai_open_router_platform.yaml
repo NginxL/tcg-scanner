@@ -1,0 +1,7 @@
+# OpenRouter and Gemini serve the optional second opinion on unclear matches (MATCH_RERANKER=llm, see
+# App\TcgCardMatching\Rerank\Llm). Both are only called when MATCH_LLM_MODELS names them and the key is set.
+ai:
+    platform:
+        openrouter:
+            api_key: '%env(OPENROUTER_API_KEY)%'
+            http_client: ai.http_client.openrouter

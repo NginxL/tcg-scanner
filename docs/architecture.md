@@ -129,6 +129,30 @@ the JSON error `The recognition service is unavailable`, without details. The ma
 that, `TOO MANY REQUESTS` for 429, `DAILY LIMIT REACHED` for the used-up daily budget and `NO MATCH` for an empty
 candidate list.
 
+Second opinion from a vision LLM (`App\TcgCardMatching\Rerank\Llm`, selected with `MATCH_RERANKER=llm`, service id
+`app.reranker.llm`): `LlmReranker` implements `CandidateRerankerInterface` and sends one request per photo through the
+Symfony AI `PlatformInterface` of OpenRouter (`symfony/ai-open-router-platform`, OpenAI-compatible) or Gemini
+(`symfony/ai-gemini-platform`). `LlmPromptBuilder` puts the photo (JPEG as given) and, per candidate, its findId and
+name into the message; the candidate's picture goes in as an image URL for OpenRouter only (the Gemini API does not
+fetch foreign URLs and this package never downloads pictures), and the vector scores are left out so that they do not
+sway the model. The model answers `{"findId": ..., "reason": ...}`; `LlmAnswerParser` reads it (also inside a code
+fence) and accepts only a findId of the candidates. `null` is a valid "not sure". A findId that is none of the
+candidates, garbage, a timeout, a 5xx or a 429 counts as a failure of that model.
+
+The models come from `MATCH_LLM_MODELS` (`<platform>:<model>`, asked in order; entries without the key of their platform
+are dropped, and with nothing left the reranker is off and logs one warning). A failure moves on to the next model; a
+429 (`RateLimitExceededException`) additionally puts the model into a cool-down of `LLM_COOLDOWN` seconds in the
+Symfony cache (`LlmCooldown`, pool `cache.app`) so that it is skipped for later photos. Each request has the overall
+limit `LLM_TIMEOUT` (scoped HTTP clients `ai.http_client.openrouter` and `ai.http_client.gemini`, no retries), and no
+further model is asked once that time has passed. Models are passed to the platform as fully defined `Model` objects,
+not looked up in the bridge's catalog, because the list of free models changes every few days. `LlmReranker` never
+throws: every failure is an undecided `RerankVerdict` with a `detail` and one warning in the log (model name, exception
+class and message with the keys removed; never the photo).
+
+`LlmDailyBudget` caps the photos sent to a model at `LLM_DAILY_LIMIT` per day (default 200, `0` disables it) with the
+rate limiter `llm_daily` (fixed window, same PostgreSQL-backed pool as `voyage_daily`, but its own counter); one unit
+is taken per photo, not per model asked. When it is used up the verdict is undecided.
+
 What is stored: nothing. The uploaded image is read from PHP's temp file and is never saved, and a scan writes no
 document (the match candidates live in memory for the length of the request). The image does leave the server, as
 input to the Voyage API.
