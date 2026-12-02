@@ -167,6 +167,9 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
 | `OPENROUTER_API_KEY` / `GEMINI_API_KEY` | empty | Keys for the optional second opinion from a vision LLM (`MATCH_RERANKER=llm`); a model of a platform without a key is never asked, see [Data and privacy](#data-and-privacy) |
 | `MATCH_LLM_MODELS` | three free vision models | Comma-separated `<platform>:<model>` entries (`openrouter` or `gemini`), asked in this order; the next one is asked when a model is rate limited, down, too slow or answers nonsense. Free tiers have small daily limits |
 | `LLM_DAILY_LIMIT` / `LLM_TIMEOUT` / `LLM_COOLDOWN` | `200` / `8` / `600` | Photos sent to an LLM per day for the whole instance (`0` = no cap); seconds one request may take (no further model is tried after that); seconds a model that answered 429 is skipped |
+| `MATCH_RERANKER` | `none` | Second opinion on a scan the vector search alone cannot save: `ocr` reads the card number printed on the card (Tesseract, in the image) and picks the candidate that carries it, `llm` asks a vision LLM (`MATCH_LLM_MODELS`), `ocr,llm` asks in this order until one is sure. Asked only for unclear scans; a name this version does not provide stops the start. See [docs/architecture.md](docs/architecture.md#second-opinion) |
+| `MATCH_RERANK_AUTO_SAVE` | `1` | `1`: a candidate the second opinion picked is saved without asking; `0`: it only moves to the top of the list |
+| `MATCH_OCR_TIMEOUT` | `3` | Seconds all Tesseract runs of one scan may take together (above 0, at most 30) |
 | `APP_SECRET` | generated into `.env.local` | Symfony secret; required in `compose.prod.yaml` |
 | `REGISTRATION_ENABLED` | `0` | `1` enables `/register` (needs a real `MAILER_DSN`) |
 | `MAILER_DSN` | `null://null` | Mail transport; the dev stack overrides it with mailpit |

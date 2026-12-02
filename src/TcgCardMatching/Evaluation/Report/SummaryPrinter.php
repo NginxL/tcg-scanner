@@ -6,6 +6,7 @@ namespace App\TcgCardMatching\Evaluation\Report;
 
 use App\TcgCardMatching\Evaluation\Statistics\EvaluationSummary;
 use App\TcgCardMatching\Evaluation\Statistics\ScoreDistribution;
+use App\TcgCardMatching\Evaluation\Statistics\SecondOpinionSummary;
 use App\TcgCardMatching\Evaluation\Statistics\ThresholdRow;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
@@ -30,7 +31,25 @@ final class SummaryPrinter
             $this->distributionRow('Margin top-1 minus top-2, top-1 right', $summary->marginHits),
             $this->distributionRow('Margin top-1 minus top-2, top-1 wrong', $summary->marginMisses),
         ], static fn (?array $row): bool => $row !== null)));
-        $this->printThresholds($io, $summary);
+        $this->printThresholds($io, $summary, $summary->thresholds, 'If the auto-save score were X (other MATCH_* settings as in the web)');
+        if ($summary->secondOpinion instanceof SecondOpinionSummary) {
+            $this->printSecondOpinion($io, $summary, $summary->secondOpinion);
+        }
+    }
+
+    private function printSecondOpinion(SymfonyStyle $io, EvaluationSummary $summary, SecondOpinionSummary $opinion): void
+    {
+        $io->section('Second opinion (asked only for photos the vector search alone cannot save)');
+        $io->table(['', 'Photos', 'Share'], [
+            ['Right card is the best candidate, vector search alone', $opinion->topOneBefore, $this->percent($summary->rate($opinion->topOneBefore))],
+            ['Right card is the best candidate, after the second opinion', $opinion->topOneAfter, $this->percent($summary->rate($opinion->topOneAfter))],
+            ['Second opinion asked', $opinion->asked, $this->percent($summary->rate($opinion->asked))],
+            ['It picked a card', $opinion->picked, $this->percent($summary->rate($opinion->picked))],
+            ['  picked the right card', $opinion->pickedRight, $this->percent($summary->rate($opinion->pickedRight))],
+            ['  picked a wrong card', $opinion->pickedWrong(), $this->percent($summary->rate($opinion->pickedWrong()))],
+        ]);
+        $this->printThresholds($io, $summary, $summary->thresholdsAfter, 'The same table after the second opinion (a pick moves to the front and, with MATCH_RERANK_AUTO_SAVE, is saved)');
+        $io->writeln('Rows above the configured auto-save score leave out the second opinion for photos that the configured score already saved.');
     }
 
     private function printHitRates(SymfonyStyle $io, EvaluationSummary $summary): void
@@ -45,9 +64,12 @@ final class SummaryPrinter
         }
     }
 
-    private function printThresholds(SymfonyStyle $io, EvaluationSummary $summary): void
+    /**
+     * @param list<ThresholdRow> $rows
+     */
+    private function printThresholds(SymfonyStyle $io, EvaluationSummary $summary, array $rows, string $title): void
     {
-        $io->section('If the auto-save score were X (other MATCH_* settings as in the web)');
+        $io->section($title);
         $io->writeln('Best candidate at X or more and clearly ahead of the runner-up: saved without a question; other photos with candidates are offered to pick from; none shown is "no match".');
         $io->table(
             ['X', 'Auto-saved', 'of which right', 'of which wrong', 'Offered to pick', 'right card offered', 'No match'],
@@ -59,7 +81,7 @@ final class SummaryPrinter
                 $this->count($row->offered, $summary),
                 $row->offeredWithExpected,
                 $this->count($row->noMatch, $summary),
-            ], $summary->thresholds),
+            ], $rows),
         );
     }
 

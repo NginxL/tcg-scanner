@@ -99,7 +99,9 @@ commands themselves are `php bin/console app:recognition:evaluate <folder>` and
 | `--limit=N` | all | only the first N photos, in file name order |
 | `--top=K` | 5 | also report the share of photos whose right card is among the best K candidates (1 to 10) |
 | `--report=FILE` | none | one row per photo, `.csv` or `.json` |
-| `--max-calls=N` | 300 | refuse to run when the photos would cost more calls than this |
+| `--max-calls=N` | 300 | refuse to run when the photos would cost more calls than this (photos in the cache cost none) |
+| `--reranker=LIST` | `none` | also ask a second opinion on unclear photos: `ocr`, `llm` or a list such as `ocr,llm`; see below |
+| `--embedding-cache=DIR` | `var/evaluation-cache` | keeps the matcher's answer per photo so that a repeated run makes no paid call; see below |
 | `--dry-run` | off | check the folder and the manifest, print the number of calls, make none |
 | `-n`, `--no-interaction` | off | do not ask for confirmation |
 
@@ -114,7 +116,41 @@ which is exempt too). The evaluation asks a `MatchQueryHandler` that has a count
 `DailyRecognitionBudget` (`app.evaluation_matcher` in `config/services.yaml`), so the web app's budget is neither used
 nor reduced. When three photos in a row fail (Voyage or MongoDB down), the run stops instead of spending the rest.
 
-### `app:recognition:make-sample-set`
+### Second opinion and the answer cache
+
+**`--reranker=ocr`** (or `llm`, or `ocr,llm`; the values of `MATCH_RERANKER`, but the option decides, not the
+environment) asks the second opinion under the rule of the web (`SecondOpinion`): only for a photo whose shown
+candidates (above `MATCH_MIN_SCORE`, at most `MATCH_MAX_CANDIDATES`) are not clear, and a pick is saved when
+`MATCH_RERANK_AUTO_SAVE` is 1. It needs the card rows in Postgres (the second opinion gets the names and pictures of the
+candidates). The output then adds:
+
+- the share of photos whose right card is the best candidate by the vector search alone and after the second opinion
+  moved its pick to the front,
+- how often it was asked, how often it picked, and how often the pick was right or wrong,
+- the auto-save table (the same as above) once more, after the second opinion: a photo that is not clear under X and
+  has a pick is saved (right or wrong) instead of offered. The second opinion was asked under the configured score only,
+  so rows above it leave out the photos that the configured score already saved.
+
+The report gets the columns `second_opinion_source`, `second_opinion_pick` and `second_opinion_detail` (empty when it was
+not asked). A second opinion that is not installed (`llm` before its branch is merged) or a wrong list stops the command
+before any call.
+
+**`--embedding-cache=DIR`** keeps the answer of the matcher (find ids and scores of the ten candidates, no card data and
+no picture) for every prepared photo, keyed by the SHA-256 of the prepared JPEG. A photo that is in the cache makes no
+paid call, so `make eval-recognition ... c="--reranker=ocr"` after a first run costs nothing, and the second opinions can
+be compared on the same answers. The call count, the confirmation and `--max-calls` count only the photos that are not
+in the cache. The cache holds card keys and stays on your disk (`var/` is ignored by Git); it does not know the
+catalogue, so delete the folder after you embed the cards again, change the embedding model or import the catalogue
+anew. An empty answer (an index that is not ready) and a failed photo are not cached.
+
+**What the card number reader reads** (`OcrCardNumberRerankerWithTesseractTest`, real Tesseract 5.5 in the php image,
+generated photos of 800 x 1000 pixels: a card-like rectangle on a table, a made-up name and the number printed at the
+bottom left, no card artwork). The smallest height of the capital letters that is still read is **6 pixels** (0.6 % of
+the photo height), at every tilt tried (0, 3 and 5 degrees either way); at 5 pixels it is read in some tilts only, at 4
+not. No photo gave a wrong pick. A photo without a readable number takes about one second (all four views), a readable
+one 0.2 to 0.8 seconds. Real photos are blurrier and noisier than these, so the lower limit of a real photo will be
+higher: measure it with your own photos (`--reranker=ocr`) before you rely on it.
+
 
 It picks random cards that have an embedding, downloads the first picture of each, and draws photo variants of it.
 

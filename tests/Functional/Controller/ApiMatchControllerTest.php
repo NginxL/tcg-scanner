@@ -17,9 +17,12 @@ use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\MatchPolicy;
 use App\TcgCardMatching\Query\MatchQuery;
 use App\TcgCardMatching\Query\MatchQueryHandler;
+use App\TcgCardMatching\Rerank\RerankSettings;
+use App\TcgCardMatching\Rerank\SecondOpinion;
 use App\TcgCardMatching\UseCase\ConfirmMatchUseCase;
 use App\TcgCardMatching\UseCase\MatchCardUseCase;
 use App\Tests\Stub\FixedVectorizer;
+use App\Tests\Stub\ScriptedReranker;
 use App\Tests\Support\Sql;
 use App\User\Entity\User;
 use App\User\Repository\CollectionEntryRepositoryInterface;
@@ -742,12 +745,69 @@ final class ApiMatchControllerTest extends WebTestCase
         self::assertSame('{"candidates":[],"autoSave":false}', $client->getResponse()->getContent());
     }
 
+    public function testASecondOpinionThatPicksMovesItsCandidateToTheFrontAndTheAnswerNamesIt(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $this->useCandidates([0.97, 0.96, 0.90], new SecondOpinion(new ScriptedReranker(['SAMPLE-2 R'], 'ocr'), new RerankSettings('ocr')));
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+
+        self::assertResponseIsSuccessful();
+        /** @var array{candidates: list<array{score: float, tcgCard: array{findId: string}}>, autoSave: bool, secondOpinion: array{source: string, picked: bool}} $data */
+        $data = json_decode((string) $client->getResponse()->getContent(), true);
+        self::assertSame(['SAMPLE-2 R', 'SAMPLE-0 R', 'SAMPLE-1 R'], array_map(static fn (array $c): string => $c['tcgCard']['findId'], $data['candidates']));
+        self::assertTrue($data['autoSave']);
+        self::assertSame([
+            'source' => 'ocr',
+            'picked' => true,
+        ], $data['secondOpinion']);
+        self::assertSame(['candidates', 'autoSave', 'secondOpinion'], array_keys($data));
+    }
+
+    public function testASecondOpinionThatIsNotSureIsReportedAndChangesNothing(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $this->useCandidates([0.97, 0.96], new SecondOpinion(new ScriptedReranker([null], 'ocr'), new RerankSettings('ocr')));
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+
+        /** @var array{candidates: list<array{score: float}>, autoSave: bool, secondOpinion: array{source: string, picked: bool}} $data */
+        $data = json_decode((string) $client->getResponse()->getContent(), true);
+        self::assertSame([0.97, 0.96], array_column($data['candidates'], 'score'));
+        self::assertFalse($data['autoSave']);
+        self::assertSame([
+            'source' => 'ocr',
+            'picked' => false,
+        ], $data['secondOpinion']);
+    }
+
+    public function testAClearMatchHasNoSecondOpinionField(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $reranker = new ScriptedReranker(['SAMPLE-1 R']);
+        $this->useCandidates([0.97, 0.86], new SecondOpinion($reranker, new RerankSettings('ocr')));
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+
+        self::assertSame('{"candidates":[{"score":0.97,"tcgCard":{"name":"Sample Card 0","findId":"SAMPLE-0 R"}},{"score":0.86,"tcgCard":{"name":"Sample Card 1","findId":"SAMPLE-1 R"}}],"autoSave":true}', $client->getResponse()->getContent());
+        self::assertSame([], $reranker->asked());
+    }
+
     /**
      * Replaces the use case with one whose matcher returns candidates with these scores (cards "Sample Card 0", ...).
      *
      * @param list<float> $scores
      */
-    private function useCandidates(array $scores): void
+    private function useCandidates(array $scores, ?SecondOpinion $secondOpinion = null): void
     {
         $candidates = [];
         $cards = [];
@@ -778,7 +838,7 @@ final class ApiMatchControllerTest extends WebTestCase
         };
         $repository = self::createStub(TcgCardRepositoryInterface::class);
         $repository->method('findBy')->willReturn($cards);
-        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, $repository, new MatchPolicy()));
+        self::getContainer()->set(MatchCardUseCase::class, new MatchCardUseCase($matcher, $repository, new MatchPolicy(), $secondOpinion));
     }
 
     private function assertGenericServerError(KernelBrowser $client): void

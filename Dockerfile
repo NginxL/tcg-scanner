@@ -40,7 +40,7 @@ WORKDIR /app
 
 VOLUME /app/var/
 
-# persistent / runtime deps
+# persistent / runtime deps (tesseract-ocr: reads the card number for the second opinion, English data only)
 # hadolint ignore=DL3008
 RUN set -eux; \
 	apt-get update; \
@@ -48,6 +48,7 @@ RUN set -eux; \
 		file \
 		curl \
 		ca-certificates \
+		tesseract-ocr \
 	; \
 	rm -rf /var/lib/apt/lists/*; \
 	install-php-extensions \
