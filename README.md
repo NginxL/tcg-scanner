@@ -289,8 +289,9 @@ documentation stay English.
 
 - A hobby project, maintained in spare time.
 - One game loader only (Weiss Schwarz). `CardLoaderInterface` is the extension point for others.
-- Matching is vector search only; there is no re-ranking and no fallback when no candidate scores above
-  `MATCH_MIN_SCORE` (0.85). An LLM-based scan existed once, was removed and is on the roadmap.
+- Matching is vector search; the optional second opinion (`MATCH_RERANKER`, off by default) only re-ranks unclear
+  scans, and there is no fallback when no candidate scores above `MATCH_MIN_SCORE` (0.85). An LLM-only scan existed
+  once and was removed.
 - A clear match (see `MATCH_AUTO_SAVE_SCORE` and `MATCH_AUTO_SAVE_MARGIN`) is added to the collection without a
   confirmation tap; the scan page has an Undo button (and "Wrong card" when the match had other candidates) while the
   card is in the frame. A match that is not clear is shown as a question or a list. Scanning a card you already own
@@ -305,7 +306,6 @@ documentation stay English.
 
 Intentions, not promises:
 
-- LLM-assisted scanning as a second opinion next to vector search
 - Loaders for more card games
 - Market price data
 - UI polish

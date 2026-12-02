@@ -124,13 +124,15 @@ in 94 to 96 % ([recognition-evaluation.md](recognition-evaluation.md#results-so-
 cards whose picture is close in the embedding. A second opinion looks at the photo again and may name the right card
 among the candidates. The contract is `CandidateRerankerInterface` (`src/TcgCardMatching/Rerank/`): `rerank(jpeg,
 candidates)` returns a `RerankVerdict` with the picked find id (never one outside the candidates) or none, the source
-(`ocr`, `llm:<model>`) and a short detail for logs and the evaluation report. It never throws for a bad photo.
+(`ocr`, `llm:<platform>:<model>`) and a short detail for logs and the evaluation report. It never throws for a bad photo.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `MATCH_RERANKER` | `none` | `none`, `ocr`, `llm`, or a comma list such as `ocr,llm`: asked in this order until one is sure |
 | `MATCH_RERANK_AUTO_SAVE` | `1` | `1`: a picked candidate is saved on its own (`autoSave` true); `0`: it only moves to the front and the page asks |
 | `MATCH_OCR_TIMEOUT` | `3` | Seconds that all Tesseract runs of one scan may take together (above 0, at most 30) |
+| `MATCH_LLM_MODELS` | three free models | `<platform>:<model>` entries (`openrouter`, `gemini`) of the `llm` second opinion, asked in order |
+| `LLM_DAILY_LIMIT` / `LLM_TIMEOUT` / `LLM_COOLDOWN` | `200` / `8` / `600` | Photos per day sent to a model (`0` = no cap) / seconds per request / seconds a model that answered 429 is skipped |
 
 - **When it is asked.** `SecondOpinion` is the one place of the rule, used by `MatchCardUseCase` and by the evaluation:
   only when a second opinion is configured, there are candidates and the vector search alone is not clear. A clear scan
@@ -139,7 +141,7 @@ candidates)` returns a `RerankVerdict` with the picked find id (never one outsid
   service locator in `config/services.yaml` (`ocr`, and `llm` = service `app.reranker.llm`). A name without a service
   stops `bin/console app:match:settings`, and with it the container start, with a message that names the variable. The
   chain asks in order until one picks, treats a second opinion that throws or names a non-candidate as undecided, and
-  joins the sources of those it asked (`ocr,llm:model`) when nobody is sure.
+  joins the sources of those it asked (`ocr,llm`) when nobody is sure.
 - **`ocr`: the card number.** Every card prints its number (`ABC/W12-345 R`: the find id with or without the rarity)
   at the bottom left. `OcrCardNumberReranker` runs the `tesseract` program (Symfony Process, text through stdin and
   stdout, one thread, English data only, installed in the base stage of the `Dockerfile`: about 28 MB to download, 89 MB
@@ -153,6 +155,30 @@ candidates)` returns a `RerankVerdict` with the picked find id (never one outsid
   timeout, a missing program or a photo that is not an image is undecided with the reason in `detail` and in the log.
   With generated photos the smallest capital height that is still read is 6 pixels in an 800 x 1000 photo, at tilts of
   up to 5 degrees (see [recognition-evaluation.md](recognition-evaluation.md#second-opinion-and-the-answer-cache)).
+
+- **`llm`: a vision model** (`App\TcgCardMatching\Rerank\Llm`, service id `app.reranker.llm`). `LlmReranker` sends one
+  request per photo through the Symfony AI `PlatformInterface` of OpenRouter (`symfony/ai-open-router-platform`, OpenAI-compatible) or Gemini
+  (`symfony/ai-gemini-platform`). `LlmPromptBuilder` puts the photo (JPEG as given) and, per candidate, its findId and
+  name into the message; the candidate's picture goes in as an image URL for OpenRouter only (the Gemini API does not
+  fetch foreign URLs and this package never downloads pictures), and the vector scores are left out so that they do not
+  sway the model. The model answers `{"findId": ..., "reason": ...}`; `LlmAnswerParser` reads it (also inside a code
+  fence) and accepts only a findId of the candidates. `null` is a valid "not sure". A findId that is none of the
+  candidates, garbage, a timeout, a 5xx or a 429 counts as a failure of that model.
+
+  The models come from `MATCH_LLM_MODELS` (`<platform>:<model>`, asked in order; entries without the key of their platform
+  are dropped, and with nothing left the reranker is off and logs one warning). A failure moves on to the next model; a
+  429 (`RateLimitExceededException`) additionally puts the model into a cool-down of `LLM_COOLDOWN` seconds in the
+  Symfony cache (`LlmCooldown`, pool `cache.app`) so that it is skipped for later photos. Each request has the overall
+  limit `LLM_TIMEOUT` (scoped HTTP clients `ai.http_client.openrouter` and `ai.http_client.gemini`, no retries), and no
+  further model is asked once that time has passed. Models are passed to the platform as fully defined `Model` objects,
+  not looked up in the bridge's catalog, because the list of free models changes every few days. `LlmReranker` never
+  throws: every failure is an undecided `RerankVerdict` with a `detail` and one warning in the log (model name, exception
+  class and message with the keys removed; never the photo).
+
+  `LlmDailyBudget` caps the photos sent to a model at `LLM_DAILY_LIMIT` per day (default 200, `0` disables it) with the
+  rate limiter `llm_daily` (fixed window, same PostgreSQL-backed pool as `voyage_daily`, but its own counter); one unit
+  is taken per photo, not per model asked. When it is used up the verdict is undecided.
+
 Because the decision is made on the server, the scan page needs no thresholds and every client behaves the same.
 
 Daily budget: `RecognitionBudgetInterface` is the cost brake for paid calls made through the web app.
@@ -171,30 +197,6 @@ Failures of Voyage or MongoDB are logged in `MatchQueryHandler` (with the cause)
 the JSON error `The recognition service is unavailable`, without details. The match page shows `SERVICE ERROR` for
 that, `TOO MANY REQUESTS` for 429, `DAILY LIMIT REACHED` for the used-up daily budget and `NO MATCH` for an empty
 candidate list.
-
-Second opinion from a vision LLM (`App\TcgCardMatching\Rerank\Llm`, selected with `MATCH_RERANKER=llm`, service id
-`app.reranker.llm`): `LlmReranker` implements `CandidateRerankerInterface` and sends one request per photo through the
-Symfony AI `PlatformInterface` of OpenRouter (`symfony/ai-open-router-platform`, OpenAI-compatible) or Gemini
-(`symfony/ai-gemini-platform`). `LlmPromptBuilder` puts the photo (JPEG as given) and, per candidate, its findId and
-name into the message; the candidate's picture goes in as an image URL for OpenRouter only (the Gemini API does not
-fetch foreign URLs and this package never downloads pictures), and the vector scores are left out so that they do not
-sway the model. The model answers `{"findId": ..., "reason": ...}`; `LlmAnswerParser` reads it (also inside a code
-fence) and accepts only a findId of the candidates. `null` is a valid "not sure". A findId that is none of the
-candidates, garbage, a timeout, a 5xx or a 429 counts as a failure of that model.
-
-The models come from `MATCH_LLM_MODELS` (`<platform>:<model>`, asked in order; entries without the key of their platform
-are dropped, and with nothing left the reranker is off and logs one warning). A failure moves on to the next model; a
-429 (`RateLimitExceededException`) additionally puts the model into a cool-down of `LLM_COOLDOWN` seconds in the
-Symfony cache (`LlmCooldown`, pool `cache.app`) so that it is skipped for later photos. Each request has the overall
-limit `LLM_TIMEOUT` (scoped HTTP clients `ai.http_client.openrouter` and `ai.http_client.gemini`, no retries), and no
-further model is asked once that time has passed. Models are passed to the platform as fully defined `Model` objects,
-not looked up in the bridge's catalog, because the list of free models changes every few days. `LlmReranker` never
-throws: every failure is an undecided `RerankVerdict` with a `detail` and one warning in the log (model name, exception
-class and message with the keys removed; never the photo).
-
-`LlmDailyBudget` caps the photos sent to a model at `LLM_DAILY_LIMIT` per day (default 200, `0` disables it) with the
-rate limiter `llm_daily` (fixed window, same PostgreSQL-backed pool as `voyage_daily`, but its own counter); one unit
-is taken per photo, not per model asked. When it is used up the verdict is undecided.
 
 What is stored: nothing. The uploaded image is read from PHP's temp file and is never saved, and a scan writes no
 document (the match candidates live in memory for the length of the request). The image does leave the server, as
@@ -480,7 +482,7 @@ no match for a foreign image, pages); `make release-check mode=demo` does the sa
 - `voyage-multimodal-3.5` is registered by hand in `config/packages/ai.yaml` because the Symfony AI bridge's model
   catalog does not list it yet.
 - Only Weiss Schwarz can be imported (`TcgCardWeissSchwarzLoader`); `CardLoaderInterface` is the extension point.
-- Matching is vector search only. An LLM-based scan existed once, was removed, and is on the roadmap.
+- Matching is vector search plus an optional second opinion (`MATCH_RERANKER`, off by default). An LLM-only scan existed once and was removed.
 - The `/match` page needs a camera with `getUserMedia` (HTTPS, hence Caddy's internal certificate in dev).
 - Match quality depends entirely on the imported embeddings; there is no re-ranking and no fallback when none score
   above `MATCH_MIN_SCORE` (default 0.85). `app:recognition:evaluate` measures it; a synthetic sample set is optimistic

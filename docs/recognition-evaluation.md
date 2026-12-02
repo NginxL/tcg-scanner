@@ -132,7 +132,7 @@ candidates). The output then adds:
   so rows above it leave out the photos that the configured score already saved.
 
 The report gets the columns `second_opinion_source`, `second_opinion_pick` and `second_opinion_detail` (empty when it was
-not asked). A second opinion that is not installed (`llm` before its branch is merged) or a wrong list stops the command
+not asked). A wrong list or a second opinion this installation does not provide stops the command
 before any call.
 
 **`--embedding-cache=DIR`** keeps the answer of the matcher (find ids and scores of the ten candidates, no card data and

@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Console;
 use App\TcgCardMatching\Console\MatchSettingsCommand;
 use App\TcgCardMatching\Rerank\CandidateRerankerInterface;
 use App\TcgCardMatching\Rerank\ChainReranker;
+use App\TcgCardMatching\Rerank\Llm\LlmReranker;
 use App\TcgCardMatching\Rerank\Ocr\OcrCardNumberReranker;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -59,13 +60,32 @@ final class MatchSettingsWiringTest extends KernelTestCase
         self::assertSame(Command::SUCCESS, $this->settings()->execute([]));
     }
 
+    public function testLlmBuildsTheVisionModelReranker(): void
+    {
+        $this->set('llm');
+
+        self::bootKernel();
+
+        self::assertCount(1, self::getContainer()->get(ChainReranker::class));
+        self::assertInstanceOf(LlmReranker::class, self::getContainer()->get('app.reranker.llm'));
+        self::assertSame(Command::SUCCESS, $this->settings()->execute([]));
+    }
+
+    public function testOcrAndLlmAreAskedInThatOrder(): void
+    {
+        $this->set('ocr,llm');
+
+        self::bootKernel();
+
+        self::assertCount(2, self::getContainer()->get(ChainReranker::class));
+        self::assertSame(Command::SUCCESS, $this->settings()->execute([]));
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */
     public static function badSettings(): iterable
     {
-        yield 'llm until that branch lands' => ['llm', 'MATCH_RERANKER names "llm", but this installation has no second opinion by that name'];
-        yield 'ocr and llm' => ['ocr,llm', 'MATCH_RERANKER names "llm"'];
         yield 'an unknown name' => ['vision', 'MATCH_RERANKER is "vision"'];
     }
 

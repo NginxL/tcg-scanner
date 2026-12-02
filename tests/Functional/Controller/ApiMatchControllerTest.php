@@ -17,13 +17,17 @@ use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\MatchPolicy;
 use App\TcgCardMatching\Query\MatchQuery;
 use App\TcgCardMatching\Query\MatchQueryHandler;
+use App\TcgCardMatching\Rerank\CandidateRerankerInterface;
+use App\TcgCardMatching\Rerank\ChainRerankerFactory;
 use App\TcgCardMatching\Rerank\RerankSettings;
 use App\TcgCardMatching\Rerank\SecondOpinion;
 use App\TcgCardMatching\UseCase\ConfirmMatchUseCase;
 use App\TcgCardMatching\UseCase\MatchCardUseCase;
 use App\Tests\Stub\FixedVectorizer;
+use App\Tests\Stub\ScriptedLlmPlatform;
 use App\Tests\Stub\ScriptedReranker;
 use App\Tests\Support\Sql;
+use App\Tests\Support\StubbedLlmReranker;
 use App\User\Entity\User;
 use App\User\Repository\CollectionEntryRepositoryInterface;
 use App\User\ValueObject\Email;
@@ -34,6 +38,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -785,6 +790,38 @@ final class ApiMatchControllerTest extends WebTestCase
             'source' => 'ocr',
             'picked' => false,
         ], $data['secondOpinion']);
+    }
+
+    public function testTheLlmSecondOpinionWorksThroughTheChainAndNamesItsModel(): void
+    {
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $platform = new ScriptedLlmPlatform([
+            StubbedLlmReranker::MODEL => '{"findId": "SAMPLE-2 R", "reason": "same artwork"}',
+        ]);
+        $chain = new ChainRerankerFactory(
+            new RerankSettings('llm'),
+            new ServiceLocator([
+                'llm' => static fn (): CandidateRerankerInterface => StubbedLlmReranker::over($platform),
+            ]),
+            new NullLogger(),
+        )->create();
+        $this->useCandidates([0.97, 0.96, 0.90], new SecondOpinion($chain, new RerankSettings('llm')));
+
+        $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_POST, '/api/match', [], [
+            'image' => $this->createTestJpeg(),
+        ]);
+
+        self::assertResponseIsSuccessful();
+        /** @var array{candidates: list<array{tcgCard: array{findId: string}}>, autoSave: bool, secondOpinion: array{source: string, picked: bool}} $data */
+        $data = json_decode((string) $client->getResponse()->getContent(), true);
+        self::assertSame('SAMPLE-2 R', array_column(array_column($data['candidates'], 'tcgCard'), 'findId')[0] ?? null);
+        self::assertTrue($data['autoSave']);
+        self::assertSame([
+            'source' => 'llm:openrouter:' . StubbedLlmReranker::MODEL,
+            'picked' => true,
+        ], $data['secondOpinion']);
+        self::assertSame([StubbedLlmReranker::MODEL], $platform->asked());
     }
 
     public function testAClearMatchHasNoSecondOpinionField(): void
