@@ -22,7 +22,7 @@ final class MatchPolicyTest extends TestCase
         self::assertSame(0.85, $policy->minScore);
         self::assertSame(5, $policy->maxCandidates);
         self::assertSame(0.90, $policy->autoSaveScore);
-        self::assertSame(0.03, $policy->autoSaveMargin);
+        self::assertSame(0.025, $policy->autoSaveMargin);
     }
 
     /**
@@ -139,16 +139,17 @@ final class MatchPolicyTest extends TestCase
      */
     public static function autoSaveCases(): iterable
     {
-        // MATCH_AUTO_SAVE_SCORE 0.90, MATCH_AUTO_SAVE_MARGIN 0.03
+        // MATCH_AUTO_SAVE_SCORE 0.90, MATCH_AUTO_SAVE_MARGIN 0.025
         yield 'a clear single match' => [0.95, null, true];
         yield 'a single match exactly at the score limit' => [0.90, null, true];
         yield 'a single match just below the score limit' => [0.8999, null, false];
         yield 'a weak single match' => [0.86, null, false];
         yield 'a clear winner over a weak runner-up' => [0.96, 0.86, true];
-        yield 'margin exactly at the limit' => [0.95, 0.92, true];
-        yield 'margin just below the limit' => [0.95, 0.9201, false];
+        yield 'margin exactly at the limit' => [0.95, 0.925, true];
+        yield 'margin just below the limit' => [0.95, 0.9251, false];
+        yield 'margin between the old and the new limit' => [0.95, 0.923, true];
         yield 'margin far below the limit' => [0.95, 0.94, false];
-        yield 'both limits exactly met' => [0.90, 0.87, true];
+        yield 'both limits exactly met' => [0.90, 0.875, true];
         yield 'score at the limit but a close runner-up' => [0.90, 0.89, false];
         yield 'a wide margin cannot make up for the score' => [0.89, 0.50, false];
         yield 'two equal candidates' => [0.99, 0.99, false];
@@ -157,7 +158,7 @@ final class MatchPolicyTest extends TestCase
     #[DataProvider('autoSaveCases')]
     public function testTheBestCandidateIsSavedOnlyWhenScoreAndMarginAreEnough(float $top, ?float $runnerUp, bool $expected): void
     {
-        $policy = new MatchPolicy(autoSaveScore: 0.90, autoSaveMargin: 0.03);
+        $policy = new MatchPolicy(autoSaveScore: 0.90, autoSaveMargin: 0.025);
 
         self::assertSame($expected, $policy->shouldAutoSave($top, $runnerUp));
     }

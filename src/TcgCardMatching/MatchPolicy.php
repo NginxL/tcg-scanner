@@ -20,7 +20,7 @@ final readonly class MatchPolicy
 
     public const float DEFAULT_AUTO_SAVE_SCORE = 0.90;
 
-    public const float DEFAULT_AUTO_SAVE_MARGIN = 0.03;
+    public const float DEFAULT_AUTO_SAVE_MARGIN = 0.025;
 
     public const int MAX_CANDIDATES_LIMIT = 20;
 

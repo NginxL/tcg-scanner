@@ -163,7 +163,7 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
 | `VOYAGE_DAILY_LIMIT` | `2000` | Paid recognition calls (scans) per day for the whole instance; `0` turns the cap off, see [Costs](#data-and-privacy) |
 | `MATCH_MIN_SCORE` | `0.85` | Candidates are shown only above this score (0 to 1) |
 | `MATCH_MAX_CANDIDATES` | `5` | Candidates shown at most, best first (1 to 20) |
-| `MATCH_AUTO_SAVE_SCORE` / `MATCH_AUTO_SAVE_MARGIN` | `0.90` / `0.03` | A scan is saved without asking only when the best score is at least the first and leads the runner-up by at least the second; otherwise the page asks. Placeholders until calibrated with your own scans, see [docs/architecture.md](docs/architecture.md#matching) |
+| `MATCH_AUTO_SAVE_SCORE` / `MATCH_AUTO_SAVE_MARGIN` | `0.90` / `0.025` | A scan is saved without asking only when the best score is at least the first and leads the runner-up by at least the second; otherwise the page asks. The margin is measured with a synthetic photo set, the score is a placeholder until calibrated with your own scans, see [docs/recognition-evaluation.md](docs/recognition-evaluation.md#results-so-far) |
 | `APP_SECRET` | generated into `.env.local` | Symfony secret; required in `compose.prod.yaml` |
 | `REGISTRATION_ENABLED` | `0` | `1` enables `/register` (needs a real `MAILER_DSN`) |
 | `MAILER_DSN` | `null://null` | Mail transport; the dev stack overrides it with mailpit |
@@ -215,7 +215,7 @@ The browser opens the camera, waits until a card is held still in the frame and 
 MongoDB Atlas vector search (dot product, the best 5 by default) against embeddings that were created beforehand from
 the card images. Candidates scoring strictly above 0.85 (`MATCH_MIN_SCORE`) are looked up in Postgres by `findId` (card
 number and rarity) and returned, together with the server's advice `autoSave`: true when the best candidate scores at
-least 0.90 and leads the runner-up by at least 0.03. Then the scan page saves it on its own (with Undo), otherwise it
+least 0.90 and leads the runner-up by at least 0.025. Then the scan page saves it on its own (with Undo), otherwise it
 shows the candidates, also a single one ("Is this your card?"), for the user to tap or to try again.
 `POST /api/match/confirm` adds the card to the collection.
 
@@ -234,6 +234,18 @@ Details: [docs/architecture.md](docs/architecture.md) (stores, import pipeline, 
 [docs/scanner.md](docs/scanner.md) (the scan page and its state machine),
 [docs/collection-csv.md](docs/collection-csv.md) (exporting and importing a collection as CSV) and
 [docs/recognition-evaluation.md](docs/recognition-evaluation.md) (measuring how often the right card is found).
+
+## How well does it recognise cards?
+
+Measured on 2 December 2026 with `voyage-multimodal-3.5`, against a catalogue of about 58,000 cards with an embedding:
+the right card was the best candidate in 78.0 % of the photos (156 of 200) and among the best five in 93.5 % (187 of
+200). With the easy variant of the same 200 photos (a nearly flat scan) it was 86.5 % and 95.5 %. With the default
+settings no photo of these 400 was saved to the collection under the wrong card.
+
+The photos are synthetic: `app:recognition:make-sample-set` draws them from the catalogue pictures themselves (smaller
+card, background, rotation, tilt, light, blur, glare, JPEG), so the numbers are optimistic. Photos taken with a phone are
+the reference and will follow. Method, tables, limits and how to repeat the run:
+[docs/recognition-evaluation.md](docs/recognition-evaluation.md#results-so-far).
 
 ## Development
 
