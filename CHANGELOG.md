@@ -67,6 +67,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- `MATCH_RERANKER` now defaults to `ocr`: unclear scans get the card-number second opinion without setting anything
+  (local, no outbound call, up to `MATCH_OCR_TIMEOUT` seconds extra on unclear scans only). `MATCH_RERANKER=none` turns it
+  off; the vision LLM stays off unless named.
+
 - `MATCH_AUTO_SAVE_MARGIN` defaults to 0.025 instead of 0.03, measured with two synthetic sets of 200 photos: no wrong
   card was saved without a question in 400 photos and about a third more photos are saved on their own. 0.02 is too
   close to the largest margin of a wrong best candidate (0.0184).
