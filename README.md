@@ -164,7 +164,10 @@ Compose reads `.env` and, through the Makefile, `.env.local`. Real environment v
 | `MATCH_MIN_SCORE` | `0.85` | Candidates are shown only above this score (0 to 1) |
 | `MATCH_MAX_CANDIDATES` | `5` | Candidates shown at most, best first (1 to 20) |
 | `MATCH_AUTO_SAVE_SCORE` / `MATCH_AUTO_SAVE_MARGIN` | `0.90` / `0.025` | A scan is saved without asking only when the best score is at least the first and leads the runner-up by at least the second; otherwise the page asks. The margin is measured with a synthetic photo set, the score is a placeholder until calibrated with your own scans, see [docs/recognition-evaluation.md](docs/recognition-evaluation.md#results-so-far) |
-| `MATCH_RERANKER` | `none` | Second opinion on a scan the vector search alone cannot save: `ocr` reads the card number printed on the card (Tesseract, in the image) and picks the candidate that carries it, `llm` is reserved, `ocr,llm` asks in this order until one is sure. Asked only for unclear scans; a name this version does not provide stops the start. See [docs/architecture.md](docs/architecture.md#second-opinion) |
+| `OPENROUTER_API_KEY` / `GEMINI_API_KEY` | empty | Keys for the optional second opinion from a vision LLM (`MATCH_RERANKER=llm`); a model of a platform without a key is never asked, see [Data and privacy](#data-and-privacy) |
+| `MATCH_LLM_MODELS` | two free OpenRouter vision models | Comma-separated `<platform>:<model>` entries (`openrouter` or `gemini`), asked in this order; the next one is asked when a model is rate limited, down, too slow or answers nonsense. Free tiers have small daily limits. Gemini is left out of the default because a Gemini key is billed when its Google project has billing on |
+| `LLM_DAILY_LIMIT` / `LLM_TIMEOUT` / `LLM_COOLDOWN` | `200` / `8` / `600` | Photos sent to an LLM per day for the whole instance (`0` = no cap); seconds one request may take (no further model is tried after that); seconds a model that answered 429 is skipped |
+| `MATCH_RERANKER` | `none` | Second opinion on a scan the vector search alone cannot save: `ocr` reads the card number printed on the card (Tesseract, in the image) and picks the candidate that carries it, `llm` asks a vision LLM (`MATCH_LLM_MODELS`), `ocr,llm` asks in this order until one is sure. Asked only for unclear scans; a name this version does not provide stops the start. See [docs/architecture.md](docs/architecture.md#second-opinion) |
 | `MATCH_RERANK_AUTO_SAVE` | `1` | `1`: a candidate the second opinion picked is saved without asking; `0`: it only moves to the top of the list |
 | `MATCH_OCR_TIMEOUT` | `3` | Seconds all Tesseract runs of one scan may take together (above 0, at most 30) |
 | `APP_SECRET` | generated into `.env.local` | Symfony secret; required in `compose.prod.yaml` |
@@ -286,8 +289,9 @@ documentation stay English.
 
 - A hobby project, maintained in spare time.
 - One game loader only (Weiss Schwarz). `CardLoaderInterface` is the extension point for others.
-- Matching is vector search only; there is no re-ranking and no fallback when no candidate scores above
-  `MATCH_MIN_SCORE` (0.85). An LLM-based scan existed once, was removed and is on the roadmap.
+- Matching is vector search; the optional second opinion (`MATCH_RERANKER`, off by default) only re-ranks unclear
+  scans, and there is no fallback when no candidate scores above `MATCH_MIN_SCORE` (0.85). An LLM-only scan existed
+  once and was removed.
 - A clear match (see `MATCH_AUTO_SAVE_SCORE` and `MATCH_AUTO_SAVE_MARGIN`) is added to the collection without a
   confirmation tap; the scan page has an Undo button (and "Wrong card" when the match had other candidates) while the
   card is in the frame. A match that is not clear is shown as a question or a list. Scanning a card you already own
@@ -302,7 +306,6 @@ documentation stay English.
 
 Intentions, not promises:
 
-- LLM-assisted scanning as a second opinion next to vector search
 - Loaders for more card games
 - Market price data
 - UI polish
@@ -328,6 +331,11 @@ Intentions, not promises:
   navbar buttons.
 - **Nothing else:** the templates and frontend assets load no analytics, trackers, CDN scripts or fonts; the
   frontend is built locally and served by the app.
+- **Second opinion from a vision LLM (off by default):** when `MATCH_RERANKER=llm` and a key is set, the photo of an
+  unclear scan and the names (OpenRouter also the picture URLs) of the candidates are sent to the model of
+  `MATCH_LLM_MODELS` that answers, that is OpenRouter or Google Gemini. Free tiers may use the inputs to train their
+  models and have small daily limits, so do not scan photos you want to keep private with them. The photo is neither
+  stored nor logged by this app; keys never appear in logs. At most `LLM_DAILY_LIMIT` photos a day are sent.
 - **Costs:** every scan and every vectorized card is a paid Voyage API call. `/api/match` is limited to 20 requests
   per minute and user, and the whole instance is capped at `VOYAGE_DAILY_LIMIT` scans per day (default 2000, `0`
   disables the cap). The window is 24 hours from the first scan; when it is used up, scans fail with HTTP 503 and the

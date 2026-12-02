@@ -1,0 +1,5 @@
+ai:
+    platform:
+        gemini:
+            api_key: '%env(GEMINI_API_KEY)%'
+            http_client: ai.http_client.gemini

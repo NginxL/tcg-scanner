@@ -22,11 +22,14 @@ use App\TcgCardMatching\Evaluation\Report\SummaryPrinter;
 use App\TcgCardMatching\Evaluation\Statistics\EvaluationStatistics;
 use App\TcgCardMatching\Exception\VectorizationFailedException;
 use App\TcgCardMatching\MatchPolicy;
+use App\TcgCardMatching\Rerank\CandidateRerankerInterface;
 use App\TcgCardMatching\Rerank\ChainRerankerFactory;
 use App\TcgCardMatching\Rerank\RerankSettings;
 use App\Tests\Stub\ArrayCardCatalog;
 use App\Tests\Stub\ScriptedCardMatcher;
+use App\Tests\Stub\ScriptedLlmPlatform;
 use App\Tests\Stub\ScriptedReranker;
+use App\Tests\Support\StubbedLlmReranker;
 use App\Tests\Support\TestImages;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -472,6 +475,25 @@ final class EvaluateRecognitionCommandTest extends TestCase
         self::assertStringContainsString('Second opinion asked', $tester->getDisplay());
     }
 
+    public function testTheLlmRerankerRunsAgainstAScriptedPlatform(): void
+    {
+        // b (0.91 / 0.89) and c (0.92 / 0.90) are not clear and get asked; a is clear, d has no candidate
+        $platform = new ScriptedLlmPlatform([
+            StubbedLlmReranker::MODEL => '{"findId": "SAMPLE/002 R", "reason": "same artwork"}',
+        ]);
+        $tester = $this->tester($this->script(), null, null, StubbedLlmReranker::over($platform));
+        $report = $this->directory . '/report.csv';
+
+        self::assertSame(Command::SUCCESS, $this->execute($tester, [
+            '--reranker' => 'llm',
+            '--report' => $report,
+        ]));
+
+        self::assertCount(2, $platform->asked());
+        self::assertMatchesRegularExpression('/Second opinion asked\s+2\s+50\.0 %/', $tester->getDisplay());
+        self::assertStringContainsString(',llm:openrouter:' . StubbedLlmReranker::MODEL . ',"SAMPLE/002 R","same artwork"', (string) file_get_contents($report));
+    }
+
     public function testARerankerThatThisVersionDoesNotHaveStopsBeforeAnyCall(): void
     {
         $tester = $this->tester($this->script());
@@ -512,7 +534,7 @@ final class EvaluateRecognitionCommandTest extends TestCase
     /**
      * @param list<array<string, float>|\Throwable> $script
      */
-    private function tester(array $script, ?EmbeddedCardCatalogInterface $catalog = null, ?ScriptedReranker $ocr = null): CommandTester
+    private function tester(array $script, ?EmbeddedCardCatalogInterface $catalog = null, ?ScriptedReranker $ocr = null, ?CandidateRerankerInterface $llm = null): CommandTester
     {
         $catalog = $catalog instanceof EmbeddedCardCatalogInterface ? $catalog : new ArrayCardCatalog([
             'SAMPLE/001 SR' => true,
@@ -529,9 +551,10 @@ final class EvaluateRecognitionCommandTest extends TestCase
             new EvaluationStatistics(new MatchPolicy(), new RerankSettings()),
             new SummaryPrinter(),
             new ReportWriter(new CsvEncoder(), new Filesystem()),
-            new EvaluationOptionsFactory(new ChainRerankerFactory(new RerankSettings(), new ServiceLocator($ocr instanceof ScriptedReranker ? [
-                'ocr' => static fn (): ScriptedReranker => $ocr,
-            ] : []), new NullLogger()), new RerankSettings(), $this->projectDir),
+            new EvaluationOptionsFactory(new ChainRerankerFactory(new RerankSettings(), new ServiceLocator(array_filter([
+                'ocr' => $ocr instanceof ScriptedReranker ? static fn (): ScriptedReranker => $ocr : null,
+                'llm' => $llm instanceof CandidateRerankerInterface ? static fn (): CandidateRerankerInterface => $llm : null,
+            ])), new NullLogger()), new RerankSettings(), $this->projectDir),
         ));
 
         return new CommandTester($command);

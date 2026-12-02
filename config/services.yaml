@@ -73,6 +73,12 @@ services:
 
     App\TcgCardMatching\Evaluation\EmbeddedCardCatalogInterface: '@App\TcgCardMatching\Evaluation\MongoEmbeddedCardCatalog'
 
+    # --- Second opinion from a vision LLM (MATCH_RERANKER=llm resolves to this id, see docs/architecture.md) ---
+    app.reranker.llm:
+        alias: App\TcgCardMatching\Rerank\Llm\LlmReranker
+        public: true
+    # --- end of the LLM second opinion ---
+
 
 when@demo:
     parameters:

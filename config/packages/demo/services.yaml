@@ -23,3 +23,15 @@ services:
         public: true
         arguments:
             - '@App\Demo\Http\OutboundRequestBlocker'
+
+    ai.http_client.openrouter:
+        class: Symfony\Component\HttpClient\MockHttpClient
+        public: true
+        arguments:
+            - '@App\Demo\Http\OutboundRequestBlocker'
+
+    ai.http_client.gemini:
+        class: Symfony\Component\HttpClient\MockHttpClient
+        public: true
+        arguments:
+            - '@App\Demo\Http\OutboundRequestBlocker'
