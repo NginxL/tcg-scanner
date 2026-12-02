@@ -87,7 +87,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   A 429 for the daily free quota (`free-models-per-day`, per OpenRouter account) cools all free OpenRouter models down
   until 00:00 UTC instead of `LLM_COOLDOWN`.
 - The card number check of the OCR second opinion no longer misses cards whose rarity starts with a letter that looks
-  like a digit (`SR`, `OR`, `BR`) and never picks a cut-off number that is the start of another candidate's number.
+  like a digit (`SR`, `OR`, `BR`). A number that is the start of another candidate's number is only picked when
+  its own rarity follows it (OCR often drops a letter of the longer number).
 - The card import keeps sets of different games apart: a set with the same name and code in another game, or in
   another language of the same game, was merged into the set that was imported first, so its cards were listed under
   the wrong game in the card browser. Existing data is not changed (a card that is already in the database keeps its

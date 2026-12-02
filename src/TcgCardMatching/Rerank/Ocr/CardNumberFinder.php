@@ -30,8 +30,8 @@ final readonly class CardNumberFinder
      *
      * @return list<string> the find ids of the candidates whose number is in the text, without duplicates; a number
      *                      that only occurs inside the longer number of another found candidate does not count, and
-     *                      neither does a number that is the start of another candidate's number unless the text
-     *                      after it shows that it is not the longer one
+     *                      neither does a number that is the start of another candidate's number unless its own
+     *                      rarity follows it and the rest of the longer number does not
      */
     public function find(string $text, array $candidates): array
     {
@@ -39,12 +39,12 @@ final readonly class CardNumberFinder
         $numbers = [];
         foreach ($candidates as $candidate) {
             $number = $this->normaliseNumber(self::cardNumber($candidate->findId));
-            $numbers[$candidate->findId] = [$number, (string) preg_replace('/[^A-Z0-9]/', '', $number)];
+            $numbers[$candidate->findId] = [$number, (string) preg_replace('/[^A-Z0-9]/', '', $number), $this->rarity($candidate->findId)];
         }
 
         $found = [];
-        foreach ($numbers as $findId => [$number, $letters]) {
-            if (\strlen($letters) >= self::MIN_LENGTH && $this->isShown($number, $letters, array_column($numbers, 1), $lines)) {
+        foreach ($numbers as $findId => [$number, $letters, $rarity]) {
+            if (\strlen($letters) >= self::MIN_LENGTH && $this->isShown($number, $letters, $rarity, array_column($numbers, 1), $lines)) {
                 $found[(string) $findId] = $letters;
             }
         }
@@ -64,13 +64,15 @@ final readonly class CardNumberFinder
     }
 
     /**
-     * The number is shown when it occurs without a digit after it and, for every longer number that starts with it,
-     * the text after it is long enough to tell and differs from the rest of that longer number.
+     * The number is shown when it occurs without a digit after it. When it is the start of a longer candidate number,
+     * OCR may have dropped or misread the rest of that longer number, so the text after it must begin with this card's
+     * own rarity and not with the rest of the longer number; a card without rarity is then never picked.
      *
+     * @param string       $rarity     the card's rarity, folded, letters and digits only ('' when the find id has none)
      * @param list<string> $allLetters the letters of the numbers of all candidates
      * @param list<string> $lines
      */
-    private function isShown(string $number, string $letters, array $allLetters, array $lines): bool
+    private function isShown(string $number, string $letters, string $rarity, array $allLetters, array $lines): bool
     {
         $continuations = [];
         foreach ($allLetters as $other) {
@@ -79,10 +81,24 @@ final readonly class CardNumberFinder
             }
         }
 
-        return array_any($this->afterTexts($number, $lines), static fn (string $after): bool => array_all(
-            $continuations,
-            static fn (string $continuation): bool => \strlen($after) >= \strlen($continuation) && ! str_starts_with($after, $continuation),
+        return array_any($this->afterTexts($number, $lines), static fn (string $after): bool => $continuations === [] || (
+            $rarity !== ''
+            && str_starts_with((string) preg_replace('/[^A-Z0-9]/', '', $after), $rarity)
+            && array_all($continuations, static fn (string $continuation): bool => ! str_starts_with($after, $continuation))
         ));
+    }
+
+    /**
+     * The rarity of the find id (its last word), upper case and folded like the text; '' when the find id has none.
+     */
+    private function rarity(string $findId): string
+    {
+        $number = self::cardNumber($findId);
+        if ($number === trim($findId)) {
+            return '';
+        }
+
+        return (string) preg_replace('/[^A-Z0-9]/', '', $this->normaliseNumber(substr(trim($findId), \strlen($number))));
     }
 
     /**

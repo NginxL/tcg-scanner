@@ -57,16 +57,17 @@ final class CardNumberFinderTest extends TestCase
         yield 'the longer number with a rarity that starts with S' => ['ALL/S127-073SSP SSP', ['ALL/S127-073SSP SSP']];
         yield 'a cut-off text is undecided' => ['ALL/S127-073S', []];
         yield 'the number at the end of the text is undecided' => ["Sample\nALL/S127-073S", []];
-        yield 'a rarity that starts with O' => ['ALL/S127-073S OR', ['ALL/S127-073S SR']];
-        yield 'a rarity that starts with I' => ['ALL/S127-073S IR', ['ALL/S127-073S SR']];
-        yield 'a rarity that starts with B' => ['ALL/S127-073S BR', ['ALL/S127-073S SR']];
+        yield 'its own rarity after a separator' => ['ALL/S127-073S-SR', ['ALL/S127-073S SR']];
+        yield 'another rarity is undecided' => ['ALL/S127-073S OR', []];
+        yield 'the longer number with one letter dropped is undecided' => ['CHR ALLS 127-07 3Sep-cep-', []];
+        yield 'the longer number with its rarity misread is undecided' => ['ALL/S127-073SP SSP', []];
     }
 
     /**
      * @param list<string> $expected
      */
     #[DataProvider('prefixedNumbers')]
-    public function testANumberThatStartsAnotherCandidateNumberIsOnlyPickedWhenTheTextShowsItIsNotTheLongerOne(string $text, array $expected): void
+    public function testANumberThatStartsAnotherCandidateNumberIsOnlyPickedWhenItsOwnRarityFollows(string $text, array $expected): void
     {
         $found = new CardNumberFinder()->find($text, $this->candidates(['ALL/S127-073S SR', 'ALL/S127-073SSP SSP']));
 
