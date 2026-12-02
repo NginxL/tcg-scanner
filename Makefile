@@ -33,7 +33,7 @@ endef
 .PHONY        : help build up start down logs sh bash test assets assets-watch demo demo-images demo-smoke \
                 phpstan ecs ecs-fix rector rector-fix infection quality release-check \
                 composer vendor sf cc sf-migrate sf-mongo-indexes sf-money-update sf-setup-database \
-                sf-import-ws-jp sf-import-ws-en \
+                sf-import-ws-jp sf-import-ws-en eval-recognition sample-set \
                 export-postgres import-postgres export-mongo import-mongo
 
 ## —— Help ——————————————————————————————————————————————————————————————————————
@@ -168,6 +168,16 @@ sf-import-ws-jp: ## Import the Weiss Schwarz JP cards from files/WeissSchwarz-JP
 
 sf-import-ws-en: ## Import the Weiss Schwarz EN cards from files/WeissSchwarz-ENG-DB
 	@$(DOCKER_COMP) exec php php -d memory_limit=-1 bin/console app:load-tcg-cards --root files/WeissSchwarz-ENG-DB --language=en
+
+## —— Recognition ——————————————————————————————————————————————————————————————
+# Photos must be inside the project folder (the php container sees only that). var/ is a Docker volume of the container;
+# for photos from your phone use a folder that Git ignores, for example backup/recognition-photos. See docs/recognition-evaluation.md.
+eval-recognition: ## Measure the recognition with a photo folder (PAID Voyage calls, one per photo); dir=<folder with manifest.csv>, options with c=, example: make eval-recognition dir=backup/recognition-photos c="--limit=20 --report=backup/report.csv"
+	@test -n "$(dir)" || { echo "Usage: make eval-recognition dir=<folder with photos and manifest.csv> [c=\"--limit=20\"]"; exit 1; }
+	@$(DOCKER_COMP) exec php php -d memory_limit=512M bin/console app:recognition:evaluate $(dir) $(c)
+
+sample-set: ## Make a synthetic photo set from the card pictures (no paid call); dir=<folder> (default var/recognition-sample-set), options with c=, example: make sample-set c="--count=50 --difficulty=hard --seed=1"
+	@$(DOCKER_COMP) exec php php -d memory_limit=512M bin/console app:recognition:make-sample-set $(dir) $(c)
 
 ## —— PostgreSQL ——————————————————————————————————————————————————————————————
 # The commands use the DATABASE_URL of the php container. pg_dump and psql reject Symfony's

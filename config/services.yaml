@@ -31,6 +31,35 @@ services:
     App\User\Repository\UserRepositoryInterface: '@App\User\Repository\UserRepository'
     App\User\Repository\CollectionEntryRepositoryInterface: '@App\User\Repository\CollectionEntryRepository'
 
+    # app:recognition:evaluate asks the same matcher as the web, but without the daily cap of the web app (it counts the
+    # calls instead, so the command can report them). See docs/recognition-evaluation.md.
+    App\TcgCardMatching\Evaluation\CountingRecognitionBudget: ~
+
+    # The web shows at most MATCH_MAX_CANDIDATES candidates; the evaluation needs enough for its top-K statistics, so it
+    # asks the vector search for its own, fixed number (the other MATCH_* settings stay those of the web).
+    app.evaluation_match_policy:
+        class: App\TcgCardMatching\MatchPolicy
+        arguments:
+            $maxCandidates: !php/const App\TcgCardMatching\Evaluation\RecognitionEvaluator::CANDIDATES
+
+    app.evaluation_matcher:
+        class: App\TcgCardMatching\Query\MatchQueryHandler
+        arguments:
+            $budget: '@App\TcgCardMatching\Evaluation\CountingRecognitionBudget'
+            $policy: '@app.evaluation_match_policy'
+
+    # The card pictures of app:recognition:make-sample-set come from URLs in the card data: never from a private network
+    app.evaluation_image_client:
+        class: Symfony\Component\HttpClient\NoPrivateNetworkHttpClient
+        arguments:
+            - '@http_client'
+
+    App\TcgCardMatching\Evaluation\SampleSet\CardImageDownloader:
+        arguments:
+            $client: '@app.evaluation_image_client'
+
+    App\TcgCardMatching\Evaluation\EmbeddedCardCatalogInterface: '@App\TcgCardMatching\Evaluation\MongoEmbeddedCardCatalog'
+
 
 when@demo:
     parameters:
